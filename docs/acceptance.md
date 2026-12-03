@@ -242,6 +242,8 @@ The machines `twin` (two `d936la6`), `mixed` (a `d936la6` and a `d9508a7`, SIL o
 
 **Engine B's independence** is the bench's, not the device under test's, so no criterion grades it. `tests/test_two_engines.c` runs `engine_a_faults` on `twin` and on `mixed`, and checks that engine B stays within 10 rpm of its low idle from 5 s to the end while the controller goes to FAULT. The same test checks the engines' claims: the 250 ms wait, a conflict, a Request answered, a claim from another node, and that `single` claims nothing. It also checks the controller on the bench: its engine NAME is engine A's in every machine that claims, `twin_conflict_b_wins`'s engine B never gets a TSC1 from it, and after `mc_address_lost` engine A is back on its low-idle governor. `tests/test_mc_claim.c` checks the controller's claiming rule by rule.
 
+**On the board** (2026-12-03, `tools/board/bench.sh --machine <machine>`, firmware `oc-stm32g4-demo-claim`): every scenario of `twin`, `twin_conflict_a_wins` and `twin_conflict_b_wins` passed every criterion with 0 late steps ([docs/measurements/2026-12-03-claim-board/](measurements/2026-12-03-claim-board/)).
+
 CTest runs every scenario of every machine in memory (`accept_<machine>_<name>`), and twice with `open-crank-run` (`deterministic_<machine>_<name>`: the trace and the frame log byte for byte). `tools/accept_vcan.sh` runs them on `vcan` too. `open-crank-l2-run --machine` refuses a machine whose engine has no Level 2 section, and one with two engines.
 
 ## Level 2: the engine ECU (v0.4)

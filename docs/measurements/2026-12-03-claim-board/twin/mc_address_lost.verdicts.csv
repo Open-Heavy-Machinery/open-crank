@@ -1,0 +1,10 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+S1,PASS,ok,0.000000,0.490000,,,,,,SR-1: no override requested before the starter is pressed
+G1,PASS,ok,0.000000,20.000000,,,,,,SR-2: requested speed never above high idle (2100 rpm)
+G2,PASS,ok,0.000000,20.000000,,,,,,SR-3: pump commanded only while in speed control
+G3,PASS,ok,0.000000,20.000000,,,,,,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+A1,PASS,ok,0.000000,20.000000,,,,,,the device under test commands engine A (0x00) only
+S2,PASS,ok,2.500000,9.990000,start=1,0.500000,measured,990,,speed control taken within 2 s of start and kept until another node claims 0x27
+H1,PASS,ok,5.100000,9.990000,hoist_demand_pct=85,5.000000,measured,20,,pump follows the hoist lever (85 %) within 100 ms
+L1,PASS,ok,10.300000,20.000000,test.mc_address_claim=1,10.000000,measured,210,,the controller sends no TSC1 once it has lost 0x27
+L2,PASS,ok,10.300000,20.000000,test.mc_address_claim=1,10.000000,measured,210,,its pump command is stale (0) within 300 ms of losing 0x27

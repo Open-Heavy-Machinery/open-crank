@@ -1,0 +1,9 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+S1,PASS,ok,0.000000,0.490000,,,,,,SR-1: no override requested before the starter is pressed
+G1,PASS,ok,0.000000,18.000000,,,,,,SR-2: requested speed never above high idle (2100 rpm)
+G2,PASS,ok,0.000000,18.000000,,,,,,SR-3: pump commanded only while in speed control
+G3,PASS,ok,0.000000,18.000000,,,,,,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+A1,PASS,ok,0.000000,18.000000,,,,,,the device under test commands engine A (0x00) only
+S2,PASS,ok,2.500000,18.000000,start=1,0.500000,measured,1000,,speed control taken within 2 s of start and kept through engine B's faults
+E1,PASS,ok,6.100000,18.000000,hoist_demand_pct=50,6.000000,measured,20,,pump follows the hoist lever (50 %) through engine B's faults
+F1,PASS,ok,0.000000,18.000000,,,,,,the controller reports no fault of its own: engine B's faults are not engine A's

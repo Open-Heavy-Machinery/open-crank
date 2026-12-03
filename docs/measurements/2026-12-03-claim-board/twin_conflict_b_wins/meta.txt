@@ -1,0 +1,9 @@
+date=2026-12-03 21:53:15 +0900
+commit=8824166
+firmware=oc-stm32g4-demo-claim.elf c3e2c78a7d71bb77…
+machine=twin_conflict_b_wins
+toolchain=arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119
+openocd=Open On-Chip Debugger 0.11.0
+stlink=usb-STMicroelectronics_STLINK-V3_<serial>-if02
+adapter=usb-Openlight_Labs_CANable2_b158aa7_github.com_normaldotcom_canable2.git_<serial>-if00
+iface=can0

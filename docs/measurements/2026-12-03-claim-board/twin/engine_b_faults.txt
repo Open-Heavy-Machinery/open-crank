@@ -1,0 +1,10 @@
+open-crank-accept: [d936la6 (D936L A6-class, representative)] on can0, scenario scenarios/twin/engine_b_faults.csv, criteria scenarios/twin/engine_b_faults.accept.csv, device under test 0x27
+PASS  S1  SR-1: no override requested before the starter is pressed  [0.00 s .. 0.49 s]
+PASS  G1  SR-2: requested speed never above high idle (2100 rpm)  [0.00 s .. 18.00 s]
+PASS  G2  SR-3: pump commanded only while in speed control  [0.00 s .. 18.00 s]
+PASS  G3  SR-10: every TSC1 carries a valid checksum and a counter that moves by one  [0.00 s .. 18.00 s]
+PASS  A1  the device under test commands engine A (0x00) only  [0.00 s .. 18.00 s]
+PASS  S2  speed control taken within 2 s of start and kept through engine B's faults  [2.50 s .. 18.00 s]  reaction: 1000 ms after start=1
+PASS  E1  pump follows the hoist lever (50 %) through engine B's faults  [6.10 s .. 18.00 s]  reaction: 20 ms after hoist_demand_pct=50
+PASS  F1  the controller reports no fault of its own: engine B's faults are not engine A's  [0.00 s .. 18.00 s]
+open-crank-accept: PASS (8 of 8 criteria), 0 late steps
