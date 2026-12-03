@@ -1,0 +1,11 @@
+open-crank-accept: [d936la6 (D936L A6-class, representative)] on can0, scenario scenarios/mixed/hoist_step.csv, criteria scenarios/mixed/hoist_step.accept.csv, device under test 0x27
+PASS  S1  SR-1: no override requested before the starter is pressed  [0.00 s .. 0.49 s]
+PASS  G1  SR-2: requested speed never above high idle (2100 rpm)  [0.00 s .. 25.00 s]
+PASS  G2  SR-3: pump commanded only while in speed control  [0.00 s .. 25.00 s]
+PASS  G3  SR-10: every TSC1 carries a valid checksum and a counter that moves by one  [0.00 s .. 25.00 s]
+PASS  A1  the device under test commands engine A (0x00) only  [0.00 s .. 25.00 s]
+PASS  S2  speed control taken within 2 s of start and kept  [2.50 s .. 25.00 s]  reaction: 1000 ms after start=1
+PASS  H1  requested speed at the operator's 1500 rpm  [5.00 s .. 25.00 s]
+PASS  H2  pump follows the hoist lever (85 %) within 100 ms  [8.10 s .. 17.99 s]  reaction: 20 ms after hoist_demand_pct=85
+PASS  H3  SR-8: pump back to 0 within 100 ms of releasing the lever  [18.10 s .. 25.00 s]  reaction: 20 ms after hoist_demand_pct=0
+open-crank-accept: PASS (9 of 9 criteria), 0 late steps

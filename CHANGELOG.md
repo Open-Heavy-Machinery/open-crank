@@ -2,6 +2,12 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
+## Unreleased
+
+### Added
+
+- **`mixed` on the board** ([docs/measurements/2026-12-03-mixed-board/](docs/measurements/2026-12-03-mixed-board/)): the claiming controller `oc-stm32g4-demo-claim` on a NUCLEO-G431KB passed the three scenarios of `mixed`, 26 of 26 criteria, with 0 late steps. "SIL only" for `mixed` means no Level 2, and ROADMAP and `docs/acceptance.md` now say so.
+
 ## v0.5.0: Two engines on one machine (2026-12-03)
 
 Two engines on one machine. The machines are profiles: open-tick v0.5's YAML compiled to C, with the provenance of every number checked. `twin` (two `d936la6`) and `mixed` (a `d936la6` and a D9508 A7-class V8, SIL only) run two engines on one J1939 segment. The engines and the reference controller find each other by J1939-81 address claiming: the controller follows its engine by NAME, never commands the wrong one, and goes silent if it loses its own address. All four exit criteria of v0.5 are met. The reference controller with claiming passes `twin`'s criteria on the board, and so do the conflict scenarios ([docs/measurements/2026-12-03-claim-board/](docs/measurements/2026-12-03-claim-board/)). The machine `single` is unchanged: every Level 1 and Level 2 trace is byte-identical to v0.4.0.
