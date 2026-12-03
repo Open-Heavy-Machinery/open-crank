@@ -44,6 +44,9 @@ mutate "OC_OPERATOR loses the hoist lever" '/SG_ HoistLever/d'
 mutate "EEC1 engine speed with the wrong SPN" 's/BA_ "SPN" SG_ 2364539904 EngineSpeed 190;/BA_ "SPN" SG_ 2364539904 EngineSpeed 191;/'
 mutate "ET1 coolant without its SPN" '/BA_ "SPN" SG_ 2566843904 EngineCoolantTemperature/d'
 mutate "not marked as J1939" 's/BA_ "ProtocolType" "J1939";//'
+mutate "Address Claimed's manufacturer code one bit off" 's/SG_ ManufacturerCode : 21|11@1+/SG_ ManufacturerCode : 22|11@1+/'
+mutate "Address Claimed's arbitrary-address bit in the reserved bit" 's/SG_ ArbitraryAddressCapable : 63|1@1+/SG_ ArbitraryAddressCapable : 48|1@1+/'
+mutate "the Request's PGN one byte short" 's/SG_ RequestedPGN : 0|24@1+/SG_ RequestedPGN : 0|16@1+/'
 
 echo
 [[ $problems -eq 0 ]] && echo "DBC mutations: all killed" || { echo "DBC mutations: $problems problems"; exit 1; }

@@ -199,6 +199,14 @@ Addresses: engine `0x00`, machine controller `0x27`, bench `0xFC`. The first sli
 
 **DM1 and BAM** (since v0.3.1). In `portable/`, `opencrank/j1939_diag.h` has `j1939_encode_dm1()` and `j1939_decode_dm1()` (lamps and DTCs, J1939-73) and the BAM receiver `J1939BamRx` (J1939-21: sequence checked, T1 750 ms, one message per sender at a time). The BAM sender, `j1939_bam_encode()`, is in `sim/engine_ecu` (`opencrank/j1939_diag_tx.h`), because only the simulated engine sends a DM1 longer than one frame. The controller reads DM1, also as a BAM, and sends its own, always in one frame ([bus-interface.md](docs/bus-interface.md)). Not implemented: the connection-mode transport (RTS/CTS).
 
+**J1939-81 network management** (v0.5, codec only). `opencrank/j1939_81.h` has:
+- the 64-bit NAME's fields, packed and unpacked (`j1939_name_pack()`, `j1939_name_unpack()`);
+- Address Claimed (PGN 60928) and Cannot Claim (the same PGN from `0xFE`);
+- the Request (PGN 59904) for Address Claimed;
+- the arbitration rule: the lower NAME wins (`j1939_name_wins()`).
+
+The codec decides nothing. When a node claims, and what it does after losing, belongs to the simulated engines and the reference controller *(planned, v0.5)*. Layouts and values come from public sources (the Linux kernel's J1939 stack, AgIsoStack++), cited value by value in [bus-interface.md](docs/bus-interface.md) "Address claiming", with what is still unverified.
+
 ### 4.5 Machine-controller core (`portable/machine_ctrl`)
 
 The reference Level 1 controller. It is plain C with no I/O: the platform feeds it every received frame and calls `mc_step()` every 10 ms; it returns the frames to send.

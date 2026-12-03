@@ -223,6 +223,23 @@ mutate "bench: the engine ECU accepts a repeated TSC1 counter" sim/runtime/src/b
 mutate "oracle: tsc1_intact ignores the counter" sim/accept/src/accept.c \
     "(tsc1.checksum_valid && next) ? 1.0 : 0.0" "(tsc1.checksum_valid || !next) ? 1.0 : 0.0"
 
+# J1939-81 (portable/j1939/src/j1939_81.c, docs/bus-interface.md "Address claiming")
+J81=portable/j1939/src/j1939_81.c
+mutate "J1939-81: the higher NAME wins" $J81 \
+    "    return a < b;" "    return a > b;"
+mutate "J1939-81: a NAME wins against itself" $J81 \
+    "    return a < b;" "    return a <= b;"
+mutate "J1939-81: the manufacturer code one bit off" $J81 \
+    "#define NAME_MANUFACTURER_SHIFT 21U" "#define NAME_MANUFACTURER_SHIFT 22U"
+mutate "J1939-81: the NAME sent most significant byte first" $J81 \
+    "        f->data[i] = (uint8_t)((name >> shift) & 0xFFU);" "        f->data[i] = (uint8_t)((name >> (56U - shift)) & 0xFFU);"
+mutate "J1939-81: Cannot Claim sent from the global address" $J81 \
+    "    j1939_encode_address_claimed(name, J1939_ADDR_NULL, f);" "    j1939_encode_address_claimed(name, J1939_ADDR_GLOBAL, f);"
+mutate "J1939-81: a Request's third byte ignored" $J81 \
+    "| ((uint32_t)f->data[2] << 16);" ";"
+mutate "J1939-81: a short Address Claimed accepted" $J81 \
+    "    const bool ok = j1939_frame_is(f, J1939_PGN_ADDRESS_CLAIMED);" "    const bool ok = j1939_id_pgn(f->id) == J1939_PGN_ADDRESS_CLAIMED;"
+
 echo
 echo "$killed mutations killed, $problems problems"
 [[ $problems -eq 0 ]]
