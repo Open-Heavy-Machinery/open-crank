@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include <opencrank/j1939.h>
+#include <opencrank/j1939_81.h>
 #include <opencrank/j1939_diag.h>
 #include <opencrank/j1939_diag_tx.h>
 #include <opencrank/machine_ctrl.h>
@@ -233,6 +234,38 @@ static void bench_only(const char *name, uint32_t id, uint32_t seq) {
     end();
 }
 
+/* Address Claimed (J1939-81): every NAME field, decoded by open-crank's own codec. */
+static void address_claimed(const char *name, uint8_t src, const J1939Name *n) {
+    J1939Frame f;
+    j1939_encode_address_claimed(j1939_name_pack(n), src, &f);
+    uint64_t raw = 0U;
+    uint8_t from = 0U;
+    J1939Name d;
+    (void)j1939_decode_address_claimed(&f, &raw, &from);
+    j1939_name_unpack(raw, &d);
+    frame_head(name, &f);
+    sig("IdentityNumber", d.identity_number);
+    sig("ManufacturerCode", d.manufacturer_code);
+    sig("ECUInstance", d.ecu_instance);
+    sig("FunctionInstance", d.function_instance);
+    sig("Function", d.function);
+    sig("VehicleSystem", d.vehicle_system);
+    sig("VehicleSystemInstance", d.vehicle_system_instance);
+    sig("IndustryGroup", d.industry_group);
+    sig("ArbitraryAddressCapable", d.arbitrary_address_capable ? 1.0 : 0.0);
+    end();
+}
+
+static void request(uint32_t pgn) {
+    J1939Frame f;
+    j1939_encode_request(pgn, OC_ADDR_MACHINE_CTRL, J1939_ADDR_GLOBAL, &f);
+    uint32_t got = 0U;
+    (void)j1939_decode_request(&f, &got);
+    frame_head("RequestAddressClaimed_MC", &f);
+    sig("RequestedPGN", got);
+    end();
+}
+
 int main(void) {
     tsc1(J1939_OVERRIDE_SPEED, 1500.0f, 0.0f, 0U, 3U);
     tsc1(J1939_OVERRIDE_DISABLED, 850.125f, -125.0f, 7U, 0U);
@@ -255,6 +288,16 @@ int main(void) {
     bench_only("BENCH_ECHO_REQUEST", 0x18FF2EFCUL, 123456789UL);
     bench_only("BENCH_ECHO", 0x18FF2F27UL, 42UL);
     bench_only("BENCH_HANG_TEST", 0x18FF2DFCUL, 0xFFFFFFFFUL);
+    {
+        /* every field away from zero and from its maximum, and every field at its maximum */
+        const J1939Name some = { 0x12345U, 0x5A5U, 5U, 0x11U, 0x81U, 0x55U, 0x0AU, 3U, false };
+        const J1939Name full = { 0x1FFFFFU, 0x7FFU, 7U, 0x1FU, 0xFFU, 0x7FU, 0x0FU, 7U, true };
+        address_claimed("AddressClaimed", J1939_ADDR_ENGINE_1, &some);
+        address_claimed("AddressClaimed", J1939_ADDR_ENGINE_1, &full);
+        address_claimed("AddressClaimed_MC", OC_ADDR_MACHINE_CTRL, &some);
+        request(J1939_PGN_ADDRESS_CLAIMED);
+        request(0x1FECAU); /* a PGN in data page 1, so that byte 2 counts */
+    }
 
     /* The periods the bench and the controller really use. */
     const OcBenchConfig *c = &OC_BENCH_SINGLE;

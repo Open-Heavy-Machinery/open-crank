@@ -4,7 +4,7 @@ This is the contract between the simulated machine and a **Level 1 device under 
 
 Everything travels as 29-bit CAN frames with J1939 framing, so the same controller works against the SIL on `vcan`, in an emulator, and (from v0.2) on a real board.
 
-**Machine-readable form: [`open-crank.dbc`](../open-crank.dbc).** Every message below, with its signals, scaling, value tables, period (`GenMsgCycleTime`) and, for each field this page gives an SPN, that SPN (the signal attribute `SPN`), as a DBC for cantools, SavvyCAN or Vector tools (`ProtocolType "J1939"`, `VFrameFormat` J1939PG; identifiers with the nominal source addresses). **This page is the contract; the DBC must agree with it**, and CI checks that it agrees with the code that puts the frames on the bus: `tests/dbc_vectors.c` encodes frames with open-crank's encoders and `tools/check_dbc.py` decodes them with the DBC, signal by signal (`tools/check_dbc.sh`, which also checks that eleven deliberate errors in the DBC are caught). It also checks each signal's SPN against this page. DBC cannot describe J1939 transport: a DM1 with two codes or more travels as a BAM (TP_CM_BAM, TP_DT), and a reader reassembles it itself.
+**Machine-readable form: [`open-crank.dbc`](../open-crank.dbc).** Every message below, with its signals, scaling, value tables, period (`GenMsgCycleTime`) and, for each field this page gives an SPN, that SPN (the signal attribute `SPN`), as a DBC for cantools, SavvyCAN or Vector tools (`ProtocolType "J1939"`, `VFrameFormat` J1939PG; identifiers with the nominal source addresses). **This page is the contract; the DBC must agree with it**, and CI checks that it agrees with the code that puts the frames on the bus: `tests/dbc_vectors.c` encodes frames with open-crank's encoders and `tools/check_dbc.py` decodes them with the DBC, signal by signal (`tools/check_dbc.sh`, which also checks that fourteen deliberate errors in the DBC are caught). It also checks each signal's SPN against this page. DBC cannot describe J1939 transport: a DM1 with two codes or more travels as a BAM (TP_CM_BAM, TP_DT), and a reader reassembles it itself.
 
 > **Verify against your copy of SAE J1939-71.** The J1939 layouts below are original work from public sources. The repository ships no spec text.
 
@@ -25,6 +25,9 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 | Engine (simulated engine ECU) | `0x00` | EEC1, ET1, EFL/P1 | Engine #1. Silent while the key is off. |
 | Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1 | Default of the reference controller; the engine accepts TSC1 from any address. |
 | Bench (operator panel, environment) | `0xFC` | OC_OPERATOR | Always on. |
+| Engine B (simulated engine ECU, two-engine machines) *(planned, v0.5)* | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Runs on its own low-idle governor; the device under test does not command it. |
+
+From v0.5 *(planned)*, every node also claims its address with J1939-81 (see "Address claiming" below). The codec is built (`portable/j1939`, `opencrank/j1939_81.h`); the simulated engines and the reference controller do not claim yet.
 
 ## Messages
 
@@ -128,6 +131,63 @@ The controller keeps one fault, so its DM1 always has at most one code and is al
 | Byte | Content | Scaling |
 |---|---|---|
 | 0 | Displacement command | 0.4 %/bit (0–100 %) |
+
+## Address claiming (J1939-81)
+
+**Status:** the codec is built: `portable/j1939/src/j1939_81.c`, with `opencrank/j1939_81.h` and `tests/test_j1939_81.c`. The DBC has its messages. Claiming itself is *planned* (v0.5): the simulated engines at key-on, and the reference controller at its first step. Today no node sends these frames.
+
+> **Sources.** Each value below cites a public source; open-crank has no copy of SAE J1939-81. Where no public source was found, the row says **unverified**: check it against your copy of SAE J1939-81 or the SAE J1939DA digital annex.
+> - [Linux] the Linux kernel's J1939 stack: `include/uapi/linux/can/j1939.h` and `net/can/j1939/address-claim.c` (GPL-2.0, read on 2026-12-03), and its documentation, [docs.kernel.org/networking/j1939.html](https://docs.kernel.org/networking/j1939.html);
+> - [AgIsoStack] AgIsoStack++'s NAME class, `isobus/include/isobus/isobus/can_NAME.hpp` (ISO 11783, whose NAME is J1939's; read on 2026-12-03).
+
+### The NAME
+
+A 64-bit number. Each field's bits:
+
+| Bits | Field | Source |
+|---|---|---|
+| 0-20 | Identity number (21 bits): the manufacturer's serial number | [Linux] `j1939.h` |
+| 21-31 | Manufacturer code (11 bits) | [Linux] |
+| 32-34 | ECU instance (3 bits) | [Linux] |
+| 35-39 | Function instance (5 bits) | [Linux] |
+| 40-47 | Function (8 bits) | [Linux] |
+| 48 | Reserved: sent as 0, ignored when read | [Linux] |
+| 49-55 | Vehicle system (7 bits) | [Linux] |
+| 56-59 | Vehicle system instance (4 bits) | [Linux] |
+| 60-62 | Industry group (3 bits) | [Linux] |
+| 63 | Arbitrary address capable | [Linux] |
+
+**Arbitration: the lower NAME wins an address.** [Linux] `address-claim.c` keeps the claimer whose NAME is lower, and drops the one whose NAME is higher. A node that is arbitrary-address capable has bit 63 set, so it loses against every node that is not. `j1939_name_wins(a, b)` is `a < b`, and a NAME does not win against itself.
+
+### Messages
+
+| Message | Identifier | Data | Source |
+|---|---|---|---|
+| **Address Claimed**, PGN 60928 (`0x0EE00`), to global | priority 6, from the claimed address: `0x18EEFF00` from the engine, `0x18EEFF27` from the controller | 8 bytes: the NAME, least significant byte first | [Linux]: PGN `J1939_PGN_ADDRESS_CLAIMED 0x0ee00`; the payload read with `le64_to_cpup`, and 8 bytes required |
+| **Cannot Claim**: Address Claimed from the null address `0xFE` | `0x18EEFFFE` | 8 bytes: the NAME | [Linux]: `J1939_IDLE_ADDR 0xfe`; the documentation names PGN `0x0ee00` "Address Claim/Cannot Claim Address" |
+| **Request**, PGN 59904 (`0x0EA00`), to a node or to global | priority 6: `0x18EAFF27` from the controller, to global | 3 bytes: the requested PGN, least significant byte first. `00 EE 00` asks for Address Claimed | [Linux]: `J1939_PGN_REQUEST 0x0ea00`; the requested PGN read as `data[0] \| data[1] << 8 \| data[2] << 16` |
+
+The addresses: `0x00` to `0xFD` can be claimed (`J1939_MAX_UNICAST_ADDR 0xfd`), `0xFE` is the null address and `0xFF` the global one [Linux]. **Priority 6** for Address Claimed and Request is open-crank's choice, the priority it sends information at. It is **unverified** as J1939-81's default.
+
+### When a node may transmit after claiming
+
+- **Verified:** a node must not transmit until 250 ms after it has claimed an address, except to answer a Request for Address Claimed. The claim holds if no contending claim arrives within those 250 ms. [Linux] quotes this in `address-claim.c` from ISO 11783-5 §4.5.2 (d): "No CF shall begin, or resume, transmission on the network until 250 ms after it has successfully claimed an address except when responding to a request for address-claimed." Its documentation says: "If no-one else contests the address claim within 250ms after transmission, the kernel marks the NAME-SA assignment as valid." This is ISO 11783-5's wording, quoted by the kernel, not J1939-81's: the page has not checked J1939-81 itself. The same comment adds that the 250 ms count from the first Address Claimed, even if the node sends another one in that time to settle a contention.
+- **Unverified:** whether nodes at addresses 0-127 and 248-253 may begin at once, without the 250 ms wait. No public source read here states it. The simulated engines (`0x00`, `0x01`) and the controller (`0x27`) are all in that range, so the answer changes when they start to send. It is decided before the claiming is built (v0.5, step 4).
+
+### The NAME field values open-crank uses
+
+| Field | Value | Provenance | Source |
+|---|---|---|---|
+| Industry group | 3, construction equipment (a crane) | J1939 | [AgIsoStack] `IndustryGroup`: `Global = 0`, `OnHighwayEquipment = 1`, `AgriculturalAndForestryEquipment = 2`, `ConstructionEquipment = 3`, `Marine = 4`, `IndustrialOrProcessControl = 5`; 6 and 7 reserved |
+| Function, engines | 0, engine | J1939 | [AgIsoStack] `Function`: `Engine = 0`, under "Common Functions" |
+| Function, the controller | 30, management computer #1 ("manages vehicle systems, i.e. powertrain") | Choice | [AgIsoStack] `Function`: `ManagementComputerOne = 30`, under "Common Functions". No public source read here names a function for a machine's supervisory controller; this is the closest. **Unverified** against J1939DA |
+| Function instance | engine A 0, engine B 1 | Choice | Tells two engines of one machine apart. In a conflict over one address, engine A's lower NAME wins (`twin_conflict_a_wins`, planned) |
+| Vehicle system, its instance | 0, 0 | Choice | Not set by any source read here. **Unverified** |
+| Manufacturer code | 2047, the field's largest value | Choice | **Unverified:** the code must be assigned to no real manufacturer. No public source read here lists the unassigned codes; SAE J1939DA does |
+| Identity number | 1, 2, … per node | Choice | Unique per node of a machine |
+| Arbitrary address capable | 0 (no) | Choice | No engine or controller in v0.5 picks another address: that is out of v0.5's scope |
+
+The NAMEs themselves are built with these values in v0.5's later steps, and written here then.
 
 ## How the simulated engine behaves
 

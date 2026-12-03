@@ -3,6 +3,7 @@
 # builds still test.
 set(OC_TESTS
     test_j1939
+    test_j1939_81
     test_machine_ctrl
     test_ecu
     test_plant

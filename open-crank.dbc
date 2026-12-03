@@ -82,6 +82,31 @@ BO_ 2566860583 BENCH_ECHO: 8 MachineController
 
 BO_ 2566860284 BENCH_HANG_TEST: 8 Bench
 
+BO_ 2565799680 AddressClaimed: 8 Engine
+ SG_ IdentityNumber : 0|21@1+ (1,0) [0|2097151] "" MachineController
+ SG_ ManufacturerCode : 21|11@1+ (1,0) [0|2047] "" MachineController
+ SG_ ECUInstance : 32|3@1+ (1,0) [0|7] "" MachineController
+ SG_ FunctionInstance : 35|5@1+ (1,0) [0|31] "" MachineController
+ SG_ Function : 40|8@1+ (1,0) [0|255] "" MachineController
+ SG_ VehicleSystem : 49|7@1+ (1,0) [0|127] "" MachineController
+ SG_ VehicleSystemInstance : 56|4@1+ (1,0) [0|15] "" MachineController
+ SG_ IndustryGroup : 60|3@1+ (1,0) [0|7] "" MachineController
+ SG_ ArbitraryAddressCapable : 63|1@1+ (1,0) [0|1] "" MachineController
+
+BO_ 2565799719 AddressClaimed_MC: 8 MachineController
+ SG_ IdentityNumber : 0|21@1+ (1,0) [0|2097151] "" Engine
+ SG_ ManufacturerCode : 21|11@1+ (1,0) [0|2047] "" Engine
+ SG_ ECUInstance : 32|3@1+ (1,0) [0|7] "" Engine
+ SG_ FunctionInstance : 35|5@1+ (1,0) [0|31] "" Engine
+ SG_ Function : 40|8@1+ (1,0) [0|255] "" Engine
+ SG_ VehicleSystem : 49|7@1+ (1,0) [0|127] "" Engine
+ SG_ VehicleSystemInstance : 56|4@1+ (1,0) [0|15] "" Engine
+ SG_ IndustryGroup : 60|3@1+ (1,0) [0|7] "" Engine
+ SG_ ArbitraryAddressCapable : 63|1@1+ (1,0) [0|1] "" Engine
+
+BO_ 2565537575 RequestAddressClaimed_MC: 3 MachineController
+ SG_ RequestedPGN : 0|24@1+ (1,0) [0|262143] "" Engine
+
 CM_ "open-crank bus contract, Level 1 (docs/bus-interface.md), in machine-readable form. The document is the contract; this file must agree with it (tests/dbc_vectors.c, tools/check_dbc.py). Identifiers carry the nominal source addresses: engine 0x00, machine controller 0x27, bench 0xFC.";
 CM_ BO_ 2348810279 "Torque/Speed Control 1, PGN 0, to the engine (0x00), every 10 ms while overriding. Byte 7: counter (SPN 4206) and checksum (SPN 4207, J1939-71), required since v0.3.1.";
 CM_ BO_ 2364539904 "Electronic Engine Controller 1, PGN 61444, broadcast, every 10 ms.";
@@ -96,6 +121,9 @@ CM_ BO_ 2365530407 "open-crank hoist pump displacement command (not SAE J1939), 
 CM_ BO_ 2566860540 "Bench only, not part of the bus contract: latency echo request (contract 8, tools/can_rtt.py). Bytes 0-3: a sequence number.";
 CM_ BO_ 2566860583 "Bench only, not part of the bus contract: the echo firmware's answer (contract 8), bytes echoed unchanged.";
 CM_ BO_ 2566860284 "Bench only, not part of the bus contract: 8 bytes of 0xFF, every step while test.dut_hang is 1. Only the hang-test board build reacts (watchdog test).";
+CM_ BO_ 2565799680 "Address Claimed, PGN 60928 (J1939-81), from the engine (0x00), to global: its 64-bit NAME, least significant byte first. The same PGN from the null address 0xFE is Cannot Claim. Planned (v0.5): sent at key-on and in answer to a Request for Address Claimed; not periodic.";
+CM_ BO_ 2565799719 "Address Claimed, PGN 60928 (J1939-81), from the machine controller (0x27), to global: its NAME. Planned (v0.5): sent at the controller's first step and in answer to a Request; not periodic.";
+CM_ BO_ 2565537575 "Request, PGN 59904, from the machine controller (0x27), to global: bytes 0-2 the requested PGN, least significant byte first; 60928 asks every node for its Address Claimed. Planned (v0.5): sent at the controller's first step.";
 BA_DEF_ "ProtocolType" STRING ;
 BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
@@ -118,6 +146,9 @@ BA_ "VFrameFormat" BO_ 2365530407 3;
 BA_ "VFrameFormat" BO_ 2566860540 3;
 BA_ "VFrameFormat" BO_ 2566860583 3;
 BA_ "VFrameFormat" BO_ 2566860284 3;
+BA_ "VFrameFormat" BO_ 2565799680 3;
+BA_ "VFrameFormat" BO_ 2565799719 3;
+BA_ "VFrameFormat" BO_ 2565537575 3;
 BA_ "GenMsgCycleTime" BO_ 2348810279 10;
 BA_ "GenMsgCycleTime" BO_ 2364539904 10;
 BA_ "GenMsgCycleTime" BO_ 2566843904 1000;

@@ -290,7 +290,8 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 **Status:** in progress.
 - The single-engine machine is a set of profiles: the engine `d936la6`, the pump `hoist` and the machine `single` ([`profiles/`](profiles/)), compiled to C at build time by open-tick `v0.5.0-beta.2`. Every trace, acceptance report, verdict file, frame log and the Level 2 fidelity file are byte-identical to the hand-written version. The tables of [docs/parameters.md](docs/parameters.md) are generated from the profiles and checked.
-- J1939-81, the second engine, the two machines and the claiming are next.
+- The J1939-81 codec is built (`portable/j1939`, `opencrank/j1939_81.h`): the NAME, Address Claimed, Cannot Claim, the Request and the arbitration rule, in the DBC and in [docs/bus-interface.md](docs/bus-interface.md) with a public source for each value. Nothing claims an address yet.
+- The second engine, the two machines and the claiming are next.
 
 **Exit criteria**
 
