@@ -41,6 +41,8 @@ mutate "EFL/P1 period not the bench's" 's/BA_ "GenMsgCycleTime" BO_ 2566844160 5
 mutate "the controller's DM1 period not the controller's" 's/BA_ "GenMsgCycleTime" BO_ 2566834727 1000;/BA_ "GenMsgCycleTime" BO_ 2566834727 500;/'
 mutate "the controller's DM1 missing" '/^BO_ 2566834727 DM1_MC/,/^$/d'
 mutate "OC_OPERATOR loses the hoist lever" '/SG_ HoistLever/d'
+mutate "EEC1 engine speed with the wrong SPN" 's/BA_ "SPN" SG_ 2364539904 EngineSpeed 190;/BA_ "SPN" SG_ 2364539904 EngineSpeed 191;/'
+mutate "ET1 coolant without its SPN" '/BA_ "SPN" SG_ 2566843904 EngineCoolantTemperature/d'
 mutate "not marked as J1939" 's/BA_ "ProtocolType" "J1939";//'
 
 echo

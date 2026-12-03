@@ -17,7 +17,10 @@ This script decodes the same frames with the DBC (cantools) and requires:
 - every period the bench and the controller use to be the message's
   GenMsgCycleTime;
 - the database to say ProtocolType "J1939" and each message VFrameFormat
-  J1939PG.
+  J1939PG;
+- the SPN attribute of each signal to be the SPN docs/bus-interface.md gives
+  that field (SPNS below), and no other signal to carry one. A viewer such as
+  open-rig picks a cluster's gauges by SPN.
 
 Exit 0 when all agree, 1 on any mismatch, 2 on a usage or input error.
 Needs cantools (tools/requirements-dbc.txt). Exit 77 (skipped) without it,
@@ -31,6 +34,25 @@ try:
 except ImportError:
     print("SKIP  cantools is not installed (pip install -r tools/requirements-dbc.txt)")
     sys.exit(77)
+
+
+# (message, signal) -> SPN, as docs/bus-interface.md names each field.
+SPNS = {
+    ("TSC1", "OverrideControlMode"): 695,
+    ("TSC1", "RequestedSpeedControlConditions"): 696,
+    ("TSC1", "OverrideControlModePriority"): 897,
+    ("TSC1", "RequestedSpeed"): 898,
+    ("TSC1", "RequestedTorque"): 518,
+    ("TSC1", "MessageCounter"): 4206,
+    ("TSC1", "MessageChecksum"): 4207,
+    ("EEC1", "EngineTorqueMode"): 899,
+    ("EEC1", "DriversDemandEngineTorque"): 512,
+    ("EEC1", "ActualEngineTorque"): 513,
+    ("EEC1", "EngineSpeed"): 190,
+    ("EEC1", "SourceAddressOfControllingDevice"): 1483,
+    ("ET1", "EngineCoolantTemperature"): 110,
+    ("EFLP1", "EngineOilPressure"): 100,
+}
 
 
 def pgn_and_sa(frame_id):
@@ -62,6 +84,16 @@ def main():
         if fmt_value not in (3, "J1939PG"):
             problems.append(f"{m.name}: VFrameFormat is not J1939PG")
         by_key[pgn_and_sa(m.frame_id)] = m
+        for s in m.signals:
+            attr = s.dbc.attributes.get("SPN") if s.dbc is not None else None
+            got = attr.value if attr is not None else None
+            want = SPNS.get((m.name, s.name))
+            if got != want:
+                problems.append(f"{m.name}.{s.name}: SPN {got} in the DBC, {want} in docs/bus-interface.md")
+    names = {(m.name, s.name) for m in db.messages for s in m.signals}
+    for key in SPNS:
+        if key not in names:
+            problems.append(f"{key[0]}.{key[1]}: has an SPN in docs/bus-interface.md but is not in the DBC")
 
     covered = set()
     checked_signals = 0
