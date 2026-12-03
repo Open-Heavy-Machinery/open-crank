@@ -124,9 +124,10 @@ git clone --recursive https://github.com/Open-Heavy-Machinery/open-crank.git
 cd open-crank
 ```
 
-In a clone made without `--recursive`, run `git submodule update --init` once. Then:
+In a clone made without `--recursive`, run `git submodule update --init` once. Since v0.5 the machine is described by profiles compiled to C at build time ([docs/parameters.md](docs/parameters.md)), so the build also needs the profile compiler's Python: open-tick's installer puts it in `~/.cache`, from `python3` 3.10 to 3.14, with PyYAML pinned by SHA-256 and without sudo. Then:
 
 ```sh
+external/open-tick/tools/profile/install.sh
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure

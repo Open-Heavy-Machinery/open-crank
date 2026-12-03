@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
     }
 
     OcBench bench;
-    oc_bench_init(&bench, &OC_BENCH_D936LA6);
+    oc_bench_init(&bench, &OC_BENCH_SINGLE);
     oc_bench_set_scenario(&bench, &g_scenario);
     static OcFramesSock frames; /* large: keep it off the stack */
     const bool log_frames = frames_path != NULL;

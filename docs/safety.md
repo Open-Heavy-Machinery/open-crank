@@ -2,7 +2,7 @@
 
 This page says what the reference machine controller (`portable/machine_ctrl`) must do to be safe, and which tests check it. It is the specification that open-crank v0.3's exit criterion 2 refers to: each requirement is linked to at least one test.
 
-It covers the reference controller on the reference bench (`OC_BENCH_D936LA6`, `MC_DEFAULT_PARAMS`). The numbers come from [`parameters.md`](parameters.md). It is not a hazard analysis of a real machine and claims no compliance with a functional-safety standard. A real machine needs its own hazard analysis, and its numbers may differ.
+It covers the reference controller on the reference bench (`OC_BENCH_SINGLE`, `MC_DEFAULT_PARAMS`). The numbers come from [`parameters.md`](parameters.md). It is not a hazard analysis of a real machine and claims no compliance with a functional-safety standard. A real machine needs its own hazard analysis, and its numbers may differ.
 
 ## The safe state
 

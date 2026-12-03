@@ -1,0 +1,195 @@
+# The d936la6 engine (profiles/schema.yml): representative of the D936L A6
+# class (a 10.5 L inline six, about 240 kW), not calibrated against any real
+# engine. Shown in docs/parameters.md.
+otk-profile: 1
+kind: engine
+name: d936la6
+description: A 10.5 L inline-six diesel, D936L A6-class, representative; not calibrated against any real engine.
+
+plant:
+  name:
+    value: d936la6 (D936L A6-class, representative)
+    provenance: Choice
+    note: The plant's name in reports.
+  inertia_kgm2:
+    value: 1.85
+    provenance: Inherited
+    note: Engine, flywheel and pump drive together. Plausible for a 10.5 L six.
+  full_load_brake:
+    points:
+      - x: 600
+        y: 950
+        provenance: Inherited
+        note: &brake_note >-
+          Read as **brake** torque: 1200 Nm at 1900 rpm is 239 kW, matching the "~240 kW" class figure
+          in the README. Earlier code treated this table as indicated torque and subtracted friction
+          again, so the engine delivered about 207 kW.
+      - {x: 1000, y: 1280, provenance: Inherited, note: *brake_note}
+      - {x: 1350, y: 1450, provenance: Inherited, note: *brake_note}
+      - {x: 1600, y: 1380, provenance: Inherited, note: *brake_note}
+      - {x: 1900, y: 1200, provenance: Inherited, note: *brake_note}
+      - x: 2100
+        y: 1090
+        provenance: Estimate
+        note: >-
+          Constant power (≈240 kW) extended to the governed ceiling. The old 2200 rpm → 300 Nm entry
+          was a governor break-off curve and was removed: the ceiling belongs to the ECU.
+  reference_torque_nm:
+    value: 1600
+    provenance: Choice
+    note: J1939 reference torque (SPN 544) used for percent-torque values. Chosen just above peak indicated torque (1450 + 126 ≈ 1576 Nm).
+  friction_c0_nm:
+    value: 45
+    provenance: Inherited
+    note: Coulomb part of friction and pumping losses. Also the static breakaway torque at standstill.
+  friction_c1_nm_per_rpm:
+    value: 0.06
+    provenance: Inherited
+    note: Speed-dependent part. 159 Nm at 1900 rpm (13 % of full-load torque), a plausible share.
+  boost_floor_frac:
+    value: 0.45
+    provenance: Estimate
+    note: Share of full-load torque available with no boost, roughly a naturally aspirated engine of the same size.
+  boost_tau_s:
+    value: 1.2
+    provenance: Estimate
+    note: >-
+      Turbocharger lag. From zero boost at full fuel the effective time constant is
+      `boost_tau / boost_floor` ≈ 2.7 s, within the 1–5 s load-acceptance range typical of heavy-duty
+      turbo-diesels.
+  starter_stall_torque_nm:
+    value: 300
+    provenance: Estimate
+    note: >-
+      Referred to the crankshaft. Chosen with the next entry so that the starter alone cranks the
+      engine at ≈200 rpm (typical heavy-diesel cranking: 100–250 rpm).
+  starter_no_load_rpm:
+    value: 250
+    provenance: Estimate
+    note: See above. Above this speed the starter freewheels.
+  coolant_initial_c:
+    value: 20
+    provenance: Choice
+    note: Ambient at start.
+  coolant_warm_c:
+    value: 75
+    provenance: Inherited
+    note: "Placeholder thermal model, with the next entry: settled temperature 75–100 °C with fuel."
+  coolant_gain_c_per_pct:
+    value: 0.25
+    provenance: Inherited
+    note: See above.
+  coolant_tau_s:
+    value: 100
+    provenance: Inherited
+    note: Placeholder.
+  oil_min_rpm:
+    value: 50
+    provenance: Inherited
+    note: "Placeholder, with the next three entries: 285 kPa at idle, 450 kPa at 1500 rpm, relief at 550 kPa."
+  oil_base_kpa:
+    value: 120
+    provenance: Inherited
+    note: See above.
+  oil_kpa_per_rpm:
+    value: 0.22
+    provenance: Inherited
+    note: See above.
+  oil_max_kpa:
+    value: 550
+    provenance: Inherited
+    note: See above.
+  oil_tau_s:
+    value: 0.5
+    provenance: Inherited
+    note: Placeholder.
+
+ecu:
+  low_idle_rpm:
+    value: 750
+    provenance: Inherited
+    note: Was `idle_rpm` in the plant.
+  high_idle_rpm:
+    value: 2100
+    provenance: Inherited
+    note: Was `max_rpm` in the plant. Highest accepted speed request.
+  overspeed_trip_rpm:
+    value: 2400
+    provenance: Estimate
+    note: About 15 % above the governed ceiling.
+  fuel_enable_rpm:
+    value: 100
+    provenance: Estimate
+    note: Speed by which a real ECU has crank and cam synchronisation.
+  running_rpm:
+    value: 500
+    provenance: Estimate
+    note: Starter released and governor in control above this speed.
+  stall_rpm:
+    value: 300
+    provenance: Estimate
+    note: A running engine below this speed is declared stalled; fuel is cut.
+  start_fuel_pct:
+    value: 30
+    provenance: Estimate
+    note: Gives run-up from cranking to idle in about 0.5 s with a small overshoot.
+  max_crank_s:
+    value: 15
+    provenance: Estimate
+    note: Typical starter duty limit.
+  kp_pct_per_rpm:
+    value: 0.10
+    provenance: Derived
+    note: >-
+      With the next entry: tuned for ≈5 rad/s closed-loop bandwidth with ζ ≈ 0.9 at 1500 rpm
+      (≈15 Nm per % fuel, J = 1.85 kg·m²).
+  ki_pct_per_rpm_s:
+    value: 0.30
+    provenance: Derived
+    note: See above.
+  droop_pct:
+    value: 0
+    provenance: Choice
+    note: Isochronous by default. Droop exists for generator-set load sharing (v0.7).
+  request_timeout_ms:
+    value: 200
+    provenance: Choice
+    note: 20 missed TSC1 periods. Verify against the behaviour of the engine you target.
+  source_address:
+    value: 0x00
+    provenance: J1939
+    note: "Preferred address of Engine #1."
+
+level2:
+  injector_dead_us:
+    value: 200
+    provenance: Estimate
+    note: A pulse this short delivers no fuel. Of the order of a common-rail solenoid injector's opening delay.
+  injector_full_us:
+    value: 1600
+    provenance: Estimate
+    note: >-
+      Width above the dead time for 100 % fuel, so full load is a 1.8 ms pulse: about 16° at
+      1500 rpm and 26° at 2400 rpm, plausible for a heavy-duty diesel at full load. The model is
+      linear: fuel_pct = 100 × (width − dead) / full.
+  window_before_deg:
+    value: 40
+    provenance: Choice
+    note: >-
+      With the next entry: an injection counts for a cylinder when it begins between 40° before and
+      20° after that cylinder's compression TDC. Wide enough for any sensible start of injection,
+      narrow enough that an injection on the wrong cylinder, or 360° off, never counts. The windows
+      of two cylinders never overlap (one TDC every 120°).
+  window_after_deg:
+    value: 20
+    provenance: Choice
+    note: See above.
+  capture_delay_steps:
+    value: 40
+    provenance: Choice
+    note: >-
+      40 ms at 1 ms steps. How long a window waits for its injection before it is judged a misfire.
+      Above the DUT-to-plant delay a capture can have on a hard run with H = 16: (H + 1) steps, two
+      of the BL616's 6 ms forwarding cycles and a 2.2 ms round trip, 31.2 ms (open-tick
+      `otk_hard_dut_to_plant_ns()`, `docs/bridge-protocol.md` §2); 29–30 ms measured on the board
+      (2026-11-28). Was 20 until the board showed the delay (the maintainer's decision, 2026-11-28).

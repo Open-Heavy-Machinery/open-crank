@@ -51,7 +51,7 @@ static void start(const char *file) {
     if (!ok) {
         fprintf(stderr, "  scenario: %s\n", err);
     }
-    oc_loop_init(&loop, &OC_BENCH_D936LA6, &MC_DEFAULT_PARAMS, &scn);
+    oc_loop_init(&loop, &OC_BENCH_SINGLE, &MC_DEFAULT_PARAMS, &scn);
 }
 
 static double now_s(void) {

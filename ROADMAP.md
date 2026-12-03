@@ -15,7 +15,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.3.2** (done) | Frame logs and the bus dictionary | 1 |
 | **v0.3.3** (done) | The controller's DM1; the Level 2 harness | 1 |
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
-| **v0.5** | Two engines on one machine | 1 |
+| **v0.5** (in progress) | Two engines on one machine | 1 |
 | **v0.6** | Marine 2-stroke plant | 1 |
 | **v0.7** | Electrical plant and power management | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
@@ -274,22 +274,30 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v0.5: Two engines on one machine
 
-**Goal.** One bench runs two engines on the same machine, each with its own J1939 source address.
+**Goal.** One bench runs two engines on the same machine, each with its own J1939 source address and its own NAME, found by J1939-81 address claiming.
+
+**Pulls** open-tick v0.5 (profiles): the machine is described by profiles (parameters, wiring, provenance, fidelity requirements) instead of a hand-built bench, and the provenance of every number is checked instead of written by hand.
 
 **In scope**
 
-- Two instances of `d936la6` on the same machine. This generalises the bench, **not** the plant.
-- Distinct J1939 source addresses.
-- J1939-81 address claiming, and behaviour on address conflicts.
-- Check whether, on a real crane, both engines share one J1939 segment.
+- **Two demonstration machines, as profiles:**
+  - `twin`: two `d936la6`;
+  - `mixed`: a `d936la6` (engine A) and a `d9508a7` (engine B), a representative D9508 A7-class V8, named as a class and not calibrated against any real engine, with the same plant model and new numbers. **In SIL only** (memory and `vcan`): the Level 2 harness supports one six-cylinder engine, so `d9508a7` has no Level 2 section and the Level 2 runner refuses it, saying what is missing.
+- **The device under test commands engine A only.** Engine B runs on its own low-idle governor, as a crane's second engine has its own control.
+- **J1939-81** in `portable/j1939`: NAME, Address Claimed, Cannot Claim and the Request for it, and the arbitration rule. The simulated engines claim their addresses, and the reference controller claims `0x27` and follows its engine by NAME.
+- **Scenarios** for each machine in `scenarios/<machine>/`, the runners' `--machine` (default `single`), and the oracle's engine address (`--engine`).
+- **Check whether, on a real crane, both engines share one J1939 segment.** Write it down with a source, or say it is unverified. The bench models one segment either way, because that is what exercises J1939-81.
 
-The machine is described as an open-tick profile (its v0.5) instead of a hand-built bench.
+**Status:** in progress.
+- The single-engine machine is a set of profiles: the engine `d936la6`, the pump `hoist` and the machine `single` ([`profiles/`](profiles/)), compiled to C at build time by open-tick `v0.5.0-beta.2`. Every trace, acceptance report, verdict file, frame log and the Level 2 fidelity file are byte-identical to the hand-written version. The tables of [docs/parameters.md](docs/parameters.md) are generated from the profiles and checked.
+- J1939-81, the second engine, the two machines and the claiming are next.
 
 **Exit criteria**
 
-1. Both engines run on the same runtime.
-2. A fault on one engine does not affect the other.
-3. There is a test for address claiming.
+1. Both engines run on the same runtime: `twin` and `mixed`, in memory and on `vcan`, deterministic.
+2. A fault on one engine does not affect the other: engine B's faults leave the controller in RUN on engine A, and engine A's faults leave engine B idling.
+3. There are tests for address claiming: the codec, the simulated engines, the controller, and the conflict scenarios.
+4. The reference controller with claiming passes `twin`'s criteria on the board.
 
 ---
 

@@ -8,19 +8,6 @@
 
 #define OC_PI 3.14159265358979323846
 
-const HydraulicPumpParams HYDRAULIC_PUMP_HOIST = {
-    .displacement_max_cc_rev = 140.0,
-    .gear_ratio = 1.0,
-    .hm_efficiency = 0.90,
-    .standby_pressure_bar = 20.0,
-    .ls_margin_bar = 20.0,
-    .relief_pressure_bar = 300.0,
-    .standby_displacement_frac = 0.03,
-    .active_threshold_pct = 1.0,
-    .displacement_tau_s = 0.10,
-    .pressure_tau_s = 0.25,
-};
-
 static double clamp(double v, double lo, double hi) {
     if (!(v >= lo)) {
         return lo;

@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Configure
         run: >
           cmake -S . -B build
@@ -50,6 +52,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Build and test as the README says
         run: |
           cmake -S . -B build
@@ -69,6 +73,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Keep ASan working on kernels with high ASLR entropy
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Configure
@@ -185,6 +191,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Break each safety-relevant behaviour; the tests must catch it
         run: tools/mutation_check.sh
       - name: Break each controller behaviour; the acceptance suite must catch it
@@ -199,6 +207,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Install cantools (pinned)
         run: python3 -m pip install --user -r tools/requirements-dbc.txt
       - name: Build the vectors
@@ -222,6 +232,8 @@ jobs:
           submodules: true
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
+      - name: The profile compiler's Python (the head's open-tick tools/profile/install.sh)
+        run: head/external/open-tick/tools/profile/install.sh
       - name: Build the base and the pull request
         run: |
           for tree in base head; do
@@ -263,6 +275,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
       - name: Set up vcan0
         id: vcan
         run: |

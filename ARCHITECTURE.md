@@ -315,6 +315,27 @@ The acceptance suite grades a device under test by the frames it sends ([docs/ac
 
 The oracle and the criteria format are open-tick's (`opentick/oracle.h`, since v0.2.0): see its [docs/criteria-format.md](https://github.com/Open-Heavy-Machinery/open-tick/blob/v0.2.0/docs/criteria-format.md) and [ARCHITECTURE.md §3.9](https://github.com/Open-Heavy-Machinery/open-tick/blob/v0.2.0/ARCHITECTURE.md#39-oracle-oracleh).
 
+### 4.9 Profiles (`profiles/`, v0.5)
+
+The machine's numbers are not C. They are open-tick profiles: YAML files of parameters, wiring, provenance and fidelity requirements, never equations (open-tick `docs/profile-format.md`).
+- **The schema** ([`profiles/schema.yml`](profiles/schema.yml)) has three kinds of profile:
+  - `engine`: `plant`, `ecu`, and an optional `level2`;
+  - `load`: `pump`;
+  - `machine`: `bench`, plus an optional Level 2 `fidelity`.
+- **The profiles** are `engines/d936la6.yml`, `loads/hoist.yml` and `machines/single.yml`.
+- **At build time** (`sim/CMakeLists.txt`, open-tick's `OtkProfile.cmake`), the compiler generates:
+  - `PLANT_D936LA6`, `ENGINE_ECU_D936LA6`, `L2_D936LA6`, `HYDRAULIC_PUMP_HOIST` and `OC_BENCH_SINGLE`, into `opencrank_sim`; their declarations stay in the headers they were in;
+  - the Level 2 fidelity file, which a test compares with `sim/l2/fidelity.csv`;
+  - the tables of [docs/parameters.md](docs/parameters.md), which a test compares with the document.
+
+Every value carries a provenance from the schema's closed set, and a missing or unknown one fails the build. The equations stay in `sim/`, and doubles are printed so that they parse to the same bits, so the move to profiles left every trace byte-identical.
+
+Not profiles, on purpose:
+- the controller's `McParams` and the reference ECU's `EcuParams`: they are the device under test's configuration, not the machine's;
+- the in-memory Level 2 loop's `OC_L2_LOOP_D936LA6`: it names the device under test's parameters and the board's measured clock.
+
+The build needs the compiler's Python: `external/open-tick/tools/profile/install.sh` (a venv in `~/.cache`, PyYAML pinned by SHA-256, no sudo).
+
 ## 5. Timing model
 
 | Item | v0.1 | Later |

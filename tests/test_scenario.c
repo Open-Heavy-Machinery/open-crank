@@ -63,7 +63,7 @@ static void test_events_apply_in_their_step(void) {
     CHECK(oc_scenario_parse(text, &scn, err, sizeof(err)));
 
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     oc_bench_set_scenario(&b, &scn);
     J1939Frame tx[8];
     (void)oc_bench_step(&b, tx, 8); /* step starting at 0 ms */
