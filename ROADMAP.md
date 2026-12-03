@@ -15,7 +15,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.3.2** (done) | Frame logs and the bus dictionary | 1 |
 | **v0.3.3** (done) | The controller's DM1; the Level 2 harness | 1 |
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
-| **v0.5** (in progress) | Two engines on one machine | 1 |
+| **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
 | **v0.6** | Marine 2-stroke plant | 1 |
 | **v0.7** | Electrical plant and power management | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
@@ -288,18 +288,18 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 - **Scenarios** for each machine in `scenarios/<machine>/`, the runners' `--machine` (default `single`), and the oracle's engine address (`--engine`).
 - **Check whether, on a real crane, both engines share one J1939 segment.** Write it down with a source, or say it is unverified. The bench models one segment either way, because that is what exercises J1939-81.
 
-**Status:** in progress.
-- The single-engine machine is a set of profiles: the engine `d936la6`, the pump `hoist` and the machine `single` ([`profiles/`](profiles/)), compiled to C at build time by open-tick `v0.5.0-beta.2`. Every trace, acceptance report, verdict file, frame log and the Level 2 fidelity file are byte-identical to the hand-written version. The tables of [docs/parameters.md](docs/parameters.md) are generated from the profiles and checked.
-- The J1939-81 codec is built (`portable/j1939`, `opencrank/j1939_81.h`): the NAME, Address Claimed, Cannot Claim, the Request and the arbitration rule, in the DBC and in [docs/bus-interface.md](docs/bus-interface.md) with a public source for each value. Nothing claims an address yet.
+**Status:** done, released as `v0.5.0` (2026-12-03), on open-tick v0.5.0. All four exit criteria are met.
+- The single-engine machine is a set of profiles: the engine `d936la6`, the pump `hoist` and the machine `single` ([`profiles/`](profiles/)), compiled to C at build time by open-tick (`v0.5.0`). Every trace, acceptance report, verdict file, frame log and the Level 2 fidelity file are byte-identical to the hand-written version. The tables of [docs/parameters.md](docs/parameters.md) are generated from the profiles and checked.
+- The J1939-81 codec is built (`portable/j1939`, `opencrank/j1939_81.h`): the NAME, Address Claimed, Cannot Claim, the Request and the arbitration rule, in the DBC and in [docs/bus-interface.md](docs/bus-interface.md) with a public source for each value.
 - **Two engines on one runtime:** the bench runs N engines. The engines `d936la6` and `d9508a7` (from Liebherr's published D9508 figures and estimates) and the machines `twin`, `mixed` and `twin_conflict_a_wins` are profiles. The simulated engines claim their addresses (the 250 ms wait, the NAME arbitration, Cannot Claim, a Request answered). Scenarios are in `scenarios/twin/`, `scenarios/mixed/` and `scenarios/twin_conflict_a_wins/`, in memory and on `vcan`, and two runs of each are identical. `tests/test_two_engines.c` checks the claims and engine B's independence (criterion 2's second half).
 - **The reference controller claims `0x27` and follows its engine by NAME** on the two-engine machines (`McParams.address_claiming`; off on `single`, whose traces stay byte-identical). New: the machine `twin_conflict_b_wins` and the scenarios `twin/mc_address_lost` and `twin_conflict_b_wins/engine_b_takes_address`, the bench's test claim of `0x27`, the trace column `mc_engine_sa`, `tests/test_mc_claim.c` and nine mutations of the controller's claiming rules. On the board it is the firmware `oc-stm32g4-demo-claim` (`tools/board/bench.sh --machine twin`): every scenario of `twin`, `twin_conflict_a_wins` and `twin_conflict_b_wins` passed every criterion with 0 late steps, and `single` with the reference firmware stayed BENCH OK ([docs/measurements/2026-12-03-claim-board/](docs/measurements/2026-12-03-claim-board/)).
 
 **Exit criteria**
 
-1. Both engines run on the same runtime: `twin` and `mixed`, in memory and on `vcan`, deterministic.
-2. A fault on one engine does not affect the other: engine B's faults leave the controller in RUN on engine A, and engine A's faults leave engine B idling.
-3. There are tests for address claiming: the codec, the simulated engines, the controller, and the conflict scenarios.
-4. The reference controller with claiming passes `twin`'s criteria on the board.
+- [x] 1. Both engines run on the same runtime: `twin` and `mixed`, in memory and on `vcan`, deterministic. *Every scenario of every two-engine machine passes in memory (`accept_<machine>_<name>`) and on `vcan` (`tools/accept_vcan.sh`, CI job `vcan-demo`), and two runs of each give the same trace and frame log byte for byte (`deterministic_<machine>_<name>`) ([#59](https://github.com/Open-Heavy-Machinery/open-crank/pull/59), [#60](https://github.com/Open-Heavy-Machinery/open-crank/pull/60)).*
+- [x] 2. A fault on one engine does not affect the other: engine B's faults leave the controller in RUN on engine A, and engine A's faults leave engine B idling. *`engine_b_faults` on `twin` and `mixed` (the controller stays in speed control on engine A, no fault reported); `tests/test_two_engines.c` runs `engine_a_faults` and finds engine B within 10 rpm of its idle while the controller goes to FAULT.*
+- [x] 3. There are tests for address claiming: the codec, the simulated engines, the controller, and the conflict scenarios. *`tests/test_j1939_81.c` (the codec, [#58](https://github.com/Open-Heavy-Machinery/open-crank/pull/58)), `tests/test_two_engines.c` (the engines), `tests/test_mc_claim.c` (the controller), and the scenarios `twin_conflict_a_wins/hoist_step`, `twin_conflict_b_wins/engine_b_takes_address` and `twin/mc_address_lost`. Every claiming rule has a mutation, and `tools/mutation_check.sh` kills them all.*
+- [x] 4. The reference controller with claiming passes `twin`'s criteria on the board. *`oc-stm32g4-demo-claim` on the NUCLEO-G431KB (2026-12-03): every scenario of `twin` (four), `twin_conflict_a_wins` and `twin_conflict_b_wins` passes every criterion with 0 late steps ([docs/measurements/2026-12-03-claim-board/](docs/measurements/2026-12-03-claim-board/)).*
 
 ---
 
