@@ -43,7 +43,7 @@ All four rules are advisory.
   - `j1939_decode_tsc1` and `j1939_encode_eec1` left this list in v0.4: the engine ECU calls them.
 - **Justification:** `portable/` is a pair of libraries. Their purpose is to be linked with code that the check does not analyse: the simulator (`sim/runtime/src/bench.c`, `loop.c`, `trace.c`), the platforms (`platforms/host/run_main.c`, `platforms/linux-socketcan/mc_main.c`), the tests, from v0.2 the board firmware and anyone's own firmware, and from v0.4 the engine ECU's board firmware and the in-memory Level 2 loop *(planned)*. cppcheck sees only `portable/`, so a function that the library itself does not call looks as if it had a single user. Giving these functions internal linkage would remove the API.
 - **Risk and mitigation:** the risk the rule addresses, an identifier visible more widely than needed, does not apply to an interface that exists to be visible. Each function has a prototype in a public header, is documented there, and is exercised by `tests/test_j1939.c`, `tests/test_machine_ctrl.c` or `tests/test_ecu.c`. Functions that are not part of the API stay `static` (for example `clampf`, `override_rejected`, `enter_run`).
-- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) await the maintainer's approval in open-crank #58.
+- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) approved on 2026-12-03.
 
 ## DEV-002: Public macros used outside the analysed code
 
@@ -59,7 +59,7 @@ All four rules are advisory.
 
 - **Justification:** these are named values of the bus contract ([`docs/bus-interface.md`](bus-interface.md)). They are offered to code that builds or reads frames, which here is the simulator, the tests or a user's firmware, and not to `portable/` itself. `J1939_ADDR_NULL`, kept by the maintainer's decision ahead of address claiming, left this list in v0.5: the J1939-81 codec sends Cannot Claim from it. The three NAME values of `j1939_81.h` are documented with their sources in `docs/bus-interface.md` ("Address claiming"). Private macros that nobody used (`J1939_U8_NA`, `J1939_U16_NA` in `j1939_scaling.h`) were removed instead of deviated.
 - **Risk and mitigation:** an unused macro has no effect on the generated code. The macro in use carries the value documented in `docs/bus-interface.md` (bench address `0xFC`) and is checked by known test vectors in `tests/test_j1939.c`. The two SPN 899 torque modes (`0` and `0xF`) left this list in v0.4: the engine ECU uses them. The NAME values are checked by `tests/test_j1939_81.c`'s known vectors.
-- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) await the maintainer's approval in open-crank #58.
+- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) approved on 2026-12-03.
 
 ## DEV-003: Early-return guard clause in message decoders
 
