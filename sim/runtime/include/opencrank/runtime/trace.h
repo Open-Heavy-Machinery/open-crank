@@ -22,7 +22,9 @@ bool oc_trace_open(OtkTrace *t, FILE *fp);
 /**
  * @brief oc_trace_open() for @p cfg: a machine with two engines adds engine
  *        B's columns (engine2.rpm, engine2.fuel_pct, engine2.ecu_state,
- *        engine2.sa, engine2.coolant_c, engine2.oil_kpa) after the others.
+ *        engine2.sa, engine2.coolant_c, engine2.oil_kpa) and mc_engine_sa,
+ *        the address of the controller's engine (empty while it has none),
+ *        after the others.
  */
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 

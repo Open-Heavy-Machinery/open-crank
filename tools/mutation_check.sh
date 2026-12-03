@@ -260,6 +260,34 @@ mutate "bench: an engine that lost its address still takes TSC1" $BENCH \
 mutate "bench: engine A shows engine B's red stop lamp" $BENCH \
     "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red," "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red || s->engine2_fault_engine_dtc_red,"
 
+# J1939-81 in the reference controller (portable/machine_ctrl, v0.5): one per
+# claiming rule, caught by tests/test_mc_claim.c, tests/test_two_engines.c or
+# the two-engine scenarios.
+mutate "controller: its engine's Cannot Claim does not unbind it" $MC \
+    "            set_engine_address(c, src); /* Cannot Claim comes from J1939_ADDR_NULL: unbound */" \
+    "            if (src != J1939_ADDR_NULL) { set_engine_address(c, src); }"
+mutate "controller: another NAME at its engine's address does not unbind it" $MC \
+    "            set_engine_address(c, J1939_ADDR_NULL); /* another NAME took the engine's address */" \
+    "            /* mutated */"
+mutate "controller: it follows any NAME's claim" $MC \
+    "        if (name == p->engine_name) {" "        if (name != 0U) {"
+mutate "controller: TSC1 while unbound" $MC \
+    "    if (may_send && bound && (n < cap)) {" "    if (may_send && (n < cap)) {"
+mutate "controller: no 250 ms wait after its claim" $MC \
+    "elapsed(now_ms, c->claim_ms, MC_CLAIM_WAIT_MS)" "true"
+mutate "controller: in a conflict for 0x27 the higher NAME keeps it" $MC \
+    "            if (j1939_name_wins(p->name, name)) {" "            if (!j1939_name_wins(p->name, name)) {"
+mutate "controller: a Request for Address Claimed is not answered" $MC \
+    "            } else if (c->claim_started) {
+                c->claim_due = true;" "            } else if (c->claim_started) {
+                c->claim_due = false;"
+mutate "controller: it keeps transmitting after losing 0x27" $MC \
+    "        may_send = c->claim_wait_over && !c->own_address_lost;" "        may_send = c->claim_wait_over;"
+mutate "controller: unbound in RUN is no fault" $MC \
+    "        if (!bound) {
+            enter_fault(c, MC_FAULT_ENGINE_ADDRESS_LOST);
+        } else if (!status_fresh) {" "        if (!status_fresh) {"
+
 echo
 echo "$killed mutations killed, $problems problems"
 [[ $problems -eq 0 ]]

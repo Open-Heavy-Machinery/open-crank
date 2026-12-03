@@ -1,0 +1,12 @@
+# Acceptance criteria for scenarios/twin_conflict_b_wins/engine_b_takes_address.csv (run with --machine twin_conflict_b_wins). Format: docs/acceptance.md.
+# "tsc1_dest >= 0 -> tsc1_dest < 0" holds only while tsc1_dest is a gap: no TSC1, to any address, in the last 200 ms.
+id,from,until,tolerance_ms,condition,text
+S1,begin,start=1-10ms,0,tsc1_override == 0,SR-1: no override requested before the starter is pressed
+G1,begin,end,0,tsc1_speed_control == 1 -> tsc1_speed_rpm <= 2100,SR-2: requested speed never above high idle (2100 rpm)
+G2,begin,end,20,pump_cmd_pct > 0 -> tsc1_speed_control == 1,SR-3: pump commanded only while in speed control
+G3,begin,end,0,tsc1_intact == 1,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+S2,start=1+2000ms,engine2.key_on=1-10ms,0,tsc1_speed_control == 1,speed control taken on engine A within 2 s of start and kept until engine B claims
+H1,hoist_demand_pct=85+100ms,engine2.key_on=1-10ms,0,pump_cmd_pct >= 84.6 && pump_cmd_pct <= 85.4,pump follows the hoist lever (85 %) within 100 ms
+B1,engine2.key_on=1+300ms,end,0,tsc1_dest >= 0 -> tsc1_dest < 0,the controller sends no TSC1 at all once engine A has lost its address: engine B now holds 0x00 and is not its engine
+B2,engine2.key_on=1+300ms,end,0,pump_cmd_pct == 0,SR-4: pump at 0 within 300 ms of losing its engine
+B3,engine2.key_on=1+1400ms,end,0,dm1_red_stop == 1 && dm1_spn == 520199,SR-14: the controller reports its fault (engine address lost) as DM1 within 1.1 s of entering FAULT

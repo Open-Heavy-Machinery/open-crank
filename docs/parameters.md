@@ -2,7 +2,7 @@
 
 Every number that shapes the simulated behaviour is listed here with where it came from. The plant is **representative of its class, not calibrated against any real engine**. If you have a better source for a value, open an issue and cite it.
 
-**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) and [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
+**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
 
 ```sh
 "$(external/open-tick/tools/profile/install.sh)" -I external/open-tick/tools/profile/otk_profile.py doc \
@@ -146,7 +146,11 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
 | `source_address` | 0x27 | Choice | A supervisory-controller address from the J1939 preferred-address table. Not 0x03, which is the preferred address of Transmission #1. Verify against J1939 (Table B2) and change it if your network uses 0x27. |
-| `engine_address` | 0x00 | J1939 | Engine #1. |
+| `engine_address` | 0x00 | J1939 | Engine #1. Unused with `address_claiming`: the engine is then found by NAME. |
+| `address_claiming` | false | Choice (David, 2026-12-03) | J1939-81: claim `source_address` and follow the engine by NAME. Off in `MC_DEFAULT_PARAMS`, as the machine `single` expects (its engine does not claim), so `single`'s traces stay as before v0.5. On for the two-engine machines (`oc_loop_mc_params()`, `open-crank-mc --claim`, `oc-stm32g4-demo-claim`). |
+| `name` | `0x30001E00FFE00003` (`MC_NAME_DEFAULT`) | Choice | The controller's NAME: identity 3, manufacturer code 2047, function 30, industry group 3 ([bus-interface.md](bus-interface.md), "Address claiming"). |
+| `engine_name` | `0x30000000FFE00001` (`MC_ENGINE_NAME_DEFAULT`) | Choice | Engine A's NAME in every machine that claims; `tests/test_two_engines.c` checks it against the profiles. |
+| claim wait (`MC_CLAIM_WAIT_MS`) | 250 ms | J1939 (ISO 11783-5 wording, quoted by Linux) | Nothing but answers to a Request for 250 ms after its Address Claimed; the maintainer's decision that every claim waits (2026-12-03). |
 | `eec1_timeout_ms` | 200 ms | Choice | 20 missed EEC1 periods. |
 | `operator_timeout_ms` | 200 ms | Choice | 10 missed operator messages; then target falls to idle and the hoist command to zero. |
 | `run_confirm_ms` | 500 ms | Choice | Engine speed must stay above `running_rpm` this long before RUN. |
@@ -368,6 +372,52 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `engines[1].name.manufacturer_code` | 2047 | Choice |  |
 | `engines[1].name.ecu_instance` | 0 | Choice |  |
 | `engines[1].name.function_instance` | 1 | Choice |  |
+| `engines[1].name.function` | 0 | J1939 |  |
+| `engines[1].name.vehicle_system` | 0 | Choice |  |
+| `engines[1].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[1].name.industry_group` | 3 | J1939 |  |
+| `engines[1].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
+| `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
+| `pump` | `hoist` | Choice |  |
+| `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
+| `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
+| `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
+| `eflp1_period_ms` | 500 ms | J1939 |  |
+| `et1_period_ms` | 1000 ms | J1939 |  |
+| `operator_period_ms` | 20 ms | Choice | Typical CAN joystick rate. |
+| `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
+<!-- /profile -->
+
+### `twin_conflict_b_wins` (`profiles/machines/twin_conflict_b_wins.yml`)
+
+`twin`, except that engine B also prefers `0x00` and its NAME is the lower: when it is keyed on, it takes `0x00` from engine A.
+
+<!-- profile:twin_conflict_b_wins.bench -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `engines[0].plant` | `d936la6` | Choice | Engine A, the one the device under test commands. |
+| `engines[0].ecu` | `d936la6` | Choice |  |
+| `engines[0].level2` | `d936la6` | Choice |  |
+| `engines[0].address` | 0x00 | J1939 | Preferred address of Engine #1. |
+| `engines[0].name.identity_number` | 1 | Choice | Unique among the nodes of a machine. |
+| `engines[0].name.manufacturer_code` | 2047 | Choice | The field's largest value. Unverified: it must be assigned to no real manufacturer; SAE J1939DA lists the codes (docs/bus-interface.md). |
+| `engines[0].name.ecu_instance` | 0 | Choice | One ECU per engine. |
+| `engines[0].name.function_instance` | 0 | Choice | Tells the engines of one machine apart: engine A 0, engine B 1. In a conflict over one address, engine A's lower NAME wins. |
+| `engines[0].name.function` | 0 | J1939 | Engine (function 0; AgIsoStack++ Function::Engine, docs/bus-interface.md). |
+| `engines[0].name.vehicle_system` | 0 | Choice | Unverified: no public source read sets it (docs/bus-interface.md). |
+| `engines[0].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[0].name.industry_group` | 3 | J1939 | Construction equipment, a crane (AgIsoStack++ IndustryGroup::ConstructionEquipment). |
+| `engines[0].name.arbitrary_address_capable` | false | Choice | No engine in v0.5 picks another address. |
+| `engines[0].drives_pump` | true | Choice | Engine A turns the hoist pump. |
+| `engines[1].plant` | `d936la6` | Choice | Engine B: runs on its own low-idle governor; the device under test does not command it. |
+| `engines[1].ecu` | `d936la6` | Choice |  |
+| `engines[1].level2` | `d936la6` | Choice |  |
+| `engines[1].address` | 0x00 | Choice | Engine B prefers 0x00 as well: a conflict, which engine B's lower NAME wins. |
+| `engines[1].name.identity_number` | 0 | Choice | Below engine A's 1, so engine B's NAME is the lower and wins 0x00. |
+| `engines[1].name.manufacturer_code` | 2047 | Choice |  |
+| `engines[1].name.ecu_instance` | 0 | Choice |  |
+| `engines[1].name.function_instance` | 0 | Choice | As engine A's: with 1, engine B's NAME would be the higher whatever its identity number. |
 | `engines[1].name.function` | 0 | J1939 |  |
 | `engines[1].name.vehicle_system` | 0 | Choice |  |
 | `engines[1].name.vehicle_system_instance` | 0 | Choice |  |

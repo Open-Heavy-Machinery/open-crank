@@ -22,6 +22,9 @@ const McParams MC_DEFAULT_PARAMS = {
     .limp_rpm = 1200.0f,
     .limp_pump_pct = 50.0f,
     .limp_pump_rate_pct_per_s = 100.0f,
+    .address_claiming = false,
+    .name = MC_NAME_DEFAULT,
+    .engine_name = MC_ENGINE_NAME_DEFAULT,
 };
 
 static float clampf(float v, float lo, float hi) {
@@ -51,6 +54,7 @@ void mc_init(McCtx *c, const McParams *p) {
     c->requested_rpm = p->request_min_rpm;
     j1939_bam_rx_init(&c->engine_bam);
     c->pump_limit_pct = 100.0f;
+    c->engine_sa = p->address_claiming ? J1939_ADDR_NULL : p->engine_address;
 }
 
 void mc_init_after_watchdog(McCtx *c, const McParams *p) {
@@ -81,19 +85,77 @@ static void handle_engine_diag(McCtx *c, const J1939Frame *f, uint32_t now_ms) {
     }
 }
 
+/* What the controller knew of its engine belongs to that address only: a new
+ * address, or none, starts from nothing. */
+static void set_engine_address(McCtx *c, uint8_t sa) {
+    if (sa != c->engine_sa) {
+        c->engine_sa = sa;
+        c->eec1_seen = false;
+        c->controlling_address = J1939_ADDR_GLOBAL;
+        c->engine_red_stop = false;
+        c->engine_amber = false;
+        j1939_bam_rx_init(&c->engine_bam);
+    }
+}
+
+/* J1939-81 (address_claiming): Address Claimed, Cannot Claim and Requests.
+ * True if the frame was one of them. */
+static bool handle_claims(McCtx *c, const J1939Frame *f) {
+    const McParams *p = c->p;
+    uint64_t name = 0U;
+    uint8_t src = 0U;
+    uint32_t pgn = 0U;
+    bool handled = true;
+    if (j1939_decode_address_claimed(f, &name, &src)) {
+        if (name == p->engine_name) {
+            set_engine_address(c, src); /* Cannot Claim comes from J1939_ADDR_NULL: unbound */
+        } else if ((src == c->engine_sa) && (src != J1939_ADDR_NULL)) {
+            set_engine_address(c, J1939_ADDR_NULL); /* another NAME took the engine's address */
+        } else {
+            /* another node's claim */
+        }
+        if ((src == p->source_address) && (name != p->name) && !c->own_address_lost) {
+            if (j1939_name_wins(p->name, name)) {
+                c->claim_due = true; /* defend the address */
+            } else {
+                c->own_address_lost = true;
+                c->claim_due = false;
+                c->cannot_claim_due = true;
+            }
+        }
+    } else if (j1939_decode_request(f, &pgn) && (pgn == J1939_PGN_ADDRESS_CLAIMED)) {
+        const uint8_t dest = j1939_id_dest(f->id);
+        if ((dest == J1939_ADDR_GLOBAL) || (dest == p->source_address)) {
+            if (c->own_address_lost) {
+                c->cannot_claim_due = true;
+            } else if (c->claim_started) {
+                c->claim_due = true;
+            } else {
+                /* the first claim is about to go out anyway */
+            }
+        }
+    } else {
+        handled = false;
+    }
+    return handled;
+}
+
 void mc_handle_frame(McCtx *c, const J1939Frame *f, uint32_t now_ms) {
     const uint8_t src = j1939_id_source(f->id);
+    const bool from_engine = (src == c->engine_sa) && (src != J1939_ADDR_NULL);
     J1939Eec1 eec1;
     OcOperator op;
 
-    if ((src == c->p->engine_address) && j1939_decode_eec1(f, &eec1)) {
+    if (c->p->address_claiming && handle_claims(c, f)) {
+        /* network management, handled */
+    } else if (from_engine && j1939_decode_eec1(f, &eec1)) {
         if (eec1.engine_speed_valid) { /* status without a valid speed is no status */
             c->eec1_seen = true;
             c->eec1_ms = now_ms;
             c->engine_rpm = eec1.engine_speed_rpm;
             c->controlling_address = eec1.controlling_address;
         }
-    } else if (src == c->p->engine_address) {
+    } else if (from_engine) {
         handle_engine_diag(c, f, now_ms);
     } else if (oc_decode_operator(f, &op)) {
         c->operator_seen = true;
@@ -157,8 +219,47 @@ static void encode_own_dm1(const McCtx *c, J1939Frame *f) {
     (void)j1939_encode_dm1(&dm1, f->data, sizeof(f->data)); /* one DTC: always 8 bytes */
 }
 
+/* J1939-81 (address_claiming): the claim at the first step, then the frames
+ * due. The Request goes before the claim, so that nothing but answers
+ * follows the claim within MC_CLAIM_WAIT_MS. Returns the frames written. */
+static size_t claim_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
+    const McParams *p = c->p;
+    size_t n = 0U;
+    if (!c->claim_started) {
+        c->claim_started = true;
+        c->claim_ms = now_ms;
+        c->claim_due = true;
+        if (n < cap) {
+            j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, p->source_address, J1939_ADDR_GLOBAL, &out[n]);
+            n++;
+        }
+    }
+    if (c->cannot_claim_due && (n < cap)) {
+        j1939_encode_cannot_claim(p->name, &out[n]);
+        c->cannot_claim_due = false;
+        n++;
+    }
+    if (c->claim_due && !c->own_address_lost && (n < cap)) {
+        j1939_encode_address_claimed(p->name, p->source_address, &out[n]);
+        c->claim_due = false;
+        n++;
+    }
+    /* the wait counts from the first Address Claimed, whatever is sent meanwhile */
+    if (!c->claim_wait_over && elapsed(now_ms, c->claim_ms, MC_CLAIM_WAIT_MS)) {
+        c->claim_wait_over = true;
+    }
+    return n;
+}
+
 size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     const McParams *p = c->p;
+    size_t n = 0U;
+    bool may_send = true;
+    if (p->address_claiming) {
+        n = claim_step(c, now_ms, out, cap);
+        may_send = c->claim_wait_over && !c->own_address_lost;
+    }
+    const bool bound = c->engine_sa != J1939_ADDR_NULL;
     const float dt_s = c->stepped ? ((float)(uint32_t)(now_ms - c->last_step_ms) / 1000.0f) : 0.0f;
     c->stepped = true;
     c->last_step_ms = now_ms;
@@ -186,6 +287,10 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     const bool reset = c->reset_requested;
     c->reset_requested = false;
 
+    if (c->own_address_lost) {
+        enter_fault(c, MC_FAULT_OWN_ADDRESS_LOST); /* silent until restarted: no reset clears it */
+    }
+
     switch (c->state) {
     case MC_STATE_WAIT_ENGINE:
         if (status_fresh && (c->engine_rpm >= p->running_rpm) && !c->engine_red_stop) {
@@ -203,7 +308,9 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
         break;
 
     case MC_STATE_RUN:
-        if (!status_fresh) {
+        if (!bound) {
+            enter_fault(c, MC_FAULT_ENGINE_ADDRESS_LOST);
+        } else if (!status_fresh) {
             enter_fault(c, MC_FAULT_ENGINE_STATUS_LOST);
         } else if (c->engine_rpm > p->overspeed_rpm) {
             enter_fault(c, MC_FAULT_OVERSPEED);
@@ -221,7 +328,7 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
 
     case MC_STATE_FAULT:
     default:
-        if (reset) {
+        if (reset && !c->own_address_lost) {
             c->state = MC_STATE_WAIT_ENGINE;
             c->fault = MC_FAULT_NONE;
             c->running_seen = false;
@@ -232,8 +339,7 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     const bool run = (c->state == MC_STATE_RUN);
     c->pump_cmd_pct = run ? hoist_pct : 0.0f;
 
-    size_t n = 0U;
-    if (n < cap) {
+    if (may_send && bound && (n < cap)) { /* unbound: there is no engine to address */
         J1939Tsc1 tsc1 = {
             .override_mode = run ? J1939_OVERRIDE_SPEED : J1939_OVERRIDE_DISABLED,
             .speed_conditions = 0U,
@@ -245,17 +351,17 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
             .message_counter = c->tsc1_counter,
             .checksum_valid = false, /* decode only */
         };
-        j1939_encode_tsc1(&tsc1, p->source_address, p->engine_address, &out[n]);
+        j1939_encode_tsc1(&tsc1, p->source_address, c->engine_sa, &out[n]);
         c->tsc1_counter = (uint8_t)((uint8_t)(c->tsc1_counter + 1U) & 0x0FU); /* SPN 4206: 15 wraps to 0 */
         n++;
     }
-    if (n < cap) {
+    if (may_send && (n < cap)) {
         OcPumpCmd pump = { .displacement_valid = true, .displacement_pct = c->pump_cmd_pct };
         oc_encode_pump_cmd(&pump, p->source_address, &out[n]);
         n++;
     }
     const bool dm1_due = !c->dm1_sent || elapsed(now_ms, c->dm1_ms, MC_DM1_PERIOD_MS);
-    if (dm1_due && (n < cap)) {
+    if (may_send && dm1_due && (n < cap)) {
         encode_own_dm1(c, &out[n]);
         c->dm1_sent = true;
         c->dm1_ms = now_ms;
@@ -305,6 +411,12 @@ const char *mc_fault_name(McFault f) {
         break;
     case MC_FAULT_ENGINE_RED_STOP:
         name = "engine red stop lamp";
+        break;
+    case MC_FAULT_ENGINE_ADDRESS_LOST:
+        name = "engine address lost";
+        break;
+    case MC_FAULT_OWN_ADDRESS_LOST:
+        name = "own address lost";
         break;
     default:
         break;

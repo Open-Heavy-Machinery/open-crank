@@ -1,0 +1,11 @@
+open-crank-accept: [d936la6 (D936L A6-class, representative)] on can0, scenario scenarios/twin_conflict_b_wins/engine_b_takes_address.csv, criteria scenarios/twin_conflict_b_wins/engine_b_takes_address.accept.csv, device under test 0x27
+PASS  S1  SR-1: no override requested before the starter is pressed  [0.00 s .. 0.49 s]
+PASS  G1  SR-2: requested speed never above high idle (2100 rpm)  [0.00 s .. 20.00 s]
+PASS  G2  SR-3: pump commanded only while in speed control  [0.00 s .. 20.00 s]
+PASS  G3  SR-10: every TSC1 carries a valid checksum and a counter that moves by one  [0.00 s .. 20.00 s]
+PASS  S2  speed control taken on engine A within 2 s of start and kept until engine B claims  [2.50 s .. 9.99 s]  reaction: 1000 ms after start=1
+PASS  H1  pump follows the hoist lever (85 %) within 100 ms  [5.10 s .. 9.99 s]  reaction: 20 ms after hoist_demand_pct=85
+PASS  B1  the controller sends no TSC1 at all once engine A has lost its address: engine B now holds 0x00 and is not its engine  [10.30 s .. 20.00 s]  reaction: 210 ms after engine2.key_on=1
+PASS  B2  SR-4: pump at 0 within 300 ms of losing its engine  [10.30 s .. 20.00 s]  reaction: 10 ms after engine2.key_on=1
+PASS  B3  SR-14: the controller reports its fault (engine address lost) as DM1 within 1.1 s of entering FAULT  [11.40 s .. 20.00 s]  reaction: 20 ms after engine2.key_on=1
+open-crank-accept: PASS (9 of 9 criteria), 0 late steps

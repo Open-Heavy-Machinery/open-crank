@@ -53,6 +53,7 @@ tools/board/reset.sh          # resets the board, as the reset button does
 
 - `setup.sh` installs `openocd`, `can-utils`, `cmake` and a host compiler with `apt` (it asks first), and the pinned Arm GNU Toolchain 14.2.rel1 into `~/.cache/open-crank` without `sudo` ([`tools/board/arm_toolchain.sh`](../../tools/board/arm_toolchain.sh), SHA-256 checked). It reports, and never changes, group membership (`plugdev`, `dialout`) and whether an ST-LINK and a USB-CAN adapter are plugged in. `--check` installs nothing.
 - `flash.sh echo` programs the round-trip echo instead. `--no-build` programs what is already built.
+- `flash.sh demo-claim` (v0.5) programs `oc-stm32g4-demo-claim`, the reference controller built with `OC_MC_ADDRESS_CLAIMING`. It claims `0x27` and follows its engine by NAME (J1939-81), as the two-engine machines (`twin`, `mixed`, …) expect. `oc-stm32g4-demo` does not claim, as the machine `single` expects.
 - Programming and reset go through the Nucleo's on-board ST-LINK with OpenOCD (`interface/stlink.cfg`, `target/stm32g4x.cfg`); the reset is a system reset over SWD, no wire to add.
 
 Or by hand, with the pinned toolchain first on `PATH`:
@@ -132,7 +133,7 @@ It writes, per speed, the captures (`captures_<rpm>rpm.csv`, one row per injecti
 
 ### The bench check
 
-`tools/board/bench.sh [--iface can0] [--include-serials] [SCENARIO...]` is the standard check of a physical setup. Run it before bringing your own firmware, and after changing anything on the bench. The report names the ST-LINK and the USB-CAN adapter by their `/dev/serial/by-id` names. Their serial numbers are written as `<serial>`, so a report can be shared as it is; `--include-serials` keeps them, for example to tell two benches with the same hardware apart.
+`tools/board/bench.sh [--iface can0] [--include-serials] [--machine NAME] [SCENARIO...]` is the standard check of a physical setup. Run it before bringing your own firmware, and after changing anything on the bench. The report names the ST-LINK and the USB-CAN adapter by their `/dev/serial/by-id` names. Their serial numbers are written as `<serial>`, so a report can be shared as it is; `--include-serials` keeps them, for example to tell two benches with the same hardware apart.
 
 1. **Round trip.** It programs `oc-stm32g4-echo` and sends 1000 requests at 100 Hz (`tools/can_rtt.py`). The limits are 0 lost and p99 ≤ 5 ms, half a controller step: above that, the bus could move reactions by more than one step. On the reference bench (2026-11-24): p50 1.499 ms, p99 1.735 ms.
 2. **The reference controller.** It programs `oc-stm32g4-demo`. OpenOCD's verify makes sure that the board runs exactly the firmware built from this commit. Then, for every scenario:
@@ -140,6 +141,8 @@ It writes, per speed, the captures (`captures_<rpm>rpm.csv`, one row per injecti
    - it waits up to 2 s for its first TSC1. A fresh reset starts the controller in WAIT_ENGINE, never in FAULT, and the frame shows it is alive;
    - it runs `open-crank-accept`.
 3. **Report.** `report.md` in the run directory (`bench-<date>-<time>/`), next to each scenario's report, trace and verdict file (`<scenario>.verdicts.csv`, open-tick's verdict format), and the round-trip CSV. Open a trace with its verdict file in [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) to see where each criterion's window, reaction and any failure fall on the signals. Every reaction is compared with the reference bench ([`tools/board/bench_reference.csv`](../../tools/board/bench_reference.csv), the v0.2.1 board run). A reaction matches when it is within one 10 ms step of the reference: it lands in the same step or the next one, depending on where the board's tick falls after the reset.
+
+**`--machine twin`** (v0.5; any two-engine machine) programs `oc-stm32g4-demo-claim` instead and runs the scenarios of `scenarios/twin/`, reported as `twin/<name>`. The alive check waits for the pump command (`0x0CFF2127`), because the claiming controller sends no TSC1 until it has found its engine. Its reactions have no reference yet: `report.md` shows them as "no reference".
 
 Exit 0 **BENCH OK**, 1 the bench does not match (the report lists why), 2 the PC or the CAN interface is not ready. A full run takes about 5 minutes with the fifteen scenarios. On the reference bench, on v0.3.1's code (`7a8dccb`, 2026-11-25): BENCH OK; round trip 0 lost, p99 1.900 ms; fifteen PASS, 0 late steps, every reaction within one step of the reference. Earlier, on v0.2.2's commit (2026-11-24): BENCH OK; round trip 0 lost, p99 1.895 ms; seven PASS, 0 late steps, every reaction within one step.
 
@@ -267,7 +270,7 @@ History: v0.2 measured 2287 cycles (13.5 µs) on the CubeIDE build at `-O0`, six
 |---|---|
 | `mc_init` | 16 bytes |
 | `mc_init_after_watchdog` | 24 bytes |
-| `mc_handle_frame` | 152 bytes |
+| `mc_handle_frame` | 160 bytes |
 | `mc_step` | 132 bytes |
 | `mc_clear_fault` | 0 bytes |
 
@@ -292,7 +295,7 @@ The ECU firmware's own interrupt handler, from the call graph of the firmware's 
 
 On top of it comes the exception frame: 32 bytes, or 104 with the floating-point context (the main loop uses the FPU). TIM2's interrupt is the only one above SysTick's priority.
 
-`memcpy`, `memmove`, `memset` and `memcmp` are not counted. This is the controller's stack only: the demo's own code, the HAL and the interrupt handlers come on top, and the demo's build (CubeIDE, `-O0`) is not the build measured here. Other GCC versions give other figures (GCC 10.3.1 gives 132 bytes for `mc_step` too). `mc_step` grew from 68 to 76 bytes in v0.3.1 with the TSC1 counter and checksum, and to 132 bytes with the controller's own DM1 (a DM1 to encode on its stack), and `mc_handle_frame` from 96 to 152 bytes with the engine's DM1 (a decoded DM1 on its stack).
+`memcpy`, `memmove`, `memset` and `memcmp` are not counted. This is the controller's stack only: the demo's own code, the HAL and the interrupt handlers come on top, and the demo's build (CubeIDE, `-O0`) is not the build measured here. Other GCC versions give other figures (GCC 10.3.1 gives 132 bytes for `mc_step` too). `mc_step` grew from 68 to 76 bytes in v0.3.1 with the TSC1 counter and checksum, and to 132 bytes with the controller's own DM1 (a DM1 to encode on its stack), and `mc_handle_frame` from 96 to 152 bytes with the engine's DM1 (a decoded DM1 on its stack), and to 160 bytes with J1939-81 in v0.5 (a NAME and an address decoded on its stack).
 
 ### The watchdog check
 

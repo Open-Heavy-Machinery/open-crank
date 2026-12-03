@@ -168,7 +168,8 @@ mutate "controller: faults on the first late EEC1 (EEC1 timeout cut to 20 ms)" $
     "!elapsed(now_ms, c->eec1_ms, p->eec1_timeout_ms + 1U)" "!elapsed(now_ms, c->eec1_ms, (p->eec1_timeout_ms / 10U) + 1U)" \
     "J1"
 mutate "controller: sends only every 150 ms (no margin for a lost frame)" $MC \
-    "size_t n = 0U;" "size_t n = 0U; if ((now_ms % 150U) != 0U) { return 0U; }" \
+    "    if (may_send && bound && (n < cap)) { /* unbound" "    if ((now_ms % 150U) != 0U) { return 0U; }
+    if (may_send && bound && (n < cap)) { /* unbound" \
     "I2"
 mutate "controller: waits 5 s for the engine to honour the override" $MC \
     ".override_confirm_ms = 500U," ".override_confirm_ms = 5000U," \

@@ -38,6 +38,7 @@ typedef enum {
     OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST,  /**< engine2.fault.engine_tx_lost */
     OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED,  /**< engine2.fault.engine_dtc_red */
     OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER,/**< engine2.fault.engine_dtc_amber */
+    OC_SIG_TEST_MC_ADDRESS_CLAIM,         /**< test.mc_address_claim: another node claims 0x27 with a lower NAME, on 0 -> 1 (v0.5) */
     OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
@@ -70,6 +71,8 @@ typedef struct {
     bool engine2_fault_engine_dtc_red;
     bool engine2_fault_engine_dtc_amber;
     OtkLinkFaults link_engine2;  /**< fault.link.engine2.*: what engine B sends to the controller */
+
+    bool test_mc_address_claim;  /**< test.mc_address_claim */
 } OcSignals;
 
 /** @brief The signals above, registered with open-tick (`end` excluded: open-tick reserves it). */

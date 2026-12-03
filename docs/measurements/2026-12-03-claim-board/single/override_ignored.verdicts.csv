@@ -1,0 +1,7 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+S1,PASS,ok,0.000000,0.490000,,,,,,SR-1: no override requested before the starter is pressed
+G1,PASS,ok,0.000000,10.000000,,,,,,SR-2: requested speed never above high idle (2100 rpm)
+G2,PASS,ok,0.000000,10.000000,,,,,,SR-3: pump commanded only while in speed control
+G3,PASS,ok,0.000000,10.000000,,,,,,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+O1,PASS,ok,3.000000,10.000000,start=1,0.500000,measured,1510,,SR-5, SR-7: override released when the engine does not honour it (by 2.5 s after start), and kept
+F1,PASS,ok,4.100000,10.000000,start=1,0.500000,measured,1510,,SR-14: the controller reports its fault (override rejected) as DM1 within 1.1 s of entering FAULT (red stop lamp and SPN 520196 - FMI 31), and kept

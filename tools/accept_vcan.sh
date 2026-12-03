@@ -3,7 +3,7 @@
 #
 # The acceptance suite on a virtual CAN bus: for every scenarios/*.accept.csv,
 # and every scenarios/<machine>/*.accept.csv of the two-engine machines (v0.5;
-# run with --machine <machine>), a fresh reference controller (open-crank-mc: a new process is a reset) and
+# run with --machine <machine>, and the controller with --claim), a fresh reference controller (open-crank-mc: a new process is a reset) and
 # open-crank-accept with the matching scenario, paced by the wall clock. The
 # runner grades the controller only by the frames it sends; see
 # docs/acceptance.md.
@@ -37,7 +37,7 @@ trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
 # The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
-MACHINES=(twin mixed twin_conflict_a_wins)
+MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins)
 criteria=("$ROOT"/scenarios/*.accept.csv)
 for m in "${MACHINES[@]}"; do
     criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
@@ -55,17 +55,19 @@ for crit in "${criteria[@]}"; do
     dir=$(dirname "$crit")
     scenario="$dir/$base.csv"
     machine_args=()
+    mc_args=()
     name=$base
     if [[ $dir != "$ROOT/scenarios" ]]; then
         machine=$(basename "$dir")
         machine_args=(--machine "$machine")
+        mc_args=(--claim) # every two-engine machine claims (J1939-81)
         name="${machine}_$base"
     fi
     echo "=== $name"
 
     note=""
     for attempt in 1 2; do
-        "$BUILD/open-crank-mc" "$IF" >"$OUT/$name.mc.log" &
+        "$BUILD/open-crank-mc" "$IF" "${mc_args[@]}" >"$OUT/$name.mc.log" &
         MC=$!
         sleep 0.5
         code=0

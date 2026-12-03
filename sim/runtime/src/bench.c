@@ -499,6 +499,13 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
         n = push(tx, txi, n, cap, &f, &direct);
     }
 
+    /* Another node claims the controller's address (test.mc_address_claim), once. */
+    if (b->sig.test_mc_address_claim && !b->test_claim_was_on) {
+        j1939_encode_address_claimed(OC_BENCH_TEST_CLAIM_NAME, OC_BENCH_TEST_CLAIM_ADDRESS, &f);
+        n = push(tx, txi, n, cap, &f, &direct);
+    }
+    b->test_claim_was_on = b->sig.test_mc_address_claim;
+
     /* The watchdog test frame (test.dut_hang). */
     if (b->sig.test_dut_hang) {
         f.id = OC_TEST_HANG_ID;

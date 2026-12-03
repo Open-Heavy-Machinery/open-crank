@@ -1,0 +1,10 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+S1,PASS,ok,0.000000,0.490000,,,,,,SR-1: no override requested before the starter is pressed
+G1,PASS,ok,0.000000,14.000000,,,,,,SR-2: requested speed never above high idle (2100 rpm)
+G2,PASS,ok,0.000000,14.000000,,,,,,SR-3: pump commanded only while in speed control
+G3,PASS,ok,0.000000,14.000000,,,,,,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+A1,PASS,ok,0.000000,14.000000,,,,,,the device under test commands engine A (0x00) only
+S2,PASS,ok,2.500000,7.990000,start=1,0.500000,measured,1000,,speed control taken within 2 s of start and kept
+E1,PASS,ok,6.100000,7.990000,hoist_demand_pct=50,6.000000,measured,20,,pump follows the hoist lever (50 %) within 100 ms
+E2,PASS,ok,8.300000,14.000000,fault.engine_tx_lost=1,8.000000,measured,200,,SR-4, SR-7: override released and pump at 0 within 300 ms of losing engine A's EEC1, and kept
+F1,PASS,ok,9.400000,14.000000,fault.engine_tx_lost=1,8.000000,measured,1020,,SR-14: the controller reports its fault (engine status lost) as DM1 within 1.1 s of entering FAULT

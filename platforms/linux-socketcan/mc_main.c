@@ -7,12 +7,18 @@
  * every 10 ms the core runs and its frames go out. The operator's target
  * speed and hoist lever arrive on the bus (OC_OPERATOR), like on a real
  * machine with a CAN joystick.
+ *
+ * Usage: open-crank-mc [interface] [--claim]
+ *   --claim  J1939-81 (v0.5): claim 0x27 and follow the engine by NAME, as
+ *            the two-engine machines (twin, mixed, ...) expect. Without it
+ *            the controller commands 0x00, as the machine single expects.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include <signal.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <opencrank/machine_ctrl.h>
 
@@ -30,7 +36,19 @@ static void handle_sigint(int sig) {
 }
 
 int main(int argc, char **argv) {
-    const char *ifname = (argc > 1) ? argv[1] : "vcan0";
+    const char *ifname = "vcan0";
+    static McParams params;
+    params = MC_DEFAULT_PARAMS;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--claim") == 0) {
+            params.address_claiming = true;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "usage: open-crank-mc [interface] [--claim]\n");
+            return 2;
+        } else {
+            ifname = argv[i];
+        }
+    }
     signal(SIGINT, handle_sigint);
     signal(SIGTERM, handle_sigint);
 
@@ -41,12 +59,12 @@ int main(int argc, char **argv) {
     }
 
     McCtx mc;
-    mc_init(&mc, &MC_DEFAULT_PARAMS);
+    mc_init(&mc, &params);
     OtkPacer pacer;
     otk_pacer_init(&pacer, otk_ns_from_ms(MC_PERIOD_MS));
 
-    printf("open-crank-mc: machine controller 0x%02X on %s (Ctrl+C to stop)\n",
-           (unsigned)MC_DEFAULT_PARAMS.source_address, ifname);
+    printf("open-crank-mc: machine controller 0x%02X on %s%s (Ctrl+C to stop)\n",
+           (unsigned)params.source_address, ifname, params.address_claiming ? ", claiming its address" : "");
 
     uint32_t now_ms = 0U;
     McState last_state = mc.state;

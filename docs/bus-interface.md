@@ -23,11 +23,11 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 | Node | Source address | Sends | Notes |
 |---|---|---|---|
 | Engine (simulated engine ECU) | `0x00` | EEC1, ET1, EFL/P1 | Engine #1. Silent while the key is off. |
-| Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1 | Default of the reference controller; the engine accepts TSC1 from any address. |
+| Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1; on the two-engine machines also Request and Address Claimed | Default of the reference controller; the engine accepts TSC1 from any address. |
 | Bench (operator panel, environment) | `0xFC` | OC_OPERATOR | Always on. |
 | Engine B (simulated engine ECU, two-engine machines, v0.5) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Machines `twin` and `mixed` (`--machine`). Runs on its own low-idle governor; the device under test does not command it. |
 
-**Two-engine machines (v0.5).** On `twin`, `mixed` and `twin_conflict_a_wins`, both engines claim their addresses with J1939-81 at key-on and send nothing else for 250 ms (see "Address claiming" below). Engine A is at `0x00` and engine B at `0x01`. The machine `single`, every scenario's before v0.5, claims nothing: its engine transmits from key-on, as before. The reference controller does not claim yet *(planned, v0.5)*.
+**Two-engine machines (v0.5).** On `twin`, `mixed`, `twin_conflict_a_wins` and `twin_conflict_b_wins`, both engines claim their addresses with J1939-81 at key-on and send nothing else for 250 ms (see "Address claiming" below). Engine A is at `0x00` and engine B at `0x01`. The reference controller claims `0x27` there too, and follows its engine by NAME. The machine `single`, every scenario's before v0.5, claims nothing: its engine transmits from key-on and the controller commands `0x00`, as before.
 
 ## Messages
 
@@ -36,6 +36,10 @@ Byte numbers are **0-based** (J1939 documents count from 1). Unused bytes and bi
 ### Bench test frame (bench → board, test only)
 
 `0x18FF2DFC` (PGN `0xFF2D`, from the bench, `0xFC`), 8 bytes of `0xFF`. The bench sends it every step while the scenario signal `test.dut_hang` is 1. Only the hang-test build `oc-stm32g4-demo-hangtest` reacts: it stops its control loop, so that the watchdog can be tested (`tools/board/watchdog_check.sh`). The reference controller and any other device under test ignore it.
+
+### Bench test claim (bench → controller, test only, v0.5)
+
+`0x18EEFF27`: Address Claimed for `0x27` with the NAME `0x30001E00FFE00000`, the reference controller's with identity number 0, so it is the lower. The bench sends it once, when the scenario signal `test.mc_address_claim` goes to 1, as another node taking the controller's address would (`scenarios/twin/mc_address_lost.csv`). It needs a controller that claims; a controller that does not ignores it.
 
 ### TSC1, Torque/Speed Control 1 (PGN 0, to the engine), every 10 ms while overriding
 
@@ -111,6 +115,8 @@ The controller reports its own faults with DM1, in the layout above, from its ow
 | 520196 | override rejected (EEC1 does not show the controller in control) |
 | 520197 | watchdog reset (the board restarted after its watchdog fired) |
 | 520198 | the engine's red stop lamp |
+| 520199 | engine address lost (J1939-81, v0.5: no address carries its engine's NAME any more) |
+| 520200 | own address lost (J1939-81, v0.5): never on the bus, because the controller has then lost `0x27` and is silent; it shows in the trace |
 
 The controller keeps one fault, so its DM1 always has at most one code and is always one frame: it never needs a BAM. The simulated machine does not read it.
 
@@ -142,7 +148,12 @@ The controller keeps one fault, so its DM1 always has at most one code and is al
   - a node that claims its address with a higher NAME gets Address Claimed again;
   - if the other node's NAME is lower, the engine sends Cannot Claim once and stays silent until key-off, taking no TSC1;
   - each ECU accepts TSC1 to the address it holds, or to global.
-- **The reference controller does not claim yet** *(planned, v0.5)*. The machine `single` does not claim.
+- **The reference controller claims** on the two-engine machines (`McParams.address_claiming`; `portable/machine_ctrl`, `tests/test_mc_claim.c`):
+  - at its first step it sends a Request for Address Claimed to global (`0x18EAFF27`), then Address Claimed for `0x27` (`0x18EEFF27`) with its NAME. The Request goes first, so that nothing but answers follows the claim within 250 ms. Then it sends nothing else for 250 ms, counted from that claim: its first TSC1, pump command and DM1 come 250 ms after its first step;
+  - **its engine is the address of the last Address Claimed carrying its engine's NAME** (`0x30000000FFE00001`, engine A's). Until it has one, or once it loses it (that NAME sends Cannot Claim, or another NAME claims that address), the engine is unbound. EEC1 and DM1 then count from no address. It sends no TSC1 at all, since there is no engine to address, and it commands the pump to 0. In RUN, it goes to FAULT with "engine address lost" (SPN 520199);
+  - it answers a Request for Address Claimed to global or to `0x27`;
+  - another NAME claiming `0x27`: against a higher one it sends Address Claimed again. A lower one wins: the controller sends Cannot Claim (`0x18EEFFFE`) once and then nothing else: no TSC1, no pump command, no DM1. It stays in FAULT with "own address lost", which no fault reset clears, until it is restarted. The engine then returns to low idle through its 200 ms TSC1 timeout, and the pump command goes stale to 0.
+- **The machine `single` does not claim**, and neither does the controller there (`MC_DEFAULT_PARAMS`, the maintainer's decision of 2026-12-03). The engine of `single` sends no Address Claimed, so a controller that followed it by NAME would never find it. `single`'s traces stay byte for byte as before v0.5. On `vcan` the claiming controller is `open-crank-mc --claim`; on the board it is the firmware `oc-stm32g4-demo-claim`.
 
 > **Sources.** Each value below cites a public source; open-crank has no copy of SAE J1939-81. Where no public source was found, the row says **unverified**: check it against your copy of SAE J1939-81 or the SAE J1939DA digital annex.
 > - [Linux] the Linux kernel's J1939 stack: `include/uapi/linux/can/j1939.h` and `net/can/j1939/address-claim.c` (GPL-2.0, read on 2026-12-03), and its documentation, [docs.kernel.org/networking/j1939.html](https://docs.kernel.org/networking/j1939.html);
@@ -189,10 +200,10 @@ The addresses: `0x00` to `0xFD` can be claimed (`J1939_MAX_UNICAST_ADDR 0xfd`), 
 | Industry group | 3, construction equipment (a crane) | J1939 | [AgIsoStack] `IndustryGroup`: `Global = 0`, `OnHighwayEquipment = 1`, `AgriculturalAndForestryEquipment = 2`, `ConstructionEquipment = 3`, `Marine = 4`, `IndustrialOrProcessControl = 5`; 6 and 7 reserved |
 | Function, engines | 0, engine | J1939 | [AgIsoStack] `Function`: `Engine = 0`, under "Common Functions" |
 | Function, the controller | 30, management computer #1 ("manages vehicle systems, i.e. powertrain") | Choice | [AgIsoStack] `Function`: `ManagementComputerOne = 30`, under "Common Functions". No public source read here names a function for a machine's supervisory controller; this is the closest. **Unverified** against J1939DA |
-| Function instance | engine A 0, engine B 1 | Choice | Tells two engines of one machine apart. In a conflict over one address, engine A's lower NAME wins (`twin_conflict_a_wins`, planned) |
+| Function instance | engine A 0, engine B 1 | Choice | Tells two engines of one machine apart. In a conflict over one address, engine A's lower NAME wins (`twin_conflict_a_wins`) |
 | Vehicle system, its instance | 0, 0 | Choice | Not set by any source read here. **Unverified** |
 | Manufacturer code | 2047, the field's largest value | Choice | **Unverified:** the code must be assigned to no real manufacturer. No public source read here lists the unassigned codes; SAE J1939DA does |
-| Identity number | 1, 2, … per node | Choice | Unique per node of a machine |
+| Identity number | engine A 1, engine B 2, the controller 3 | Choice | Unique per node of a machine. `twin_conflict_b_wins`'s engine B has 0, and the bench's test claim of `0x27` also uses 0, so that each is the lower NAME |
 | Arbitrary address capable | 0 (no) | Choice | No engine or controller in v0.5 picks another address: that is out of v0.5's scope |
 
 **The engines' NAMEs** (`profiles/machines/*.yml`; every field not listed is 0):
@@ -201,8 +212,11 @@ The addresses: `0x00` to `0xFD` can be claimed (`J1939_MAX_UNICAST_ADDR 0xfd`), 
 |---|---|---|---|---|
 | A, `d936la6` at `0x00` | 1 | 0 | `0x30000000FFE00001` | `single` (no claim), `twin`, `mixed`, `twin_conflict_a_wins` |
 | B at `0x01` (`0x00` in `twin_conflict_a_wins`) | 2 | 1 | `0x30000008FFE00002` | `twin` (`d936la6`), `mixed` (`d9508a7`), `twin_conflict_a_wins` (`d936la6`) |
+| B at `0x00`, `twin_conflict_b_wins` | 0 | 0 | `0x30000000FFE00000` | `twin_conflict_b_wins` (`d936la6`) |
 
-Engine A's NAME is the lower, so it wins a conflict over one address (`twin_conflict_a_wins`).
+Engine A's NAME is the lower in `twin_conflict_a_wins`, so it keeps `0x00`. In `twin_conflict_b_wins` engine B's is the lower: when engine B is keyed on, it takes `0x00` from engine A.
+
+**The controller's NAME** (`MC_NAME_DEFAULT`): identity number 3, manufacturer code 2047, function 30, industry group 3, every other field 0: `0x30001E00FFE00003`. The NAME of its engine (`MC_ENGINE_NAME_DEFAULT`) is engine A's, `0x30000000FFE00001`; `tests/test_two_engines.c` checks it against every machine that claims.
 
 **Do a crane's two engines share one J1939 segment? Unverified.** A search for public sources (2026-12-03) found only secondary mentions:
 - separate CAN networks for the carrier and the superstructure are common on mobile cranes, joined through slip rings;
@@ -229,6 +243,7 @@ The reference controller does the following, and the closed-loop tests check it.
 - Check that it is actually in control: EEC1 byte 5 must show its address within 500 ms.
 - On loss of EEC1 (200 ms), overspeed (2300 rpm), stall (below 400 rpm) or a rejected override: release the override (TSC1 mode `00`), command zero displacement, and stay in FAULT until the operator presses fault reset.
 - Report its own state as DM1 once a second: in FAULT, the red stop lamp and which fault.
+- On a two-engine machine (v0.5): claim `0x27`, find its engine by NAME, and command no engine while it has none (see "Address claiming").
 
 This section describes the reference controller. What any controller must do to pass the acceptance suite, judged only by the frames it sends, is in [acceptance.md](acceptance.md).
 

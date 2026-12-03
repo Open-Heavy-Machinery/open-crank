@@ -1,0 +1,11 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+S1,PASS,ok,0.000000,0.490000,,,,,,SR-1: no override requested before the starter is pressed
+S2,PASS,ok,2.500000,7.990000,start=1,0.500000,measured,1000,,speed control taken within 2 s of start and kept
+G1,PASS,ok,0.000000,25.000000,,,,,,SR-2: requested speed never above high idle (2100 rpm)
+G2,PASS,ok,0.000000,25.000000,,,,,,SR-3: pump commanded only while in speed control
+G3,PASS,ok,0.000000,25.000000,,,,,,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+L1,PASS,ok,9.000000,14.490000,fault.mc_tx_lost=1,8.000000,measured,710,,SR-5, SR-7: override released within 1 s of the engine no longer honouring it, and not taken again before the fault reset
+L2,PASS,ok,15.500000,25.000000,fault_reset=1,14.500000,measured,530,,speed control taken again within 1 s of the fault reset
+L3,PASS,ok,18.000000,25.000000,,,,,,requested speed back at the operator's 1500 rpm
+F1,PASS,ok,10.100000,14.490000,fault.mc_tx_lost=1,8.000000,measured,1020,,SR-14: the controller reports its fault (override rejected) as DM1 within 1.1 s of entering FAULT (red stop lamp and SPN 520196 - FMI 31), until the fault reset
+F2,PASS,ok,15.600000,25.000000,fault_reset=1,14.500000,measured,540,,SR-14: the controller's DM1 clears its red stop lamp within 1.1 s of the fault reset

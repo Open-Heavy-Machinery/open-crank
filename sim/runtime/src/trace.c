@@ -52,7 +52,8 @@ static const OtkTraceColumn COLUMNS[] = {
 
 #define N_COLUMNS (sizeof(COLUMNS) / sizeof(COLUMNS[0]))
 
-/* Engine B's, after every other column (two-engine machines, v0.5). */
+/* Engine B's, and the controller's bound engine address, after every other
+ * column (two-engine machines, v0.5). */
 static const OtkTraceColumn ENGINE2_COLUMNS[] = {
     { "engine2.rpm", OTK_COL_REAL, 2 },
     { "engine2.fuel_pct", OTK_COL_REAL, 2 },
@@ -60,6 +61,7 @@ static const OtkTraceColumn ENGINE2_COLUMNS[] = {
     { "engine2.sa", OTK_COL_UINT, 0 },
     { "engine2.coolant_c", OTK_COL_REAL, 2 },
     { "engine2.oil_kpa", OTK_COL_REAL, 1 },
+    { "mc_engine_sa", OTK_COL_UINT, 0 },
 };
 #define N_ENGINE2 (sizeof(ENGINE2_COLUMNS) / sizeof(ENGINE2_COLUMNS[0]))
 
@@ -130,6 +132,11 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
         }
         otk_trace_real(t, e2->plant.coolant_temp_c);
         otk_trace_real(t, e2->plant.oil_pressure_kpa);
+        if (mc != NULL && mc->engine_sa != J1939_ADDR_NULL) {
+            otk_trace_uint(t, mc->engine_sa);
+        } else {
+            otk_trace_empty(t); /* the controller has no engine: unbound, or in another process */
+        }
     }
     (void)otk_trace_end_row(t);
 }
