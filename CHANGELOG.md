@@ -2,11 +2,15 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
-## Unreleased (v0.5)
+## v0.5.0: Two engines on one machine (2026-12-03)
+
+Two engines on one machine. The machines are profiles: open-tick v0.5's YAML compiled to C, with the provenance of every number checked. `twin` (two `d936la6`) and `mixed` (a `d936la6` and a D9508 A7-class V8, SIL only) run two engines on one J1939 segment. The engines and the reference controller find each other by J1939-81 address claiming: the controller follows its engine by NAME, never commands the wrong one, and goes silent if it loses its own address. All four exit criteria of v0.5 are met. The reference controller with claiming passes `twin`'s criteria on the board, and so do the conflict scenarios ([docs/measurements/2026-12-03-claim-board/](docs/measurements/2026-12-03-claim-board/)). The machine `single` is unchanged: every Level 1 and Level 2 trace is byte-identical to v0.4.0.
+
+- Built on open-tick v0.5.0 (profiles).
 
 ### Changed
 
-- **The machine is a set of profiles** (open-tick v0.5, `v0.5.0-beta.2`): the engine [`d936la6`](profiles/engines/d936la6.yml), the pump [`hoist`](profiles/loads/hoist.yml) and the machine [`single`](profiles/machines/single.yml), against [`profiles/schema.yml`](profiles/schema.yml).
+- **The machine is a set of profiles** (open-tick v0.5, `v0.5.0`): the engine [`d936la6`](profiles/engines/d936la6.yml), the pump [`hoist`](profiles/loads/hoist.yml) and the machine [`single`](profiles/machines/single.yml), against [`profiles/schema.yml`](profiles/schema.yml).
   - They are compiled to C at build time. The hand-written `d936la6.c`, `d936la6_ecu.c`, `d936la6_l2.c` and the pump's and bench's initialisers are gone.
   - Every trace, acceptance report, verdict file and frame log, at Level 1 and Level 2, is byte-identical to before.
   - The Level 2 fidelity file is generated, and a test checks it against `sim/l2/fidelity.csv`.
