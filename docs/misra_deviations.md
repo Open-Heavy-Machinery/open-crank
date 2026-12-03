@@ -17,7 +17,7 @@ This file documents every finding that `tools/check_misra.sh` still reports and 
 | Baseline pair (rule, file) | Count | Deviation |
 |---|---|---|
 | 8.7, `portable/j1939/src/j1939.c` | 5 | DEV-001 |
-| 8.7, `portable/j1939/src/j1939_81.c` | 7 | DEV-001 |
+| 8.7, `portable/j1939/src/j1939_81.c` | 2 | DEV-001 |
 | 8.7, `portable/j1939/src/oc_msgs.c` | 2 | DEV-001 |
 | 8.7, `portable/machine_ctrl/src/machine_ctrl.c` | 6 | DEV-001 |
 | 8.7, `portable/engine_ecu/src/ecu.c` | 9 | DEV-001 |
@@ -34,9 +34,9 @@ All four rules are advisory.
 ## DEV-001: Public API functions called from outside the analysed code
 
 - **Rule:** MISRA C:2012 Rule 8.7 (Advisory): limiting external linkage to what is referenced from more than one translation unit.
-- **Scope:** the 29 functions declared in the public headers `portable/j1939/include/opencrank/j1939.h`, `j1939_81.h`, `oc_msgs.h`, `portable/machine_ctrl/include/opencrank/machine_ctrl.h` and `portable/engine_ecu/include/opencrank/ecu.h` that cppcheck reports:
+- **Scope:** the 24 functions declared in the public headers `portable/j1939/include/opencrank/j1939.h`, `j1939_81.h`, `oc_msgs.h`, `portable/machine_ctrl/include/opencrank/machine_ctrl.h` and `portable/engine_ecu/include/opencrank/ecu.h` that cppcheck reports:
   - `portable/j1939/src/j1939.c`: `j1939_id_priority`, `j1939_encode_et1`, `j1939_decode_et1`, `j1939_encode_eflp1`, `j1939_decode_eflp1`
-  - `portable/j1939/src/j1939_81.c` (since v0.5, the J1939-81 codec; `portable/` changed with the maintainer's yes, 2026-12-03): `j1939_name_pack`, `j1939_name_unpack`, `j1939_name_wins`, `j1939_encode_cannot_claim`, `j1939_decode_address_claimed`, `j1939_encode_request`, `j1939_decode_request`. The simulated engines (v0.5 step 4) and the reference controller (step 5) will call them.
+  - `portable/j1939/src/j1939_81.c` (since v0.5, the J1939-81 codec; `portable/` changed with the maintainer's yes, 2026-12-03): `j1939_name_pack`, `j1939_name_unpack`. The simulated engines and the tests call them. `j1939_name_wins`, `j1939_encode_cannot_claim`, `j1939_decode_address_claimed`, `j1939_encode_request` and `j1939_decode_request` left this list in v0.5 step 5: the reference controller calls them.
   - `portable/j1939/src/oc_msgs.c`: `oc_encode_operator`, `oc_decode_pump_cmd`
   - `portable/machine_ctrl/src/machine_ctrl.c`: `mc_init`, `mc_handle_frame`, `mc_clear_fault`, `mc_step`, `mc_state_name`, `mc_fault_name`
   - `portable/engine_ecu/src/ecu.c` (since v0.4, the reference engine ECU; extended with the maintainer's approval, 2026-11-28): `ecu_wheel_tooth`, `ecu_wheel_cam`, `ecu_wheel_poll`, `ecu_wheel_set_width`, `ecu_wheel_status`, `ecu_init`, `ecu_handle_frame`, `ecu_step`, `ecu_width_ticks`

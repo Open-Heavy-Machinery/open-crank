@@ -1,0 +1,17 @@
+# Another node takes the controller's address 0x27 while it runs.
+# Machine: twin (two d936la6); run with --machine twin. At 10 s the bench claims
+# 0x27 with a NAME lower than the controller's (test.mc_address_claim): the
+# controller sends Cannot Claim and then nothing else. Engine A falls back to its
+# low-idle governor through its TSC1 timeout, and the pump command goes stale to 0.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,1500
+0.0,hoist_load_bar,250
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+5.0,hoist_demand_pct,85
+10.0,test.mc_address_claim,1
+20.0,end,0

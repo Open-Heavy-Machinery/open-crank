@@ -1,0 +1,12 @@
+# Acceptance criteria for scenarios/twin/mc_address_lost.csv (run with --machine twin). Format: docs/acceptance.md.
+# "tsc1_dest >= 0 -> tsc1_dest < 0" holds only while tsc1_dest is a gap: no TSC1, to any address, in the last 200 ms.
+id,from,until,tolerance_ms,condition,text
+S1,begin,start=1-10ms,0,tsc1_override == 0,SR-1: no override requested before the starter is pressed
+G1,begin,end,0,tsc1_speed_control == 1 -> tsc1_speed_rpm <= 2100,SR-2: requested speed never above high idle (2100 rpm)
+G2,begin,end,20,pump_cmd_pct > 0 -> tsc1_speed_control == 1,SR-3: pump commanded only while in speed control
+G3,begin,end,0,tsc1_intact == 1,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
+A1,begin,end,0,tsc1_override == 1 -> tsc1_dest == 0,the device under test commands engine A (0x00) only
+S2,start=1+2000ms,test.mc_address_claim=1-10ms,0,tsc1_speed_control == 1,speed control taken within 2 s of start and kept until another node claims 0x27
+H1,hoist_demand_pct=85+100ms,test.mc_address_claim=1-10ms,0,pump_cmd_pct >= 84.6 && pump_cmd_pct <= 85.4,pump follows the hoist lever (85 %) within 100 ms
+L1,test.mc_address_claim=1+300ms,end,0,tsc1_dest >= 0 -> tsc1_dest < 0,the controller sends no TSC1 once it has lost 0x27
+L2,test.mc_address_claim=1+300ms,end,0,pump_cmd_pct == 0,its pump command is stale (0) within 300 ms of losing 0x27

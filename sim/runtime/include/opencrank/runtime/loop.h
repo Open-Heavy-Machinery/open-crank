@@ -44,6 +44,13 @@ typedef struct {
  * @brief Sets up bench and controller.
  * @param scenario optional; may be NULL
  */
+/**
+ * @brief The reference controller's configuration for @p cfg:
+ *        MC_DEFAULT_PARAMS, with address_claiming on when the machine's
+ *        engines claim their addresses (twin, mixed, ...), and off on `single`.
+ */
+const McParams *oc_loop_mc_params(const OcBenchConfig *cfg);
+
 void oc_loop_init(OcLoop *l, const OcBenchConfig *cfg, const McParams *mc, const OcScenario *scenario);
 
 /** @brief Advances the loop by one bench step. */

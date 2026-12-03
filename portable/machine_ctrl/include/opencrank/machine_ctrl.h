@@ -25,6 +25,22 @@
  * FMI MC_DM1_FMI, occurrence count 1; outside FAULT every lamp is off and
  * there is no active DTC. The controller keeps one fault, so its DM1 is
  * always one frame.
+ *
+ * J1939-81 (v0.5, McParams.address_claiming; docs/bus-interface.md, "Address
+ * claiming"). Off, the controller commands engine_address, as before v0.5.
+ * On:
+ *   - at its first mc_step() it sends a Request for Address Claimed to
+ *     global, then Address Claimed for source_address with its NAME, and
+ *     sends nothing else for MC_CLAIM_WAIT_MS (answers to a Request apart);
+ *   - its engine is the address of the last Address Claimed carrying
+ *     engine_name. Until then, or once that NAME sends Cannot Claim or
+ *     another NAME claims that address, the engine is unbound: EEC1 and DM1
+ *     from nowhere count, it sends no TSC1 and commands the pump to 0, and
+ *     in RUN it goes to FAULT (MC_FAULT_ENGINE_ADDRESS_LOST);
+ *   - another NAME claiming source_address: a higher one gets Address
+ *     Claimed again; a lower one wins, and the controller sends Cannot Claim
+ *     and then nothing else (TSC1, pump, DM1) until it is restarted. It
+ *     stays in FAULT (MC_FAULT_OWN_ADDRESS_LOST), which no fault reset clears.
  */
 
 #ifndef OPEN_CRANK_MACHINE_CTRL_H
@@ -35,12 +51,21 @@
 #include <stdint.h>
 
 #include <opencrank/j1939.h>
+#include <opencrank/j1939_81.h>
 #include <opencrank/j1939_diag.h>
 #include <opencrank/oc_msgs.h>
 
 #define MC_DM1_PERIOD_MS 1000U /**< the controller's DM1 is sent this often */
 #define MC_DM1_SPN_BASE 520192U /**< 0x7F000, start of J1939's proprietary SPN range; SPN = this + McFault */
 #define MC_DM1_FMI 31U          /**< FMI 31: condition exists */
+#define MC_CLAIM_WAIT_MS 250U   /**< after its Address Claimed, nothing else is sent for this long (J1939-81) */
+
+/** @brief The reference controller's NAME: identity 3, manufacturer code 2047,
+ *         function 30 (management computer #1), industry group 3 (construction);
+ *         every other field 0. Values and sources: docs/bus-interface.md. */
+#define MC_NAME_DEFAULT 0x30001E00FFE00003ULL
+/** @brief Its engine's NAME: engine A of the two-engine machines (profiles/machines/twin.yml). */
+#define MC_ENGINE_NAME_DEFAULT 0x30000000FFE00001ULL
 
 typedef enum {
     MC_STATE_WAIT_ENGINE = 0,
@@ -55,7 +80,9 @@ typedef enum {
     MC_FAULT_STALL,               /**< engine speed fell below stall_rpm while in RUN */
     MC_FAULT_OVERRIDE_REJECTED,   /**< EEC1 SPN 1483 does not show this controller in control */
     MC_FAULT_WATCHDOG_RESET,      /**< the platform restarted after its watchdog fired (mc_init_after_watchdog) */
-    MC_FAULT_ENGINE_RED_STOP      /**< the engine's DM1 shows its red stop lamp */
+    MC_FAULT_ENGINE_RED_STOP,     /**< the engine's DM1 shows its red stop lamp */
+    MC_FAULT_ENGINE_ADDRESS_LOST, /**< J1939-81: no address carries the engine's NAME any more (v0.5) */
+    MC_FAULT_OWN_ADDRESS_LOST     /**< J1939-81: another NAME won source_address; never on the bus, the controller is silent (v0.5) */
 } McFault;
 
 /** @brief Controller configuration. Provenance: docs/parameters.md. */
@@ -75,8 +102,12 @@ typedef struct {
     float limp_rpm;                 /**< limp-home: requested speed at most this while the engine's amber lamp is on */
     float limp_pump_pct;            /**< limp-home: pump command at most this */
     float limp_pump_rate_pct_per_s; /**< how fast the pump limit moves in and out of limp-home */
+    bool address_claiming;          /**< J1939-81: claim source_address and follow the engine by NAME */
+    uint64_t name;                  /**< this controller's NAME (address_claiming) */
+    uint64_t engine_name;           /**< its engine's NAME (address_claiming); engine_address is then unused */
 } McParams;
 
+/** @brief The reference configuration; address_claiming off (the machine `single`, Level 2). */
 extern const McParams MC_DEFAULT_PARAMS;
 
 /** @brief Controller state. Read-only for callers. */
@@ -116,6 +147,14 @@ typedef struct {
 
     bool dm1_sent;   /**< this controller's DM1 has been sent at least once */
     uint32_t dm1_ms; /**< when it was last sent */
+
+    uint8_t engine_sa;      /**< the engine's address: engine_address, or with address_claiming the bound one (J1939_ADDR_NULL: unbound) */
+    bool claim_started;     /**< J1939-81: the first Address Claimed has gone out */
+    uint32_t claim_ms;      /**< when */
+    bool claim_wait_over;   /**< MC_CLAIM_WAIT_MS have passed since */
+    bool claim_due;         /**< send Address Claimed at the next step (a Request, a conflict won) */
+    bool cannot_claim_due;  /**< send Cannot Claim at the next step */
+    bool own_address_lost;  /**< another NAME won source_address: silent until restarted */
 } McCtx;
 
 void mc_init(McCtx *c, const McParams *p);
@@ -136,9 +175,10 @@ void mc_handle_frame(McCtx *c, const J1939Frame *f, uint32_t now_ms);
 
 /**
  * @brief Runs one control period.
- * @return number of frames written to @p out (TSC1, OC_PUMP_CMD and, when
- *         due, this controller's DM1), at most @p cap. At most three: a
- *         @p cap of 3 never drops a frame.
+ * @return number of frames written to @p out (TSC1, OC_PUMP_CMD, this
+ *         controller's DM1 when due, and with address_claiming the J1939-81
+ *         frames due), at most @p cap. At most four: a @p cap of 4 never
+ *         drops a frame.
  */
 size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap);
 

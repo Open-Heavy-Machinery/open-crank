@@ -20,7 +20,8 @@
 #      (tools/board/bench_reference.csv), and the worst observed mc_step per
 #      scenario (a measurement, not a criterion of BENCH OK)
 #
-# Usage: tools/board/bench.sh [--iface can0] [--out DIR] [--rtt-count N] [--no-rtt] [--include-serials] [SCENARIO...]
+# Usage: tools/board/bench.sh [--iface can0] [--out DIR] [--rtt-count N] [--no-rtt] [--include-serials]
+#                             [--machine NAME] [SCENARIO...]
 #   --iface       SocketCAN interface of the USB-CAN adapter (default can0)
 #   --out         run directory (default bench-<date>-<time>/ at the top of the repository)
 #   --rtt-count   round-trip requests (default 1000, at 100 per second)
@@ -29,7 +30,13 @@
 #                 record the serial numbers of the ST-LINK and the USB-CAN adapter
 #                 in meta.txt and report.md. By default they are written as <serial>,
 #                 so a report can be shared as it is.
-#   SCENARIO      names under scenarios/ (default: every scenario with an .accept.csv)
+#   --machine     the simulated machine (default single). Another machine (twin, mixed,
+#                 twin_conflict_a_wins, twin_conflict_b_wins; v0.5) runs its scenarios in
+#                 scenarios/<machine>/ with the controller that claims its address
+#                 (oc-stm32g4-demo-claim); they are reported as <machine>/<name>, which
+#                 have no reference reactions yet
+#   SCENARIO      names under scenarios/, or scenarios/<machine>/ with --machine
+#                 (default: every scenario with an .accept.csv there)
 #
 # Exit 0 bench OK, 1 the bench does not match the reference, 2 usage or setup.
 set -euo pipefail
@@ -40,6 +47,7 @@ out=""
 rtt_count=1000
 rtt=1
 serials=0
+machine=single
 scenarios=()
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -48,14 +56,37 @@ while [[ $# -gt 0 ]]; do
         --rtt-count) rtt_count=$2; shift 2 ;;
         --no-rtt)    rtt=0; shift ;;
         --include-serials) serials=1; shift ;;
-        -h|--help)   sed -n '4,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --machine)   machine=$2; shift 2 ;;
+        -h|--help)   sed -n '4,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)          echo "bench.sh: unknown option '$1'" >&2; exit 2 ;;
         *)           scenarios+=("$1"); shift ;;
     esac
 done
+# single: the reference firmware, scenarios/<name>. Another machine: the
+# firmware that claims its address, scenarios/<machine>/<name>, reported as
+# <machine>/<name>. Alive: the pump command (0x0CFF2127), which the claiming
+# controller sends 250 ms after its claim even without an engine; TSC1
+# (0x0C000027) for the reference firmware, as before.
+if [[ $machine == single ]]; then
+    prefix=""
+    app=demo
+    alive_id=0C000027
+    alive_what=TSC1
+    machine_args=()
+else
+    prefix="$machine/"
+    app=demo-claim
+    alive_id=0CFF2127
+    alive_what=OC_PUMP_CMD
+    machine_args=(--machine "$machine")
+fi
 if [[ ${#scenarios[@]} -eq 0 ]]; then
-    for f in "$OC_ROOT"/scenarios/*.accept.csv; do
-        scenarios+=("$(basename "$f" .accept.csv)")
+    for f in "$OC_ROOT"/scenarios/"$prefix"*.accept.csv; do
+        scenarios+=("$prefix$(basename "$f" .accept.csv)")
+    done
+else
+    for i in "${!scenarios[@]}"; do
+        scenarios[$i]="$prefix${scenarios[$i]}"
     done
 fi
 for s in "${scenarios[@]}"; do
@@ -88,7 +119,8 @@ cmake -S "$OC_ROOT/platforms/stm32g4" -B "$OC_FW_BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$OC_ROOT/cmake/arm-none-eabi.cmake" -DOC_WERROR=ON >/dev/null
 cmake --build "$OC_FW_BUILD" >/dev/null
 mkdir -p "$out"
-demo_elf=$OC_FW_BUILD/oc-stm32g4-demo.elf
+[[ -n $prefix ]] && mkdir -p "$out/$prefix"
+demo_elf=$OC_FW_BUILD/oc-stm32g4-$app.elf
 # Where the demo keeps its worst observed mc_step, in the ELF that is programmed.
 mc_step_addr=$(arm-none-eabi-nm "$demo_elf" | awk '$3 == "mc_step_cycles_max" { print $1 }')
 [[ -n $mc_step_addr ]] || { echo "bench.sh: mc_step_cycles_max not found in $demo_elf" >&2; exit 2; }
@@ -100,7 +132,8 @@ by_id() { for p in /dev/serial/by-id/*"$1"*; do [[ -e $p ]] && basename "$p"; do
 {
     echo "date=$(date '+%Y-%m-%d %H:%M:%S %z')"
     echo "commit=$commit"
-    echo "firmware=oc-stm32g4-demo.elf $(sha256sum "$demo_elf" | cut -c1-16)…"
+    echo "firmware=oc-stm32g4-$app.elf $(sha256sum "$demo_elf" | cut -c1-16)…"
+    echo "machine=$machine"
     echo "toolchain=$(arm-none-eabi-gcc --version | head -1)"
     echo "openocd=$(openocd --version 2>&1 | head -1)"
     echo "stlink=$(by_id STLINK || echo '?')"
@@ -134,7 +167,7 @@ read_mc_step() {
 }
 
 step "4/5 reference controller, ${#scenarios[@]} scenarios (watch the bus: candump $iface)"
-"$OC_ROOT/tools/board/flash.sh" demo --no-build >"$out/flash-demo.log" 2>&1 || {
+"$OC_ROOT/tools/board/flash.sh" "$app" --no-build >"$out/flash-demo.log" 2>&1 || {
     echo "bench.sh: programming the demo failed; see $out/flash-demo.log" >&2; exit 1; }
 i=0
 for s in "${scenarios[@]}"; do
@@ -143,12 +176,12 @@ for s in "${scenarios[@]}"; do
     dur=$(awk -F, '$2 == "end" { print $1 }' "$OC_ROOT/scenarios/$s.csv")
     printf '\n-- %s (%d of %d, %s s)\n' "$s" "$i" "${#scenarios[@]}" "${dur:-?}"
     "$OC_ROOT/tools/board/reset.sh" >/dev/null || { echo "bench: reset failed" > "$out/$s.txt"; continue; }
-    # Alive: the controller sends TSC1 (0x0C000027) every 10 ms from boot.
-    if ! timeout 2 candump -n 1 "$iface,0C000027:1FFFFFFF" >/dev/null 2>&1; then
-        echo "bench: no TSC1 from the board within 2 s of the reset" | tee "$out/$s.txt"
+    # Alive: the controller sends TSC1 (or, claiming, its pump command) every 10 ms.
+    if ! timeout 2 candump -n 1 "$iface,$alive_id:1FFFFFFF" >/dev/null 2>&1; then
+        echo "bench: no $alive_what from the board within 2 s of the reset" | tee "$out/$s.txt"
         continue
     fi
-    "$OC_ROOT/build/open-crank-accept" "$iface" "$OC_ROOT/scenarios/$s.csv" --trace "$out/$s.csv" \
+    "$OC_ROOT/build/open-crank-accept" "$iface" "$OC_ROOT/scenarios/$s.csv" "${machine_args[@]}" --trace "$out/$s.csv" \
         --verdicts "$out/$s.verdicts.csv" \
         | tee "$out/$s.txt" || true
     # Before the next reset, which clears it.

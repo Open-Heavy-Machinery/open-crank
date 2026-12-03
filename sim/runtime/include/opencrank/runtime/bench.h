@@ -19,6 +19,10 @@
  * Request for Address Claimed, and on a conflict the higher NAME sends Cannot
  * Claim and stays silent until key-off.
  *
+ * test.mc_address_claim (v0.5): on its rising edge the bench sends one
+ * Address Claimed for 0x27 with OC_BENCH_TEST_CLAIM_NAME, lower than the
+ * reference controller's NAME, as another node taking its address would.
+ *
  * Time: the bench owns simulated time as an integer millisecond count and
  * never reads a clock. Whoever calls oc_bench_step() decides how fast time
  * passes: a free-running loop (tests, CI), a wall-clock-paced loop (SIL demo)
@@ -72,6 +76,16 @@ typedef struct {
 
 /** @brief How long an engine waits after its Address Claimed before anything else [ms] (J1939-81). */
 #define OC_BENCH_CLAIM_WAIT_MS 250U
+
+/**
+ * @brief The NAME the bench claims the controller's address 0x27 with, on
+ *        test.mc_address_claim: the reference controller's (MC_NAME_DEFAULT)
+ *        with identity number 0, so it is the lower and wins.
+ */
+#define OC_BENCH_TEST_CLAIM_NAME 0x30001E00FFE00000ULL
+
+/** @brief The address it claims: the reference controller's. */
+#define OC_BENCH_TEST_CLAIM_ADDRESS 0x27U
 
 /** @brief One engine of a machine. */
 typedef struct {
@@ -153,6 +167,7 @@ typedef struct {
     OtkPlayer player;            /**< optional scenario: drives sig over time */
 
     OcBenchEngineSim engine[OC_BENCH_MAX_ENGINES]; /**< engine A is engine[0] */
+    bool test_claim_was_on;      /**< test.mc_address_claim at the last step: its claim goes out on 0 -> 1 */
     size_t n_engines;
     HydraulicPumpState pump;
 

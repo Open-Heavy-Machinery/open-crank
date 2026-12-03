@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    oc_loop_init(&g_loop, machine_cfg, &MC_DEFAULT_PARAMS, &g_scenario);
+    oc_loop_init(&g_loop, machine_cfg, oc_loop_mc_params(machine_cfg), &g_scenario);
 
     FILE *frames_fp = NULL;
     OtkFrameLog frames;

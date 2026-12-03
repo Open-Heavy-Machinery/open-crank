@@ -205,7 +205,7 @@ Addresses: engine `0x00`, machine controller `0x27`, bench `0xFC`. The first sli
 - the Request (PGN 59904) for Address Claimed;
 - the arbitration rule: the lower NAME wins (`j1939_name_wins()`).
 
-The codec decides nothing. When a node claims, and what it does after losing, belongs to the simulated engines and the reference controller *(planned, v0.5)*. Layouts and values come from public sources (the Linux kernel's J1939 stack, AgIsoStack++), cited value by value in [bus-interface.md](docs/bus-interface.md) "Address claiming", with what is still unverified.
+The codec decides nothing. When a node claims, and what it does after losing, belongs to the simulated engines (`sim/runtime/src/bench.c`) and the reference controller (§4.5). Layouts and values come from public sources (the Linux kernel's J1939 stack, AgIsoStack++), cited value by value in [bus-interface.md](docs/bus-interface.md) "Address claiming", with what is still unverified.
 
 ### 4.5 Machine-controller core (`portable/machine_ctrl`)
 
@@ -220,6 +220,8 @@ FAULT --(fault-reset button press, or mc_clear_fault())--> WAIT_ENGINE
 In RUN it asks the engine for the operator's target speed through TSC1 (speed control, slew-limited) and passes the hoist lever to the pump. Outside RUN it releases the override (TSC1 mode "disabled"), so the engine returns to its own idle governor, and commands zero displacement. Time is a wrap-safe millisecond counter supplied by the caller.
 
 **Why it checks SPN 1483.** Sending TSC1 is not the same as being in control: the frames can be lost, or the engine can refuse the override. Without the check, a controller would keep "running" a machine it no longer controls. The check also catches the loss of the speed command from the controller's side.
+
+**Address claiming (v0.5, `McParams.address_claiming`).** Off in `MC_DEFAULT_PARAMS`: the controller commands `engine_address`, as the machine `single` expects. On, it claims `0x27` at its first step and waits 250 ms, and **its engine is whoever last claimed an address with its engine's NAME**. Without one, the engine is "unbound": nothing from any address counts as its engine's, and it sends no TSC1 at all, because there is nothing to address. In RUN that is a fault (`ENGINE_ADDRESS_LOST`). Losing `0x27` to a lower NAME silences it until it is restarted (`OWN_ADDRESS_LOST`). Why by NAME and not by address: on a machine with two engines, an address says only who holds it now. When engine B takes `0x00` (`twin_conflict_b_wins`), a controller that followed the address would command the wrong engine without knowing it. The platform chooses the configuration by machine: `oc_loop_mc_params()` in memory, `open-crank-mc --claim` on `vcan`, the firmware `oc-stm32g4-demo-claim` on the board.
 
 **Why a reference controller at all.** It is both an example for newcomers and the test fixture that proves the interface works end to end. Users are expected to replace it with their own.
 

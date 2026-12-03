@@ -1,0 +1,73 @@
+# The machine twin_conflict_b_wins (profiles/schema.yml): its engines, its pump, its periods. Shown in docs/parameters.md.
+otk-profile: 1
+kind: machine
+name: twin_conflict_b_wins
+description: "twin, with both engines preferring 0x00 and engine B's NAME the lower: when engine B claims, it takes 0x00 from engine A, which sends Cannot Claim and stays silent."
+
+bench:
+  engines:
+    - plant: {value: d936la6, provenance: Choice, note: "Engine A, the one the device under test commands."}
+      ecu: {value: d936la6, provenance: Choice}
+      level2: {value: d936la6, provenance: Choice}
+      address: {value: 0x00, provenance: J1939, note: "Preferred address of Engine #1."}
+      name:
+        identity_number: {value: 1, provenance: Choice, note: "Unique among the nodes of a machine."}
+        manufacturer_code: {value: 2047, provenance: Choice, note: "The field's largest value. Unverified: it must be assigned to no real manufacturer; SAE J1939DA lists the codes (docs/bus-interface.md)."}
+        ecu_instance: {value: 0, provenance: Choice, note: "One ECU per engine."}
+        function_instance: {value: 0, provenance: Choice, note: "Tells the engines of one machine apart: engine A 0, engine B 1. In a conflict over one address, engine A's lower NAME wins."}
+        function: {value: 0, provenance: J1939, note: "Engine (function 0; AgIsoStack++ Function::Engine, docs/bus-interface.md)."}
+        vehicle_system: {value: 0, provenance: Choice, note: "Unverified: no public source read sets it (docs/bus-interface.md)."}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 3, provenance: J1939, note: "Construction equipment, a crane (AgIsoStack++ IndustryGroup::ConstructionEquipment)."}
+        arbitrary_address_capable: {value: false, provenance: Choice, note: "No engine in v0.5 picks another address."}
+      drives_pump: {value: true, provenance: Choice, note: "Engine A turns the hoist pump."}
+    - plant: {value: d936la6, provenance: Choice, note: "Engine B: runs on its own low-idle governor; the device under test does not command it."}
+      ecu: {value: d936la6, provenance: Choice}
+      level2: {value: d936la6, provenance: Choice}
+      address: {value: 0x00, provenance: Choice, note: "Engine B prefers 0x00 as well: a conflict, which engine B's lower NAME wins."}
+      name:
+        identity_number: {value: 0, provenance: Choice, note: "Below engine A's 1, so engine B's NAME is the lower and wins 0x00."}
+        manufacturer_code: {value: 2047, provenance: Choice}
+        ecu_instance: {value: 0, provenance: Choice}
+        function_instance: {value: 0, provenance: Choice, note: "As engine A's: with 1, engine B's NAME would be the higher whatever its identity number."}
+        function: {value: 0, provenance: J1939}
+        vehicle_system: {value: 0, provenance: Choice}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 3, provenance: J1939}
+        arbitrary_address_capable: {value: false, provenance: Choice}
+      drives_pump: {value: false, provenance: Choice, note: "Engine B turns no load."}
+  address_claiming:
+    value: true
+    provenance: Choice
+    note: "Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming)."
+  pump:
+    value: hoist
+    provenance: Choice
+  step_ms:
+    value: 10
+    provenance: Choice
+    note: Physics step (explicit Euler). Matches the fastest message period.
+  pump_cmd_timeout_ms:
+    value: 200
+    provenance: Choice
+    note: A stale pump command counts as zero, as a de-energised proportional solenoid would.
+  eec1_period_ms:
+    value: 10
+    provenance: J1939
+    note: EEC1 rate given for engine speed.
+  eflp1_period_ms:
+    value: 500
+    provenance: J1939
+  et1_period_ms:
+    value: 1000
+    provenance: J1939
+  operator_period_ms:
+    value: 20
+    provenance: Choice
+    note: Typical CAN joystick rate.
+  dm1_period_ms:
+    value: 1000
+    provenance: J1939
+    note: >-
+      DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a
+      BAM, packets 50 ms apart (J1939-21: 50 to 200 ms).

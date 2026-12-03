@@ -47,6 +47,7 @@ set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/mixed.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_a_wins.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_b_wins.yml
 )
 otk_profile_c(TARGET opencrank_sim SCHEMA ${OC_PROFILE_SCHEMA} PROFILES ${OC_PROFILES}
               OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/oc_profiles)

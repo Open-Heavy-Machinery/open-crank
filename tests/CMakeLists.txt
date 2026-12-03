@@ -5,6 +5,7 @@ set(OC_TESTS
     test_j1939
     test_j1939_81
     test_machine_ctrl
+    test_mc_claim
     test_ecu
     test_plant
     test_plant_l2
@@ -31,7 +32,7 @@ target_compile_definitions(test_closed_loop PRIVATE OC_SCENARIO_DIR="${OC_SCENAR
 
 # Every shipped scenario must parse, so a broken demo file fails the build.
 # The machines other than single have their scenarios in scenarios/<machine>/ (v0.5).
-set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins)
+set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins twin_conflict_b_wins)
 set(OC_MACHINE_SCENARIO_GLOBS)
 foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)

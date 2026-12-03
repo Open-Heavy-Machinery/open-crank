@@ -7,6 +7,7 @@
  */
 
 #include <opencrank/runtime/bench.h>
+#include <opencrank/runtime/loop.h>
 
 #include <string.h>
 
@@ -20,6 +21,7 @@ static const struct {
     { "twin", &OC_BENCH_TWIN },
     { "mixed", &OC_BENCH_MIXED },
     { "twin_conflict_a_wins", &OC_BENCH_TWIN_CONFLICT_A_WINS },
+    { "twin_conflict_b_wins", &OC_BENCH_TWIN_CONFLICT_B_WINS },
 };
 
 const OcBenchConfig *oc_bench_machine(const char *name) {
@@ -32,5 +34,15 @@ const OcBenchConfig *oc_bench_machine(const char *name) {
 }
 
 const char *oc_bench_machine_names(void) {
-    return "single, twin, mixed, twin_conflict_a_wins";
+    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins";
+}
+
+const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {
+    static McParams claiming;
+    if (!cfg->address_claiming) {
+        return &MC_DEFAULT_PARAMS;
+    }
+    claiming = MC_DEFAULT_PARAMS;
+    claiming.address_claiming = true;
+    return &claiming;
 }

@@ -160,6 +160,8 @@ sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0
 candump vcan0                                             # terminal 3: watch the bus
 ```
 
+On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`.
+
 To test your own controller instead of `open-crank-mc`, follow [docs/bus-interface.md](docs/bus-interface.md).
 
 ## Run the demo on a real board

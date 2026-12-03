@@ -121,9 +121,9 @@ CM_ BO_ 2365530407 "open-crank hoist pump displacement command (not SAE J1939), 
 CM_ BO_ 2566860540 "Bench only, not part of the bus contract: latency echo request (contract 8, tools/can_rtt.py). Bytes 0-3: a sequence number.";
 CM_ BO_ 2566860583 "Bench only, not part of the bus contract: the echo firmware's answer (contract 8), bytes echoed unchanged.";
 CM_ BO_ 2566860284 "Bench only, not part of the bus contract: 8 bytes of 0xFF, every step while test.dut_hang is 1. Only the hang-test board build reacts (watchdog test).";
-CM_ BO_ 2565799680 "Address Claimed, PGN 60928 (J1939-81), from the engine (0x00), to global: its 64-bit NAME, least significant byte first. The same PGN from the null address 0xFE is Cannot Claim. Planned (v0.5): sent at key-on and in answer to a Request for Address Claimed; not periodic.";
-CM_ BO_ 2565799719 "Address Claimed, PGN 60928 (J1939-81), from the machine controller (0x27), to global: its NAME. Planned (v0.5): sent at the controller's first step and in answer to a Request; not periodic.";
-CM_ BO_ 2565537575 "Request, PGN 59904, from the machine controller (0x27), to global: bytes 0-2 the requested PGN, least significant byte first; 60928 asks every node for its Address Claimed. Planned (v0.5): sent at the controller's first step.";
+CM_ BO_ 2565799680 "Address Claimed, PGN 60928 (J1939-81), from the engine (0x00), to global: its 64-bit NAME, least significant byte first. The same PGN from the null address 0xFE is Cannot Claim. Since v0.5, on the two-engine machines: sent at key-on, in answer to a Request for Address Claimed and to defend the address; not periodic.";
+CM_ BO_ 2565799719 "Address Claimed, PGN 60928 (J1939-81), from the machine controller (0x27), to global: its NAME. Since v0.5, on the two-engine machines: sent at the controller's first step, in answer to a Request and to defend the address; not periodic. After losing 0x27 the controller sends Cannot Claim from 0xFE once and nothing else.";
+CM_ BO_ 2565537575 "Request, PGN 59904, from the machine controller (0x27), to global: bytes 0-2 the requested PGN, least significant byte first; 60928 asks every node for its Address Claimed. Since v0.5, on the two-engine machines: sent at the controller's first step, before its Address Claimed.";
 BA_DEF_ "ProtocolType" STRING ;
 BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;

@@ -117,7 +117,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "open-crank-accept-loop: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
         return EXIT_ERROR;
     }
-    oc_loop_init(&g_loop, machine_cfg, &MC_DEFAULT_PARAMS, &g_scenario);
+    oc_loop_init(&g_loop, machine_cfg, oc_loop_mc_params(machine_cfg), &g_scenario);
 
     OcAccept accept;
     OtkOracleTable table;

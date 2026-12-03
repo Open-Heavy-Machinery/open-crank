@@ -13,6 +13,12 @@
  * oc-stm32g4-demo-hangtest, never the reference firmware), the board hangs
  * on purpose when it receives the test frame OC_TEST_HANG_ID, so that the
  * watchdog can be tested on the bus.
+ *
+ * Since v0.5: built with OC_MC_ADDRESS_CLAIMING (the target
+ * oc-stm32g4-demo-claim), the controller claims 0x27 and follows its engine by
+ * NAME (J1939-81, McParams.address_claiming), as the two-engine machines
+ * (twin, mixed, ...) expect. The reference firmware oc-stm32g4-demo does not
+ * claim, as the machine single expects.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -26,6 +32,7 @@
 #define MC_PERIOD_MS 10U /* TSC1 and pump command every 10 ms */
 
 static McCtx mc;
+static McParams mc_params;
 static uint32_t tx_dropped;
 static volatile uint32_t mc_step_cycles_max; /* worst observed mc_step, in CPU cycles */
 static volatile bool started_after_watchdog;   /* for a debugger: this start followed an IWDG reset */
@@ -116,10 +123,14 @@ int main(void) {
     DWT->CYCCNT = 0U;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
+    mc_params = MC_DEFAULT_PARAMS;
+#ifdef OC_MC_ADDRESS_CLAIMING
+    mc_params.address_claiming = true;
+#endif
     if (started_after_watchdog) {
-        mc_init_after_watchdog(&mc, &MC_DEFAULT_PARAMS); /* FAULT until the operator's fault reset */
+        mc_init_after_watchdog(&mc, &mc_params); /* FAULT until the operator's fault reset */
     } else {
-        mc_init(&mc, &MC_DEFAULT_PARAMS);
+        mc_init(&mc, &mc_params);
     }
     oc_wdg_start();
     uint32_t next = HAL_GetTick() + MC_PERIOD_MS;

@@ -30,6 +30,7 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST] = "engine2.fault.engine_tx_lost",
     [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED] = "engine2.fault.engine_dtc_red",
     [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER] = "engine2.fault.engine_dtc_amber",
+    [OC_SIG_TEST_MC_ADDRESS_CLAIM] = "test.mc_address_claim",
 };
 
 const OtkSignalTable OC_SIGNAL_TABLE = { NAMES, OC_SIG_END };
@@ -114,6 +115,9 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
         break;
     case OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER:
         s->engine2_fault_engine_dtc_amber = on;
+        break;
+    case OC_SIG_TEST_MC_ADDRESS_CLAIM:
+        s->test_mc_address_claim = on;
         break;
     case OC_SIG_END:
     case OC_SIG_COUNT:

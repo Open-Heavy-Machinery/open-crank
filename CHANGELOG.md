@@ -21,11 +21,25 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 - **Two engines on one machine** (`--machine`, default `single`):
   - the bench runs one or two engines, each with its own plant, ECU, link, DM1 and J1939-81 claim;
   - the engine `d9508a7` (a D9508 A7-class V8, from Liebherr's published figures and estimates, SIL only);
-  - the machines `twin`, `mixed` and `twin_conflict_a_wins` as profiles;
+  - the machines `twin`, `mixed`, `twin_conflict_a_wins` and `twin_conflict_b_wins` as profiles;
   - engine B's signals (`engine2.key_on`, `engine2.start`, `engine2.fault.*`, `fault.link.engine2.*`) and trace columns (`engine2.*`);
   - scenarios in `scenarios/<machine>/`.
 
   The simulated engines claim their addresses at key-on: they wait 250 ms (the maintainer's decision, the conservative reading), the lower NAME wins, the loser sends Cannot Claim and stays silent, and they answer a Request. `single` claims nothing and is byte-identical to before.
+- **The reference controller claims its address** (J1939-81, `McParams.address_claiming`) on the two-engine machines:
+  - it claims `0x27` at its first step and waits 250 ms;
+  - it follows its engine by NAME (`MC_ENGINE_NAME_DEFAULT`, engine A's);
+  - without one, it sends no TSC1 and goes to FAULT in RUN (`ENGINE_ADDRESS_LOST`, SPN 520199);
+  - it answers a Request, and after losing `0x27` to a lower NAME it sends Cannot Claim and goes silent (`OWN_ADDRESS_LOST`).
+
+  `MC_DEFAULT_PARAMS` keeps it off, so `single` and Level 2 are byte-identical to before (the maintainer's decision). With it: `oc_loop_mc_params()`, `open-crank-mc --claim`, the firmware `oc-stm32g4-demo-claim` and `tools/board/bench.sh --machine <machine>`. Also new:
+  - the machine `twin_conflict_b_wins`;
+  - the scenarios `twin/mc_address_lost` and `twin_conflict_b_wins/engine_b_takes_address`;
+  - the bench signal `test.mc_address_claim`;
+  - the trace column `mc_engine_sa`;
+  - `tests/test_mc_claim.c` and nine mutations (92 in all).
+
+  On the two-engine machines the controller's first TSC1, pump command and DM1 now come 250 ms after its first step.
 - **The oracle's `--engine`** (TSC1 to which engine counts) and a new observable, **`tsc1_dest`**, in `open-crank-accept` and `open-crank-accept-loop`. **`open-crank-l2-run --machine`** refuses a machine whose engine has no Level 2 section, and one with two engines.
 - **Tests:** `tests/test_two_engines.c` (claims, and engine B idling while engine A fails), acceptance and determinism tests for every machine's scenarios, and six mutations of the claiming rules (83 in all).
 - **The DBC** gets `AddressClaimed` (from the engine), `AddressClaimed_MC` and `RequestAddressClaimed_MC`, with their vectors and three more DBC mutations (fourteen in all).
