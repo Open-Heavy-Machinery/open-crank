@@ -20,6 +20,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <opencrank/accept.h>
@@ -36,21 +37,43 @@ static OcLoop g_loop;
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: open-crank-accept-loop <scenario.csv> [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
+            "usage: open-crank-accept-loop <scenario.csv> [--machine <name>] [--engine <address>] [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
             "  --criteria  defaults to the scenario's path with .csv replaced by .accept.csv\n"
             "  --verdicts  writes the oracle's verdicts, one row per criterion (open-tick docs/verdict-format.md)\n"
             "  --frames    writes every frame of the in-memory bus (open-tick docs/frame-log-format.md)\n"
+            "  --machine   the machine to simulate (default single): %s\n"
+            "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
             "  Grades the reference machine controller (0x%02X) in the in-memory loop.\n",
-            (unsigned)OC_ACCEPT_DUT_DEFAULT);
+            oc_bench_machine_names(), (unsigned)OC_ACCEPT_DUT_DEFAULT);
+}
+
+/* An address 0..0xFD, decimal or 0x-prefixed. */
+static bool parse_address(const char *s, uint8_t *out) {
+    char *end = NULL;
+    const unsigned long v = strtoul(s, &end, 0);
+    if (end == s || *end != '\0' || v > 0xFDUL) {
+        return false;
+    }
+    *out = (uint8_t)v;
+    return true;
 }
 
 int main(int argc, char **argv) {
+    const char *machine = "single";
+    uint8_t engine = 0x00U;
     const char *scenario_path = NULL;
     const char *criteria_path = NULL;
     const char *verdicts_path = NULL;
     const char *frames_path = NULL;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--criteria") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
+            machine = argv[++i];
+        } else if (strcmp(argv[i], "--engine") == 0 && i + 1 < argc) {
+            if (!parse_address(argv[++i], &engine)) {
+                fprintf(stderr, "open-crank-accept-loop: --engine takes an address 0..0xFD, not '%s'\n", argv[i]);
+                return EXIT_ERROR;
+            }
+        } else if (strcmp(argv[i], "--criteria") == 0 && i + 1 < argc) {
             criteria_path = argv[++i];
         } else if (strcmp(argv[i], "--verdicts") == 0 && i + 1 < argc) {
             verdicts_path = argv[++i];
@@ -89,11 +112,16 @@ int main(int argc, char **argv) {
         return EXIT_ERROR;
     }
 
-    oc_loop_init(&g_loop, &OC_BENCH_SINGLE, &MC_DEFAULT_PARAMS, &g_scenario);
+    const OcBenchConfig *machine_cfg = oc_bench_machine(machine);
+    if (machine_cfg == NULL) {
+        fprintf(stderr, "open-crank-accept-loop: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
+        return EXIT_ERROR;
+    }
+    oc_loop_init(&g_loop, machine_cfg, &MC_DEFAULT_PARAMS, &g_scenario);
 
     OcAccept accept;
     OtkOracleTable table;
-    oc_accept_init(&accept, MC_DEFAULT_PARAMS.source_address, &table);
+    oc_accept_init_engine(&accept, MC_DEFAULT_PARAMS.source_address, engine, &table);
     if (!otk_oracle_load(&g_oracle, criteria_path, &table, &g_scenario, &OC_SIGNAL_TABLE,
                          otk_ns_from_ms(g_loop.bench.cfg->step_ms), err, sizeof(err))) {
         fprintf(stderr, "open-crank-accept-loop: %s: %s\n", criteria_path, err);
@@ -115,7 +143,7 @@ int main(int argc, char **argv) {
     }
 
     printf("open-crank-accept-loop: [%s] in memory, scenario %s, criteria %s, reference controller 0x%02X\n",
-           g_loop.bench.cfg->plant->name, scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
+           g_loop.bench.cfg->engines[0].plant->name, scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
 
     for (;;) {
         for (size_t i = 0; i < otk_can_queue_count(&g_loop.to_bench); i++) {

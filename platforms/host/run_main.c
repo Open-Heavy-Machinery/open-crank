@@ -27,17 +27,19 @@ static OcLoop g_loop;
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: open-crank-run <scenario.csv> [--trace <out.csv>] [--frames <out.csv>] [--quiet]\n"
+            "usage: open-crank-run <scenario.csv> [--machine <name>] [--trace <out.csv>] [--frames <out.csv>] [--quiet]\n"
+            "  --machine the machine to simulate (default single): %s\n"
             "  --trace   writes one row per bench step\n"
             "  --frames  writes every frame of the in-memory bus (open-tick docs/frame-log-format.md)\n"
-            "  Runs the scenario with the reference machine controller until its `end` event.\n");
+            "  Runs the scenario with the reference machine controller until its `end` event.\n",
+            oc_bench_machine_names());
 }
 
 static void print_status(const OcLoop *l) {
     const OcBench *b = &l->bench;
     printf("[%6.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s%s | MC %-11s %s\n",
-           oc_bench_time_s(b), b->plant.rpm, b->plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->ecu.state),
-           b->ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),
+           oc_bench_time_s(b), b->engine[0].plant.rpm, b->engine[0].plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->engine[0].ecu.state),
+           b->engine[0].ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),
            (l->mc.state == MC_STATE_FAULT) ? mc_fault_name(l->mc.fault) : "");
 }
 
@@ -46,8 +48,11 @@ int main(int argc, char **argv) {
     const char *trace_path = NULL;
     const char *frames_path = NULL;
     int quiet = 0;
+    const char *machine = "single";
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
+            machine = argv[++i];
+        } else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
             trace_path = argv[++i];
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             frames_path = argv[++i];
@@ -65,6 +70,11 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    const OcBenchConfig *machine_cfg = oc_bench_machine(machine);
+    if (machine_cfg == NULL) {
+        fprintf(stderr, "open-crank-run: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
+        return 2;
+    }
     char err[600];
     if (!oc_scenario_load(scenario_path, &g_scenario, err, sizeof(err))) {
         fprintf(stderr, "open-crank-run: %s\n", err);
@@ -83,13 +93,13 @@ int main(int argc, char **argv) {
             perror("open-crank-run: cannot open trace file");
             return 1;
         }
-        if (!oc_trace_open(&tr, trace)) {
+        if (!oc_trace_open_machine(&tr, trace, machine_cfg)) {
             fprintf(stderr, "open-crank-run: trace: %s\n", otk_trace_error(&tr));
             return 1;
         }
     }
 
-    oc_loop_init(&g_loop, &OC_BENCH_SINGLE, &MC_DEFAULT_PARAMS, &g_scenario);
+    oc_loop_init(&g_loop, machine_cfg, &MC_DEFAULT_PARAMS, &g_scenario);
 
     FILE *frames_fp = NULL;
     OtkFrameLog frames;
@@ -105,7 +115,7 @@ int main(int argc, char **argv) {
         oc_loop_set_frame_log(&g_loop, &frames);
     }
     if (!quiet) {
-        printf("open-crank-run: %s, %s, until %.1f s\n", scenario_path, g_loop.bench.cfg->plant->name,
+        printf("open-crank-run: %s, %s, until %.1f s\n", scenario_path, g_loop.bench.cfg->engines[0].plant->name,
                otk_ns_to_s(g_scenario.end));
     }
     while (!oc_bench_scenario_done(&g_loop.bench)) {

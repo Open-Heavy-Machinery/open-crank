@@ -24,6 +24,12 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_FAULT_CRANK_TEETH_LOST] = "fault.crank_teeth_lost",
     [OC_SIG_LINK_MC] = OTK_LINK_SIGNAL_NAMES("mc"),
     [OC_SIG_LINK_ENGINE] = OTK_LINK_SIGNAL_NAMES("engine"),
+    [OC_SIG_LINK_ENGINE2] = OTK_LINK_SIGNAL_NAMES("engine2"),
+    [OC_SIG_ENGINE2_KEY_ON] = "engine2.key_on",
+    [OC_SIG_ENGINE2_START] = "engine2.start",
+    [OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST] = "engine2.fault.engine_tx_lost",
+    [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED] = "engine2.fault.engine_dtc_red",
+    [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER] = "engine2.fault.engine_dtc_amber",
 };
 
 const OtkSignalTable OC_SIGNAL_TABLE = { NAMES, OC_SIG_END };
@@ -47,7 +53,8 @@ const char *oc_signal_name(OcSignalId id) {
 void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
     const bool on = value != 0.0;
     if (otk_link_signal(&s->link_mc, (OtkSignalId)OC_SIG_LINK_MC, (OtkSignalId)id, value) ||
-        otk_link_signal(&s->link_engine, (OtkSignalId)OC_SIG_LINK_ENGINE, (OtkSignalId)id, value)) {
+        otk_link_signal(&s->link_engine, (OtkSignalId)OC_SIG_LINK_ENGINE, (OtkSignalId)id, value) ||
+        otk_link_signal(&s->link_engine2, (OtkSignalId)OC_SIG_LINK_ENGINE2, (OtkSignalId)id, value)) {
         return; /* fault.link.*: applied to the links by the bench each step */
     }
     switch (id) {
@@ -92,6 +99,21 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
         break;
     case OC_SIG_FAULT_CRANK_TEETH_LOST:
         s->fault_crank_teeth_lost = value;
+        break;
+    case OC_SIG_ENGINE2_KEY_ON:
+        s->engine2_key_on = on;
+        break;
+    case OC_SIG_ENGINE2_START:
+        s->engine2_start = on;
+        break;
+    case OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST:
+        s->engine2_fault_engine_tx_lost = on;
+        break;
+    case OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED:
+        s->engine2_fault_engine_dtc_red = on;
+        break;
+    case OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER:
+        s->engine2_fault_engine_dtc_amber = on;
         break;
     case OC_SIG_END:
     case OC_SIG_COUNT:

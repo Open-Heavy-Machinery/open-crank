@@ -50,13 +50,40 @@ static const OtkTraceColumn COLUMNS[] = {
     { "mc_request_rpm", OTK_COL_REAL, 1 },
 };
 
+#define N_COLUMNS (sizeof(COLUMNS) / sizeof(COLUMNS[0]))
+
+/* Engine B's, after every other column (two-engine machines, v0.5). */
+static const OtkTraceColumn ENGINE2_COLUMNS[] = {
+    { "engine2.rpm", OTK_COL_REAL, 2 },
+    { "engine2.fuel_pct", OTK_COL_REAL, 2 },
+    { "engine2.ecu_state", OTK_COL_TEXT, 0 },
+    { "engine2.sa", OTK_COL_UINT, 0 },
+    { "engine2.coolant_c", OTK_COL_REAL, 2 },
+    { "engine2.oil_kpa", OTK_COL_REAL, 1 },
+};
+#define N_ENGINE2 (sizeof(ENGINE2_COLUMNS) / sizeof(ENGINE2_COLUMNS[0]))
+
 bool oc_trace_open(OtkTrace *t, FILE *fp) {
-    return otk_trace_init(t, fp, COLUMNS, sizeof(COLUMNS) / sizeof(COLUMNS[0]));
+    return otk_trace_init(t, fp, COLUMNS, N_COLUMNS);
+}
+
+bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
+    if (cfg->n_engines < 2U) {
+        return oc_trace_open(t, fp);
+    }
+    static OtkTraceColumn all[N_COLUMNS + N_ENGINE2];
+    for (size_t i = 0U; i < N_COLUMNS; i++) {
+        all[i] = COLUMNS[i];
+    }
+    for (size_t i = 0U; i < N_ENGINE2; i++) {
+        all[N_COLUMNS + i] = ENGINE2_COLUMNS[i];
+    }
+    return otk_trace_init(t, fp, all, N_COLUMNS + N_ENGINE2);
 }
 
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
-    const PlantState *p = &b->plant;
-    const EngineEcu *e = &b->ecu;
+    const PlantState *p = &b->engine[0].plant;
+    const EngineEcu *e = &b->engine[0].ecu;
     otk_trace_real(t, oc_bench_time_s(b));
     otk_trace_int(t, (int)b->sig.key_on);
     otk_trace_int(t, (int)b->sig.start);
@@ -89,6 +116,20 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
         otk_trace_empty(t);
         otk_trace_empty(t);
         otk_trace_empty(t);
+    }
+    if (b->n_engines >= 2U) {
+        const OcBenchEngineSim *e2 = &b->engine[1];
+        otk_trace_real(t, e2->plant.rpm);
+        otk_trace_real(t, e2->plant.fuel_pct);
+        otk_trace_text(t, oc_ecu_state_name(e2->ecu.state));
+        const uint8_t sa = oc_bench_engine_address(b, 1U);
+        if (sa == J1939_ADDR_NULL) {
+            otk_trace_empty(t); /* holds no address: key off, or lost its claim */
+        } else {
+            otk_trace_uint(t, sa);
+        }
+        otk_trace_real(t, e2->plant.coolant_temp_c);
+        otk_trace_real(t, e2->plant.oil_pressure_kpa);
     }
     (void)otk_trace_end_row(t);
 }

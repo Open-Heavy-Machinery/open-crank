@@ -17,6 +17,7 @@ c:
     - opencrank/engine_ecu.h
     - opencrank/l2/plant_l2.h
     - opencrank/loads/hydraulic_pump.h
+    - opencrank/j1939_81.h
     - opencrank/runtime/bench.h
 kinds:
   engine:
@@ -96,8 +97,33 @@ kinds:
         title: The simulated machine, as the bus sees it (sim/runtime/src/bench.c)
         c: {type: OcBenchConfig, name: "OC_BENCH_{NAME}"}
         fields:
-          plant: {type: ref, kind: engine, section: plant}
-          ecu: {type: ref, kind: engine, section: ecu}
+          engines:
+            type: list
+            c_type: OcBenchEngine
+            count_member: n_engines
+            min_len: 1
+            max_len: 2
+            item:
+              type: record
+              fields:
+                plant: {type: ref, kind: engine, section: plant}
+                ecu: {type: ref, kind: engine, section: ecu}
+                level2: {type: ref, kind: engine, section: level2, optional: true}
+                address: {type: uint, format: hex, max: 253}
+                name:
+                  type: record
+                  fields:
+                    identity_number: {type: uint, max: 2097151}
+                    manufacturer_code: {type: uint, max: 2047}
+                    ecu_instance: {type: uint, max: 7}
+                    function_instance: {type: uint, max: 31}
+                    function: {type: uint, max: 255}
+                    vehicle_system: {type: uint, max: 127}
+                    vehicle_system_instance: {type: uint, max: 15}
+                    industry_group: {type: uint, max: 7}
+                    arbitrary_address_capable: {type: bool}
+                drives_pump: {type: bool}
+          address_claiming: {type: bool}
           pump: {type: ref, kind: load, section: pump}
           step_ms: {type: uint, unit: ms, min: 1, max: 1000}
           pump_cmd_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}

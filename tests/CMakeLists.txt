@@ -12,6 +12,7 @@ set(OC_TESTS
     test_hydraulic_pump
     test_engine_ecu
     test_bench
+    test_two_engines
     test_scenario
     test_closed_loop
     test_accept
@@ -23,12 +24,20 @@ foreach(test_name ${OC_TESTS})
 endforeach()
 
 target_link_libraries(test_accept PRIVATE opencrank_accept)
+target_compile_definitions(test_two_engines PRIVATE OC_SCENARIOS="${PROJECT_SOURCE_DIR}/scenarios")
 
 set(OC_SCENARIO_DIR ${PROJECT_SOURCE_DIR}/scenarios)
 target_compile_definitions(test_closed_loop PRIVATE OC_SCENARIO_DIR="${OC_SCENARIO_DIR}")
 
 # Every shipped scenario must parse, so a broken demo file fails the build.
-file(GLOB OC_SCENARIO_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/*.csv ${OC_SCENARIO_DIR}/board/*.csv ${OC_SCENARIO_DIR}/l2/*.csv)
+# The machines other than single have their scenarios in scenarios/<machine>/ (v0.5).
+set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins)
+set(OC_MACHINE_SCENARIO_GLOBS)
+foreach(machine ${OC_MULTI_MACHINES})
+    list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)
+endforeach()
+file(GLOB OC_SCENARIO_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/*.csv ${OC_SCENARIO_DIR}/board/*.csv ${OC_SCENARIO_DIR}/l2/*.csv
+     ${OC_MACHINE_SCENARIO_GLOBS})
 list(FILTER OC_SCENARIO_FILES EXCLUDE REGEX "\\.accept\\.csv$") # acceptance criteria, not scenarios
 if(NOT OC_SCENARIO_FILES)
     message(FATAL_ERROR "no scenario files found in ${OC_SCENARIO_DIR}")
@@ -48,6 +57,49 @@ foreach(criteria ${OC_ACCEPT_FILES})
     add_test(NAME accept_${scenario_name}
              COMMAND open-crank-accept-loop ${OC_SCENARIO_DIR}/${scenario_name}.csv
                      --verdicts ${CMAKE_CURRENT_BINARY_DIR}/${scenario_name}.verdicts.csv)
+endforeach()
+
+# The two-engine machines (v0.5): each scenarios/<machine>/<name>.accept.csv
+# passes with --machine <machine>, and two runs give the same trace and frame
+# log, byte for byte.
+foreach(machine ${OC_MULTI_MACHINES})
+    file(GLOB machine_accept CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/${machine}/*.accept.csv)
+    if(NOT machine_accept)
+        message(FATAL_ERROR "no scenarios/${machine}/*.accept.csv")
+    endif()
+    foreach(criteria ${machine_accept})
+        get_filename_component(criteria_name ${criteria} NAME)
+        string(REGEX REPLACE "\\.accept\\.csv$" "" scenario_name ${criteria_name})
+        set(id ${machine}_${scenario_name})
+        add_test(NAME accept_${id}
+                 COMMAND open-crank-accept-loop --machine ${machine} ${OC_SCENARIO_DIR}/${machine}/${scenario_name}.csv
+                         --verdicts ${CMAKE_CURRENT_BINARY_DIR}/${id}.verdicts.csv)
+        foreach(run a b)
+            add_test(NAME run_${id}_${run}
+                     COMMAND open-crank-run --machine ${machine} ${OC_SCENARIO_DIR}/${machine}/${scenario_name}.csv --quiet
+                             --trace ${CMAKE_CURRENT_BINARY_DIR}/${id}_${run}.trace.csv
+                             --frames ${CMAKE_CURRENT_BINARY_DIR}/${id}_${run}.frames.csv)
+            set_tests_properties(run_${id}_${run} PROPERTIES FIXTURES_SETUP runs_${id})
+        endforeach()
+        add_test(NAME deterministic_${id}
+                 COMMAND sh -c "cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.trace.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.trace.csv' && cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.frames.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.frames.csv'")
+        set_tests_properties(deterministic_${id} PROPERTIES FIXTURES_REQUIRED runs_${id})
+    endforeach()
+endforeach()
+
+# Level 2 refuses a machine it cannot run, and says why: mixed's engine B has
+# no Level 2 section (SIL only); twin has two engines.
+add_test(NAME l2_refuses_mixed
+         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine mixed ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
+add_test(NAME l2_refuses_twin
+         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine twin ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'Level 2 runs one'")
+
+# Every machine profile is known to the runners by its name (--machine).
+file(GLOB OC_MACHINE_PROFILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/profiles/machines/*.yml)
+foreach(profile ${OC_MACHINE_PROFILES})
+    get_filename_component(machine ${profile} NAME_WE)
+    add_test(NAME machine_listed_${machine}
+             COMMAND open-crank-run --machine ${machine} ${OC_SCENARIO_DIR}/hoist_step.csv --quiet)
 endforeach()
 
 # hoist_step's verdict file is the one kept in tests/data, byte for byte.
