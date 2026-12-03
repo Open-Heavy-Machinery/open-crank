@@ -244,7 +244,16 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 
 ### 4.6 Runtime (`sim/runtime`)
 
-**Bench.** The simulated machine as seen from the bus: plant, engine ECU and pump, plus the operator panel. `oc_bench_rx()` takes frames from the device under test; `oc_bench_step()` advances one fixed step and returns the frames the machine transmits. The bench is the same code in the tests, in `open-crank-run` and in `open-crank-sil`.
+**Bench.** The simulated machine as seen from the bus: its engines (each a plant and an engine ECU), the pump, and the operator panel. `oc_bench_rx()` takes frames from the device under test; `oc_bench_step()` advances one fixed step and returns the frames the machine transmits. The bench is the same code in the tests, in `open-crank-run` and in `open-crank-sil`.
+
+**Machines and engines** (v0.5). A machine (`OcBenchConfig`, a profile in `profiles/machines/`, chosen with `--machine`) has one or two engines (`OcBenchEngine`): each has its plant, ECU, address, NAME and optional Level 2 numbers.
+- **Per engine, in the bench** (`OcBenchEngineSim`): its plant, its ECU (with the machine's address for it), its link, its DM1 and BAM, its TSC1 counter, and its J1939-81 claim.
+- **Signals:** engine A answers to the signals it always had, and engine B to `engine2.*`.
+- **The pump:** only the engine marked `drives_pump` turns it.
+- **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
+- **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
+
+Why one bench with N engines rather than two benches: the engines share the bus, the operator panel and the pump's machine, and the claims between them are bus traffic; two benches would need a bus between them that the in-memory loop does not have.
 
 **Time.** The bench owns simulated time as an integer millisecond count and never reads a clock. A **driver** decides how fast that time passes:
 

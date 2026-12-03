@@ -1,18 +1,30 @@
-# The single-engine machine (profiles/schema.yml): one d936la6 driving the
-# hoist pump, as the bench has been since v0.1. Shown in docs/parameters.md.
+# The machine single (profiles/schema.yml): its engines, its pump, its periods. Shown in docs/parameters.md.
 otk-profile: 1
 kind: machine
 name: single
-description: One d936la6 engine driving the hoist pump; the bench of every scenario before v0.5.
+description: "One d936la6 engine driving the hoist pump; the bench of every scenario before v0.5."
 
 bench:
-  plant:
-    value: d936la6
+  engines:
+    - plant: {value: d936la6, provenance: Choice, note: "Engine A, the one the device under test commands."}
+      ecu: {value: d936la6, provenance: Choice}
+      level2: {value: d936la6, provenance: Choice}
+      address: {value: 0x00, provenance: J1939, note: "Preferred address of Engine #1."}
+      name:
+        identity_number: {value: 1, provenance: Choice, note: "Unique among the nodes of a machine."}
+        manufacturer_code: {value: 2047, provenance: Choice, note: "The field's largest value. Unverified: it must be assigned to no real manufacturer; SAE J1939DA lists the codes (docs/bus-interface.md)."}
+        ecu_instance: {value: 0, provenance: Choice, note: "One ECU per engine."}
+        function_instance: {value: 0, provenance: Choice, note: "Tells the engines of one machine apart: engine A 0, engine B 1. In a conflict over one address, engine A's lower NAME wins."}
+        function: {value: 0, provenance: J1939, note: "Engine (function 0; AgIsoStack++ Function::Engine, docs/bus-interface.md)."}
+        vehicle_system: {value: 0, provenance: Choice, note: "Unverified: no public source read sets it (docs/bus-interface.md)."}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 3, provenance: J1939, note: "Construction equipment, a crane (AgIsoStack++ IndustryGroup::ConstructionEquipment)."}
+        arbitrary_address_capable: {value: false, provenance: Choice, note: "No engine in v0.5 picks another address."}
+      drives_pump: {value: true, provenance: Choice, note: "Engine A turns the hoist pump."}
+  address_claiming:
+    value: false
     provenance: Choice
-  ecu:
-    value: d936la6
-    provenance: Choice
-    note: The same engine as the plant.
+    note: "No J1939-81: the engine transmits from key-on, as every scenario before v0.5 expects."
   pump:
     value: hoist
     provenance: Choice

@@ -18,6 +18,16 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 ### Added
 
 - **J1939-81 codec** (`portable/j1939`, `opencrank/j1939_81.h`): the 64-bit NAME, Address Claimed, Cannot Claim, the Request for Address Claimed, and the arbitration rule (the lower NAME wins), with `tests/test_j1939_81.c` and seven mutations. Nothing claims an address yet.
+- **Two engines on one machine** (`--machine`, default `single`):
+  - the bench runs one or two engines, each with its own plant, ECU, link, DM1 and J1939-81 claim;
+  - the engine `d9508a7` (a D9508 A7-class V8, from Liebherr's published figures and estimates, SIL only);
+  - the machines `twin`, `mixed` and `twin_conflict_a_wins` as profiles;
+  - engine B's signals (`engine2.key_on`, `engine2.start`, `engine2.fault.*`, `fault.link.engine2.*`) and trace columns (`engine2.*`);
+  - scenarios in `scenarios/<machine>/`.
+
+  The simulated engines claim their addresses at key-on: they wait 250 ms (the maintainer's decision, the conservative reading), the lower NAME wins, the loser sends Cannot Claim and stays silent, and they answer a Request. `single` claims nothing and is byte-identical to before.
+- **The oracle's `--engine`** (TSC1 to which engine counts) and a new observable, **`tsc1_dest`**, in `open-crank-accept` and `open-crank-accept-loop`. **`open-crank-l2-run --machine`** refuses a machine whose engine has no Level 2 section, and one with two engines.
+- **Tests:** `tests/test_two_engines.c` (claims, and engine B idling while engine A fails), acceptance and determinism tests for every machine's scenarios, and six mutations of the claiming rules (83 in all).
 - **The DBC** gets `AddressClaimed` (from the engine), `AddressClaimed_MC` and `RequestAddressClaimed_MC`, with their vectors and three more DBC mutations (fourteen in all).
 - **`docs/bus-interface.md`, "Address claiming"**: the NAME's layout, the messages, the 250 ms rule and the field values open-crank will use, each with its public source (the Linux kernel's J1939 stack, AgIsoStack++). What no public source settles is marked unverified: whether addresses 0-127 may transmit at once, the controller's function code, the vehicle system and an unassigned manufacturer code.
 

@@ -19,10 +19,16 @@ const OtkOracleObservable OC_ACCEPT_OBSERVABLES[OC_ACCEPT_OBSERVABLE_COUNT] = {
     [OC_ACCEPT_TSC1_INTACT] = { "tsc1_intact", OC_ACCEPT_STALE_MS * OTK_NS_PER_MS, { false, 1.0 } },
     [OC_ACCEPT_DM1_RED_STOP] = { "dm1_red_stop", OC_ACCEPT_DM1_STALE_MS * OTK_NS_PER_MS, { false, 0.0 } },
     [OC_ACCEPT_DM1_SPN] = { "dm1_spn", OC_ACCEPT_DM1_STALE_MS * OTK_NS_PER_MS, { true, 0.0 } },
+    [OC_ACCEPT_TSC1_DEST] = { "tsc1_dest", OC_ACCEPT_STALE_MS * OTK_NS_PER_MS, { true, 0.0 } },
 };
 
 void oc_accept_init(OcAccept *a, uint8_t dut, OtkOracleTable *table) {
+    oc_accept_init_engine(a, dut, J1939_ADDR_ENGINE_1, table);
+}
+
+void oc_accept_init_engine(OcAccept *a, uint8_t dut, uint8_t engine, OtkOracleTable *table) {
     a->dut = dut;
+    a->engine = engine;
     a->tsc1_seen = false;
     a->tsc1_counter = 0U;
     table->observables = OC_ACCEPT_OBSERVABLES;
@@ -41,8 +47,14 @@ size_t oc_accept_decode(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, s
     J1939Tsc1 tsc1;
     OcPumpCmd pump;
     if (j1939_decode_tsc1(&jf, &tsc1)) {
-        if (j1939_id_dest(jf.id) != J1939_ADDR_ENGINE_1 || cap < 4U) {
+        if (cap < 5U) {
             return 0U;
+        }
+        const uint8_t dest = j1939_id_dest(jf.id);
+        out[4] = (OtkOracleUpdate){ OC_ACCEPT_TSC1_DEST, { false, (double)dest } };
+        if (dest != a->engine) {
+            out[0] = out[4];
+            return 1U; /* a TSC1 for another engine: only its destination counts */
         }
         /* SPN 4206/4207: intact if the checksum is right and the counter moved by exactly one. */
         const bool next = !a->tsc1_seen || tsc1.message_counter == (uint8_t)((a->tsc1_counter + 1U) & 0x0FU);
@@ -55,7 +67,7 @@ size_t oc_accept_decode(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, s
                                    { !speed, speed ? (double)tsc1.requested_speed_rpm : 0.0 } };
         const bool overriding = tsc1.override_mode != J1939_OVERRIDE_DISABLED;
         out[2] = (OtkOracleUpdate){ OC_ACCEPT_TSC1_OVERRIDE, { false, overriding ? 1.0 : 0.0 } };
-        return 4U;
+        return 5U;
     }
     if (oc_decode_pump_cmd(&jf, &pump)) {
         if (cap < 1U) {

@@ -291,7 +291,8 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 **Status:** in progress.
 - The single-engine machine is a set of profiles: the engine `d936la6`, the pump `hoist` and the machine `single` ([`profiles/`](profiles/)), compiled to C at build time by open-tick `v0.5.0-beta.2`. Every trace, acceptance report, verdict file, frame log and the Level 2 fidelity file are byte-identical to the hand-written version. The tables of [docs/parameters.md](docs/parameters.md) are generated from the profiles and checked.
 - The J1939-81 codec is built (`portable/j1939`, `opencrank/j1939_81.h`): the NAME, Address Claimed, Cannot Claim, the Request and the arbitration rule, in the DBC and in [docs/bus-interface.md](docs/bus-interface.md) with a public source for each value. Nothing claims an address yet.
-- The second engine, the two machines and the claiming are next.
+- **Two engines on one runtime:** the bench runs N engines. The engines `d936la6` and `d9508a7` (from Liebherr's published D9508 figures and estimates) and the machines `twin`, `mixed` and `twin_conflict_a_wins` are profiles. The simulated engines claim their addresses (the 250 ms wait, the NAME arbitration, Cannot Claim, a Request answered). Scenarios are in `scenarios/twin/`, `scenarios/mixed/` and `scenarios/twin_conflict_a_wins/`, in memory and on `vcan`, and two runs of each are identical. `tests/test_two_engines.c` checks the claims and engine B's independence (criterion 2's second half).
+- The reference controller's claiming and the board run are next (step 5).
 
 **Exit criteria**
 

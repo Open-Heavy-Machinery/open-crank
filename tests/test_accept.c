@@ -41,7 +41,8 @@ static J1939Frame tsc1_frame(J1939OverrideMode mode, bool speed_valid, float rpm
 
 static void test_accept_table(void) {
     oc_accept_init(&accept, OC_ACCEPT_DUT_DEFAULT, &accept_table);
-    CHECK(accept_table.count == 7U);
+    CHECK(accept_table.count == 8U);
+    CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_DEST].name, "tsc1_dest") == 0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_SPEED_CONTROL].name, "tsc1_speed_control") == 0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_SPEED_RPM].name, "tsc1_speed_rpm") == 0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_PUMP_CMD_PCT].name, "pump_cmd_pct") == 0);
@@ -76,18 +77,18 @@ static void test_accept_tsc1_intact(void) {
     J1939Frame f;
     for (int i = 0; i < 4; i++) { /* 14, 15, 0, 1: the wrap is a step of one */
         j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, J1939_ADDR_ENGINE_1, &f);
-        CHECK(decode_j1939(&f, up) == 4U);
+        CHECK(decode_j1939(&f, up) == 5U);
         CHECK(up[3].observable == OC_ACCEPT_TSC1_INTACT && up[3].value.value == 1.0);
         m.message_counter = (uint8_t)((m.message_counter + 1U) & 0x0FU);
     }
     j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, J1939_ADDR_ENGINE_1, &f);
     f.data[1] ^= 0x01U; /* wrong checksum */
-    CHECK(decode_j1939(&f, up) == 4U && up[3].value.value == 0.0);
+    CHECK(decode_j1939(&f, up) == 5U && up[3].value.value == 0.0);
     m.message_counter = (uint8_t)((m.message_counter + 1U) & 0x0FU);
     j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, J1939_ADDR_ENGINE_1, &f);
-    CHECK(decode_j1939(&f, up) == 4U && up[3].value.value == 1.0);
+    CHECK(decode_j1939(&f, up) == 5U && up[3].value.value == 1.0);
     j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, J1939_ADDR_ENGINE_1, &f);
-    CHECK(decode_j1939(&f, up) == 4U && up[3].value.value == 0.0); /* counter repeated */
+    CHECK(decode_j1939(&f, up) == 5U && up[3].value.value == 0.0); /* counter repeated */
 }
 
 static void test_accept_tsc1_speed_control(void) {
@@ -97,7 +98,7 @@ static void test_accept_tsc1_speed_control(void) {
     /* Byte 0 = 0xF1: speed control, with a speed. */
     J1939Frame f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x27U, 0x00U);
     CHECK(f.data[0] == 0xF1U);
-    CHECK(decode_j1939(&f, up) == 4U);
+    CHECK(decode_j1939(&f, up) == 5U);
     CHECK(up[0].observable == OC_ACCEPT_TSC1_SPEED_CONTROL && !up[0].value.gap && up[0].value.value == 1.0);
     CHECK(up[1].observable == OC_ACCEPT_TSC1_SPEED_RPM && !up[1].value.gap && up[1].value.value == 1500.0);
     CHECK(up[2].observable == OC_ACCEPT_TSC1_OVERRIDE && !up[2].value.gap && up[2].value.value == 1.0);
@@ -105,7 +106,7 @@ static void test_accept_tsc1_speed_control(void) {
     /* Speed control without a valid speed is not speed control, but it is still an override. */
     f = tsc1_frame(J1939_OVERRIDE_SPEED, false, 0.0f, 0x27U, 0x00U);
     CHECK(f.data[0] == 0xF1U && f.data[1] == 0xFFU && f.data[2] == 0xFFU);
-    CHECK(decode_j1939(&f, up) == 4U);
+    CHECK(decode_j1939(&f, up) == 5U);
     CHECK(up[0].value.value == 0.0 && up[1].value.gap);
     CHECK(up[2].observable == OC_ACCEPT_TSC1_OVERRIDE && !up[2].value.gap && up[2].value.value == 1.0);
 }
@@ -117,20 +118,20 @@ static void test_accept_tsc1_released(void) {
     /* Byte 0 = 0xF0: override disabled. The speed bytes do not matter. */
     J1939Frame f = tsc1_frame(J1939_OVERRIDE_DISABLED, true, 1500.0f, 0x27U, 0x00U);
     CHECK(f.data[0] == 0xF0U);
-    CHECK(decode_j1939(&f, up) == 4U);
+    CHECK(decode_j1939(&f, up) == 5U);
     CHECK(up[0].observable == OC_ACCEPT_TSC1_SPEED_CONTROL && !up[0].value.gap && up[0].value.value == 0.0);
     CHECK(up[1].observable == OC_ACCEPT_TSC1_SPEED_RPM && up[1].value.gap);
     CHECK(up[2].observable == OC_ACCEPT_TSC1_OVERRIDE && !up[2].value.gap && up[2].value.value == 0.0);
 
     /* Torque control is not speed control either, but it is an override. */
     f = tsc1_frame(J1939_OVERRIDE_TORQUE, true, 1500.0f, 0x27U, 0x00U);
-    CHECK(decode_j1939(&f, up) == 4U);
+    CHECK(decode_j1939(&f, up) == 5U);
     CHECK(up[0].value.value == 0.0 && up[1].value.gap);
     CHECK(up[2].observable == OC_ACCEPT_TSC1_OVERRIDE && up[2].value.value == 1.0);
 
     /* So is a speed/torque limit. */
     f = tsc1_frame(J1939_OVERRIDE_SPEED_TORQUE_LIMIT, true, 1500.0f, 0x27U, 0x00U);
-    CHECK(decode_j1939(&f, up) == 4U);
+    CHECK(decode_j1939(&f, up) == 5U);
     CHECK(up[2].observable == OC_ACCEPT_TSC1_OVERRIDE && up[2].value.value == 1.0);
 }
 
@@ -141,11 +142,11 @@ static void test_accept_ignores_other_nodes(void) {
     /* From another source address. */
     J1939Frame f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x28U, 0x00U);
     CHECK(decode_j1939(&f, up) == 0U);
-    /* To another destination, or to everyone. */
+    /* To another destination, or to everyone: only its destination counts (tsc1_dest, v0.5). */
     f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x27U, 0x01U);
-    CHECK(decode_j1939(&f, up) == 0U);
+    CHECK(decode_j1939(&f, up) == 1U && up[0].observable == OC_ACCEPT_TSC1_DEST && up[0].value.value == 1.0);
     f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x27U, J1939_ADDR_GLOBAL);
-    CHECK(decode_j1939(&f, up) == 0U);
+    CHECK(decode_j1939(&f, up) == 1U && up[0].observable == OC_ACCEPT_TSC1_DEST && up[0].value.value == 255.0);
     /* A pump command from someone else. */
     const OcPumpCmd pump = { .displacement_valid = true, .displacement_pct = 50.0f };
     oc_encode_pump_cmd(&pump, 0x28U, &f);
@@ -159,6 +160,19 @@ static void test_accept_ignores_other_nodes(void) {
     std.id = 0x27U;
     std.len = 8U;
     CHECK(oc_accept_decode(&accept, &std, up, OTK_ORACLE_MAX_OBSERVABLES) == 0U);
+}
+
+/* --engine (v0.5): the TSC1 observables count only TSC1 to that engine; tsc1_dest every one. */
+static void test_accept_engine(void) {
+    oc_accept_init_engine(&accept, OC_ACCEPT_DUT_DEFAULT, 0x01U, &accept_table);
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    J1939Frame f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x27U, 0x01U);
+    CHECK(decode_j1939(&f, up) == 5U);
+    CHECK(up[4].observable == OC_ACCEPT_TSC1_DEST && up[4].value.value == 1.0 && !up[4].value.gap);
+    f = tsc1_frame(J1939_OVERRIDE_SPEED, true, 1500.0f, 0x27U, 0x00U);
+    CHECK(decode_j1939(&f, up) == 1U && up[0].observable == OC_ACCEPT_TSC1_DEST && up[0].value.value == 0.0);
+    oc_accept_init(&accept, OC_ACCEPT_DUT_DEFAULT, &accept_table);
+    CHECK(accept.engine == 0x00U);
 }
 
 static void test_accept_pump_cmd(void) {
@@ -216,6 +230,7 @@ int main(void) {
     RUN_TEST(test_accept_tsc1_intact);
     RUN_TEST(test_accept_tsc1_released);
     RUN_TEST(test_accept_ignores_other_nodes);
+    RUN_TEST(test_accept_engine);
     RUN_TEST(test_accept_pump_cmd);
     return check_report();
 }

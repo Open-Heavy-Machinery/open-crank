@@ -25,9 +25,9 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 | Engine (simulated engine ECU) | `0x00` | EEC1, ET1, EFL/P1 | Engine #1. Silent while the key is off. |
 | Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1 | Default of the reference controller; the engine accepts TSC1 from any address. |
 | Bench (operator panel, environment) | `0xFC` | OC_OPERATOR | Always on. |
-| Engine B (simulated engine ECU, two-engine machines) *(planned, v0.5)* | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Runs on its own low-idle governor; the device under test does not command it. |
+| Engine B (simulated engine ECU, two-engine machines, v0.5) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Machines `twin` and `mixed` (`--machine`). Runs on its own low-idle governor; the device under test does not command it. |
 
-From v0.5 *(planned)*, every node also claims its address with J1939-81 (see "Address claiming" below). The codec is built (`portable/j1939`, `opencrank/j1939_81.h`); the simulated engines and the reference controller do not claim yet.
+**Two-engine machines (v0.5).** On `twin`, `mixed` and `twin_conflict_a_wins`, both engines claim their addresses with J1939-81 at key-on and send nothing else for 250 ms (see "Address claiming" below). Engine A is at `0x00` and engine B at `0x01`. The machine `single`, every scenario's before v0.5, claims nothing: its engine transmits from key-on, as before. The reference controller does not claim yet *(planned, v0.5)*.
 
 ## Messages
 
@@ -134,7 +134,15 @@ The controller keeps one fault, so its DM1 always has at most one code and is al
 
 ## Address claiming (J1939-81)
 
-**Status:** the codec is built: `portable/j1939/src/j1939_81.c`, with `opencrank/j1939_81.h` and `tests/test_j1939_81.c`. The DBC has its messages. Claiming itself is *planned* (v0.5): the simulated engines at key-on, and the reference controller at its first step. Today no node sends these frames.
+**Status:**
+- **The codec is built:** `portable/j1939/src/j1939_81.c`, with `opencrank/j1939_81.h` and `tests/test_j1939_81.c`. The DBC has its messages.
+- **The simulated engines claim** on the two-engine machines (`sim/runtime/src/bench.c`, `tests/test_two_engines.c`):
+  - at key-on, each sends Address Claimed for its address and sends nothing else for 250 ms, counted from that first claim;
+  - each answers a Request for Address Claimed to global or to its address, with Address Claimed again;
+  - a node that claims its address with a higher NAME gets Address Claimed again;
+  - if the other node's NAME is lower, the engine sends Cannot Claim once and stays silent until key-off, taking no TSC1;
+  - each ECU accepts TSC1 to the address it holds, or to global.
+- **The reference controller does not claim yet** *(planned, v0.5)*. The machine `single` does not claim.
 
 > **Sources.** Each value below cites a public source; open-crank has no copy of SAE J1939-81. Where no public source was found, the row says **unverified**: check it against your copy of SAE J1939-81 or the SAE J1939DA digital annex.
 > - [Linux] the Linux kernel's J1939 stack: `include/uapi/linux/can/j1939.h` and `net/can/j1939/address-claim.c` (GPL-2.0, read on 2026-12-03), and its documentation, [docs.kernel.org/networking/j1939.html](https://docs.kernel.org/networking/j1939.html);
@@ -172,7 +180,7 @@ The addresses: `0x00` to `0xFD` can be claimed (`J1939_MAX_UNICAST_ADDR 0xfd`), 
 ### When a node may transmit after claiming
 
 - **Verified:** a node must not transmit until 250 ms after it has claimed an address, except to answer a Request for Address Claimed. The claim holds if no contending claim arrives within those 250 ms. [Linux] quotes this in `address-claim.c` from ISO 11783-5 §4.5.2 (d): "No CF shall begin, or resume, transmission on the network until 250 ms after it has successfully claimed an address except when responding to a request for address-claimed." Its documentation says: "If no-one else contests the address claim within 250ms after transmission, the kernel marks the NAME-SA assignment as valid." This is ISO 11783-5's wording, quoted by the kernel, not J1939-81's: the page has not checked J1939-81 itself. The same comment adds that the 250 ms count from the first Address Claimed, even if the node sends another one in that time to settle a contention.
-- **Unverified:** whether nodes at addresses 0-127 and 248-253 may begin at once, without the 250 ms wait. No public source read here states it. The simulated engines (`0x00`, `0x01`) and the controller (`0x27`) are all in that range, so the answer changes when they start to send. It is decided before the claiming is built (v0.5, step 4).
+- **Unverified:** whether nodes at addresses 0-127 and 248-253 may begin at once, without the 250 ms wait. No public source read here states it. **The maintainer's decision (2026-12-03): every claim waits 250 ms**, the more conservative reading. The simulated engines (`0x00`, `0x01`) are in that range, so they would start 250 ms earlier if the exception holds.
 
 ### The NAME field values open-crank uses
 
@@ -187,7 +195,20 @@ The addresses: `0x00` to `0xFD` can be claimed (`J1939_MAX_UNICAST_ADDR 0xfd`), 
 | Identity number | 1, 2, … per node | Choice | Unique per node of a machine |
 | Arbitrary address capable | 0 (no) | Choice | No engine or controller in v0.5 picks another address: that is out of v0.5's scope |
 
-The NAMEs themselves are built with these values in v0.5's later steps, and written here then.
+**The engines' NAMEs** (`profiles/machines/*.yml`; every field not listed is 0):
+
+| Engine | Identity | Function instance | NAME | Machines |
+|---|---|---|---|---|
+| A, `d936la6` at `0x00` | 1 | 0 | `0x30000000FFE00001` | `single` (no claim), `twin`, `mixed`, `twin_conflict_a_wins` |
+| B at `0x01` (`0x00` in `twin_conflict_a_wins`) | 2 | 1 | `0x30000008FFE00002` | `twin` (`d936la6`), `mixed` (`d9508a7`), `twin_conflict_a_wins` (`d936la6`) |
+
+Engine A's NAME is the lower, so it wins a conflict over one address (`twin_conflict_a_wins`).
+
+**Do a crane's two engines share one J1939 segment? Unverified.** A search for public sources (2026-12-03) found only secondary mentions:
+- separate CAN networks for the carrier and the superstructure are common on mobile cranes, joined through slip rings;
+- some designs carry the engine's diagnostics on rings of their own.
+
+No primary source read here says whether the two engines share a segment: the one manufacturer document found could not be fetched. The bench models one segment either way, because that is what exercises J1939-81.
 
 ## How the simulated engine behaves
 

@@ -35,8 +35,10 @@ static void handle_sigint(int sig) {
 }
 
 static void usage(void) {
-    fprintf(stderr, "usage: open-crank-sil <can-interface> <scenario.csv> [--trace <out.csv>] [--frames <out.csv>]\n"
-                    "  example: open-crank-sil vcan0 scenarios/hoist_step.csv\n");
+    fprintf(stderr, "usage: open-crank-sil <can-interface> <scenario.csv> [--machine <name>] [--trace <out.csv>] [--frames <out.csv>]\n"
+                    "  --machine  the machine to simulate (default single): %s\n"
+                    "  example: open-crank-sil vcan0 scenarios/hoist_step.csv\n",
+            oc_bench_machine_names());
 }
 
 int main(int argc, char **argv) {
@@ -44,8 +46,11 @@ int main(int argc, char **argv) {
     const char *scenario_path = NULL;
     const char *trace_path = NULL;
     const char *frames_path = NULL;
+    const char *machine = "single";
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
+            machine = argv[++i];
+        } else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
             trace_path = argv[++i];
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             frames_path = argv[++i];
@@ -63,6 +68,11 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    const OcBenchConfig *machine_cfg = oc_bench_machine(machine);
+    if (machine_cfg == NULL) {
+        fprintf(stderr, "open-crank-sil: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
+        return 2;
+    }
     char err[600];
     if (!oc_scenario_load(scenario_path, &g_scenario, err, sizeof(err))) {
         fprintf(stderr, "open-crank-sil: %s\n", err);
@@ -88,7 +98,7 @@ int main(int argc, char **argv) {
             otk_socketcan_close(&sock);
             return 1;
         }
-        if (!oc_trace_open(&tr, trace)) {
+        if (!oc_trace_open_machine(&tr, trace, machine_cfg)) {
             fprintf(stderr, "open-crank-sil: trace: %s\n", otk_trace_error(&tr));
             otk_socketcan_close(&sock);
             return 1;
@@ -96,7 +106,7 @@ int main(int argc, char **argv) {
     }
 
     OcBench bench;
-    oc_bench_init(&bench, &OC_BENCH_SINGLE);
+    oc_bench_init(&bench, machine_cfg);
     oc_bench_set_scenario(&bench, &g_scenario);
     static OcFramesSock frames; /* large: keep it off the stack */
     const bool log_frames = frames_path != NULL;
@@ -117,7 +127,7 @@ int main(int argc, char **argv) {
         oc_frames_sock_anchor(&frames); /* t = 0 */
     }
 
-    printf("open-crank-sil: [%s] on %s, scenario %s (Ctrl+C to stop)\n", bench.cfg->plant->name, ifname,
+    printf("open-crank-sil: [%s] on %s, scenario %s (Ctrl+C to stop)\n", bench.cfg->engines[0].plant->name, ifname,
            scenario_path);
 
     int end_reported = 0;
@@ -152,8 +162,8 @@ int main(int argc, char **argv) {
 
         if (bench.t_ms % 500U == 0U) {
             printf("[%7.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s | speed set by 0x%02X | pump %5.1f %%\n",
-                   oc_bench_time_s(&bench), bench.plant.rpm, bench.plant.fuel_pct, bench.load_torque_nm,
-                   oc_ecu_state_name(bench.ecu.state), (unsigned)bench.ecu.controlling_address,
+                   oc_bench_time_s(&bench), bench.engine[0].plant.rpm, bench.engine[0].plant.fuel_pct, bench.load_torque_nm,
+                   oc_ecu_state_name(bench.engine[0].ecu.state), (unsigned)bench.engine[0].ecu.controlling_address,
                    bench.pump_cmd_applied_pct);
             fflush(stdout);
         }

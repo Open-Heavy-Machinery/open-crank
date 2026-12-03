@@ -17,6 +17,7 @@ add_library(opencrank_sim STATIC
     engine_ecu/src/engine_ecu.c
     engine_ecu/src/j1939_diag_tx.c
     runtime/src/bench.c
+    runtime/src/machines.c
     runtime/src/signals.c
     runtime/src/scenario.c
     runtime/src/loop.c
@@ -40,8 +41,12 @@ include(${OC_OPEN_TICK_DIR}/tools/profile/OtkProfile.cmake)
 set(OC_PROFILE_SCHEMA ${PROJECT_SOURCE_DIR}/profiles/schema.yml)
 set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/engines/d936la6.yml
+    ${PROJECT_SOURCE_DIR}/profiles/engines/d9508a7.yml
     ${PROJECT_SOURCE_DIR}/profiles/loads/hoist.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/single.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/twin.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/mixed.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_a_wins.yml
 )
 otk_profile_c(TARGET opencrank_sim SCHEMA ${OC_PROFILE_SCHEMA} PROFILES ${OC_PROFILES}
               OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/oc_profiles)

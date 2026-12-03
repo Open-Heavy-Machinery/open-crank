@@ -52,14 +52,17 @@ static void handle_sigint(int sig) {
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: open-crank-accept <can-interface> <scenario.csv> [--criteria <file>] [--dut <address>]"
+            "usage: open-crank-accept <can-interface> <scenario.csv> [--machine <name>] [--engine <address>]"
+            " [--criteria <file>] [--dut <address>]"
             " [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
             "  --criteria  defaults to the scenario's path with .csv replaced by .accept.csv\n"
             "  --verdicts  writes the oracle's verdicts, one row per criterion (open-tick docs/verdict-format.md)\n"
             "  --frames    writes every frame of the bus, with kernel times (open-tick docs/frame-log-format.md)\n"
             "  --dut       source address of the device under test, default 0x%02X\n"
+            "  --machine   the machine to simulate (default single): %s\n"
+            "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
             "  example: open-crank-accept vcan0 scenarios/hoist_step.csv\n",
-            (unsigned)OC_ACCEPT_DUT_DEFAULT);
+            (unsigned)OC_ACCEPT_DUT_DEFAULT, oc_bench_machine_names());
 }
 
 static int parse_address(const char *s, uint8_t *out) {
@@ -80,6 +83,8 @@ int main(int argc, char **argv) {
     const char *frames_path = NULL;
     const char *verdicts_path = NULL;
     uint8_t dut = OC_ACCEPT_DUT_DEFAULT;
+    uint8_t engine = 0x00U;
+    const char *machine = "single";
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
             trace_path = argv[++i];
@@ -89,6 +94,13 @@ int main(int argc, char **argv) {
             criteria_path = argv[++i];
         } else if (strcmp(argv[i], "--verdicts") == 0 && i + 1 < argc) {
             verdicts_path = argv[++i];
+        } else if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
+            machine = argv[++i];
+        } else if (strcmp(argv[i], "--engine") == 0 && i + 1 < argc) {
+            if (!parse_address(argv[++i], &engine)) {
+                fprintf(stderr, "open-crank-accept: bad address '%s' (0x00..0xFD)\n", argv[i]);
+                return EXIT_ERROR;
+            }
         } else if (strcmp(argv[i], "--dut") == 0 && i + 1 < argc) {
             if (!parse_address(argv[++i], &dut)) {
                 fprintf(stderr, "open-crank-accept: bad address '%s' (0x00..0xFD)\n", argv[i]);
@@ -130,12 +142,17 @@ int main(int argc, char **argv) {
     }
 
     OcBench bench;
-    oc_bench_init(&bench, &OC_BENCH_SINGLE);
+    const OcBenchConfig *machine_cfg = oc_bench_machine(machine);
+    if (machine_cfg == NULL) {
+        fprintf(stderr, "open-crank-accept: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
+        return EXIT_ERROR;
+    }
+    oc_bench_init(&bench, machine_cfg);
     oc_bench_set_scenario(&bench, &g_scenario);
 
     OcAccept accept;
     OtkOracleTable table;
-    oc_accept_init(&accept, dut, &table);
+    oc_accept_init_engine(&accept, dut, engine, &table);
     if (!otk_oracle_load(&g_oracle, criteria_path, &table, &g_scenario, &OC_SIGNAL_TABLE,
                          otk_ns_from_ms(bench.cfg->step_ms), err, sizeof(err))) {
         fprintf(stderr, "open-crank-accept: %s: %s\n", criteria_path, err);
@@ -161,7 +178,7 @@ int main(int argc, char **argv) {
             otk_socketcan_close(&sock);
             return EXIT_ERROR;
         }
-        if (!oc_trace_open(&tr, trace)) {
+        if (!oc_trace_open_machine(&tr, trace, machine_cfg)) {
             fprintf(stderr, "open-crank-accept: trace: %s\n", otk_trace_error(&tr));
             fclose(trace);
             otk_socketcan_close(&sock);
@@ -183,7 +200,7 @@ int main(int argc, char **argv) {
     }
 
     printf("open-crank-accept: [%s] on %s, scenario %s, criteria %s, device under test 0x%02X\n",
-           bench.cfg->plant->name, ifname, scenario_path, criteria_path, (unsigned)dut);
+           bench.cfg->engines[0].plant->name, ifname, scenario_path, criteria_path, (unsigned)dut);
     fflush(stdout);
 
     OtkPacer pacer;

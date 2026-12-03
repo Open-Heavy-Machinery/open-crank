@@ -16,7 +16,7 @@ It does not grade:
 
 ## Observables
 
-The oracle reads seven observables from the DUT's frames. Only frames whose source address is the DUT's count (`--dut`, `0x27` by default); a TSC1 counts only if it is addressed to the engine (`0x00`). Engine frames are never looked at.
+The oracle reads eight observables from the DUT's frames. Only frames whose source address is the DUT's count (`--dut`, `0x27` by default). A TSC1 counts only if it is addressed to the engine the oracle is told about (`--engine`, `0x00` by default; v0.5), except for `tsc1_dest`, which every TSC1 updates. Engine frames are never looked at.
 
 | Observable | Value | Holds for | Default |
 |---|---|---|---|
@@ -27,6 +27,7 @@ The oracle reads seven observables from the DUT's frames. Only frames whose sour
 | `tsc1_intact` | 1 if the TSC1's checksum (SPN 4207) is right and its counter (SPN 4206) is the previous TSC1's + 1, with 15 wrapping to 0; 0 otherwise. The first TSC1 needs only the checksum (since v0.3.1) | 200 ms | 1: silence is not a broken frame |
 | `dm1_red_stop` | 1 if the DUT's own DM1 (single frame) has its red stop lamp on; 0 otherwise | 3000 ms | 0 |
 | `dm1_spn` | the SPN of the first active DTC of the DUT's own DM1; a gap when it has none | 3000 ms | gap |
+| `tsc1_dest` | the destination address of the DUT's last TSC1, whatever engine it is for (since v0.5) | 200 ms | gap: no TSC1 |
 
 The two DM1 observables hold for 3000 ms, three periods of a DM1 sent once a second: the 200 ms of the others would make them flicker between frames. A DUT that never sends DM1 reads as "no lamp, no code" (SR-14).
 
@@ -158,12 +159,14 @@ With the board on the bus (see [platforms/stm32g4/README.md](../platforms/stm32g
 ### Usage
 
 ```
-open-crank-accept <can-interface> <scenario.csv> [--criteria <file>] [--dut <address>] [--trace <out.csv>]
-                  [--verdicts <out.csv>] [--frames <out.csv>]
+open-crank-accept <can-interface> <scenario.csv> [--machine <name>] [--engine <address>] [--criteria <file>]
+                  [--dut <address>] [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>]
 ```
 
 - `--criteria`: by default, the scenario's path with `.csv` replaced by `.accept.csv`.
 - `--dut`: the DUT's source address, `0x27` by default.
+- `--machine`: the simulated machine (since v0.5): `single` by default, or `twin`, `mixed`, `twin_conflict_a_wins` (see "Two-engine machines" below).
+- `--engine`: the engine whose TSC1 count (since v0.5), `0x00` by default.
 - `--trace`: the same CSV trace as `open-crank-sil` writes.
 - `--verdicts`: the oracle's verdicts, one row per criterion: verdict, status, window, event, reaction and first violation, in seconds on the trace's time axis. The format is open-tick's ([docs/verdict-format.md](https://github.com/Open-Heavy-Machinery/open-tick/blob/v0.2.1/docs/verdict-format.md)). Open it in [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) next to the trace to see each window, reaction and failure over the signals. It is written from the same oracle state as the report, so the two always agree.
 - `--frames`: every frame of the bus, with its logical and its bus time (see "Frame logs" below).
@@ -190,7 +193,7 @@ A late step is a step that started after its wall-clock deadline: the simulated 
 ### In memory, with the reference controller
 
 ```
-open-crank-accept-loop <scenario.csv> [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]
+open-crank-accept-loop <scenario.csv> [--machine <name>] [--engine <address>] [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]
 ```
 
 `open-crank-accept-loop` grades only the reference controller (`MC_DEFAULT_PARAMS`, `0x27`), or a mutant built from it, with the same oracle and criteria as `open-crank-accept`, but in the closed loop of `sim/runtime/loop.c`: no bus, no wall clock, as fast as the CPU allows (a fraction of a second per scenario). `--criteria` defaults to the same file as for `open-crank-accept`, and `--verdicts` writes the same verdict file. It prints the same report and ends with `open-crank-accept-loop: PASS (N of N criteria)` or `open-crank-accept-loop: FAIL (K of N criteria failed)`; it exits with 0 if the run passes, 1 if it fails, and 2 on a usage, format or I/O error. It builds on any host, Linux or not.
@@ -222,6 +225,20 @@ Without `--frames`, nothing changes: the runners take the same code path as befo
 **What `t_bus_s − t_s` shows on a paced run.** The paced runners compute each step at the start of its 10 ms: when the pacer wakes at T, the bench runs the step from T to T + 10 ms and sends at once the frames that report it, stamped `t_s` = T + 10 ms; then it sleeps until T + 10 ms. So **a machine frame is on the bus about one step before its `t_s`**: measured on `vcan` (2026-11-26, `cold_start`), `t_bus_s − t_s` = −9.9 ms (p50) for `to_dut` frames. During a 300 ms engine-link delay it is 290 ms: the delay minus that step. A controller frame is on the bus before the step that reads it: −2.5 ms (p50) for `from_dut` on `vcan`, depending on the controller's phase. This is how the paced loop works, not a transport delay. A viewer shows `t_bus_s` as a measurement beside the frame, never as its place on the axis.
 
 `tools/frames_vcan_check.sh` (CI, `vcan` job) runs `cold_start` with the reference controller and requires `bus_clock=kernel` and a bus time on every frame, so that every frame the bench sent was matched with its own copy.
+
+## Two-engine machines (v0.5)
+
+The machines `twin` (two `d936la6`), `mixed` (a `d936la6` and a `d9508a7`, SIL only) and `twin_conflict_a_wins` keep their scenarios in `scenarios/<machine>/`, and every runner takes `--machine <machine>`. Engine A (`0x00`) is the one the device under test commands and the one that drives the pump. Engine B (`0x01`) starts on `engine2.key_on` and `engine2.start`, idles on its own governor, and has its own faults (`engine2.fault.engine_tx_lost`, `engine2.fault.engine_dtc_red`, `engine2.fault.engine_dtc_amber`, `fault.link.engine2.*`). Both claim their addresses at key-on and wait 250 ms ([bus-interface.md](bus-interface.md), "Address claiming"). A trace of a two-engine machine adds engine B's columns (`engine2.rpm`, `engine2.fuel_pct`, `engine2.ecu_state`, `engine2.sa`, `engine2.coolant_c`, `engine2.oil_kpa`).
+
+| Scenario | What happens | What it checks |
+|---|---|---|
+| `hoist_step` (each machine) | both engines start; the load step of `scenarios/hoist_step.csv` | the common criteria, the hoist's, and A1: every override TSC1 goes to engine A (`tsc1_dest == 0`) |
+| `engine_b_faults` (`twin`, `mixed`) | engine B's red stop lamp, then its frames lost, then its link off the bus | the controller stays in speed control on engine A, the pump follows the lever, and the controller reports no fault (F1) |
+| `engine_a_faults` (`twin`, `mixed`) | engine A's frames lost, as `engine_status_loss` | the controller goes to FAULT as in `engine_status_loss` |
+
+**Engine B's independence** is the bench's, not the device under test's, so no criterion grades it. `tests/test_two_engines.c` runs `engine_a_faults` on `twin` and on `mixed`, and checks that engine B stays within 10 rpm of its low idle from 5 s to the end while the controller goes to FAULT. The same test checks the engines' claims: the 250 ms wait, a conflict, a Request answered, a claim from another node, and that `single` claims nothing.
+
+CTest runs every scenario of every machine in memory (`accept_<machine>_<name>`), and twice with `open-crank-run` (`deterministic_<machine>_<name>`: the trace and the frame log byte for byte). `tools/accept_vcan.sh` runs them on `vcan` too. `open-crank-l2-run --machine` refuses a machine whose engine has no Level 2 section, and one with two engines.
 
 ## Level 2: the engine ECU (v0.4)
 

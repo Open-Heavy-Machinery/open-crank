@@ -139,6 +139,7 @@ ctest --test-dir build --output-on-failure
 
 ```sh
 ./build/open-crank-run scenarios/hoist_step.csv
+./build/open-crank-run --machine twin scenarios/twin/hoist_step.csv --trace twin.csv   # two engines (v0.5)
 ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv
 ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv --frames overspeed.frames.csv
 ```

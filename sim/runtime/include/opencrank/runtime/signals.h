@@ -31,7 +31,14 @@ typedef enum {
     OC_SIG_FAULT_CRANK_TEETH_LOST, /**< fault.crank_teeth_lost: Level 2 only: the next N crank edges never reach the ECU */
     OC_SIG_LINK_MC,                /**< fault.link.mc.*: the six faults of the link controller -> machine */
     OC_SIG_LINK_ENGINE = OC_SIG_LINK_MC + (int)OTK_LINK_SIGNAL_COUNT, /**< fault.link.engine.*: engine -> controller */
-    OC_SIG_END = OC_SIG_LINK_ENGINE + (int)OTK_LINK_SIGNAL_COUNT,     /**< end: marks the end of the scenario (value ignored) */
+    /* Engine B (v0.5, two-engine machines): the same signals as engine A's, prefixed engine2. */
+    OC_SIG_LINK_ENGINE2 = OC_SIG_LINK_ENGINE + (int)OTK_LINK_SIGNAL_COUNT, /**< fault.link.engine2.*: engine B -> controller */
+    OC_SIG_ENGINE2_KEY_ON = OC_SIG_LINK_ENGINE2 + (int)OTK_LINK_SIGNAL_COUNT, /**< engine2.key_on */
+    OC_SIG_ENGINE2_START,                 /**< engine2.start */
+    OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST,  /**< engine2.fault.engine_tx_lost */
+    OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED,  /**< engine2.fault.engine_dtc_red */
+    OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER,/**< engine2.fault.engine_dtc_amber */
+    OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
 
@@ -55,6 +62,14 @@ typedef struct {
 
     OtkLinkFaults link_mc;       /**< fault.link.mc.*: what the controller sends to the machine */
     OtkLinkFaults link_engine;   /**< fault.link.engine.*: what the engine sends to the controller */
+
+    /* Engine B (two-engine machines); a one-engine machine ignores them. */
+    bool engine2_key_on;
+    bool engine2_start;
+    bool engine2_fault_engine_tx_lost;
+    bool engine2_fault_engine_dtc_red;
+    bool engine2_fault_engine_dtc_amber;
+    OtkLinkFaults link_engine2;  /**< fault.link.engine2.*: what engine B sends to the controller */
 } OcSignals;
 
 /** @brief The signals above, registered with open-tick (`end` excluded: open-tick reserves it). */

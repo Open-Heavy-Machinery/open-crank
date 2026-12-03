@@ -22,6 +22,7 @@
 
 #include <opencrank/l2/l2_accept.h>
 #include <opencrank/l2/l2_loop.h>
+#include <opencrank/runtime/bench.h>
 #include <opentick/oracle.h>
 #include <opentick/trace.h>
 
@@ -148,8 +149,38 @@ static bool write_jitter(const char *path, const char *scenario, const OcL2Loop 
 }
 
 static void usage(void) {
-    fprintf(stderr, "usage: open-crank-l2-run <scenario.csv> [--trace <out.csv>] [--criteria <file>] "
-                    "[--verdicts <out.csv>] [--jitter <out.csv>] [--quiet]\n");
+    fprintf(stderr, "usage: open-crank-l2-run <scenario.csv> [--machine <name>] [--trace <out.csv>] [--criteria <file>] "
+                    "[--verdicts <out.csv>] [--jitter <out.csv>] [--quiet]\n"
+                    "  --machine  default single. Level 2 runs one engine, d936la6, with its Level 2 numbers:\n"
+                    "             a machine with more engines, or whose engine has no level2 section, is refused\n");
+}
+
+/* Level 2 (v0.4) runs one engine on the reference harness: the machine must
+ * have exactly one, with Level 2 numbers, and they must be the ones the
+ * in-memory Level 2 loop uses. 0 if it may run, else prints why and returns 2. */
+static int level2_machine_ok(const char *name) {
+    const OcBenchConfig *m = oc_bench_machine(name);
+    if (m == NULL) {
+        fprintf(stderr, "open-crank-l2-run: no machine '%s' (known: %s)\n", name, oc_bench_machine_names());
+        return 2;
+    }
+    for (size_t i = 0U; i < m->n_engines; i++) {
+        if (m->engines[i].level2 == NULL) {
+            fprintf(stderr, "open-crank-l2-run: machine '%s': engine %s has no level2 section (SIL only)\n", name,
+                    m->engines[i].plant->name);
+            return 2;
+        }
+    }
+    if (m->n_engines != 1U) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s' has %u engines; Level 2 runs one (the harness has one engine)\n",
+                name, (unsigned)m->n_engines);
+        return 2;
+    }
+    if (m->engines[0].plant != OC_L2_LOOP_D936LA6.plant || m->engines[0].level2 != OC_L2_LOOP_D936LA6.l2) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s': Level 2's loop is d936la6's\n", name);
+        return 2;
+    }
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -160,7 +191,12 @@ int main(int argc, char **argv) {
     const char *jitter_path = NULL;
     int quiet = 0;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
+            const int rc = level2_machine_ok(argv[++i]);
+            if (rc != 0) {
+                return rc;
+            }
+        } else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
             trace_path = argv[++i];
         } else if (strcmp(argv[i], "--criteria") == 0 && i + 1 < argc) {
             criteria_path = argv[++i];

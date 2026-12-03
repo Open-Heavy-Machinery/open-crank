@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The acceptance suite on a virtual CAN bus: for every scenarios/*.accept.csv,
-# a fresh reference controller (open-crank-mc: a new process is a reset) and
+# and every scenarios/<machine>/*.accept.csv of the two-engine machines (v0.5;
+# run with --machine <machine>), a fresh reference controller (open-crank-mc: a new process is a reset) and
 # open-crank-accept with the matching scenario, paced by the wall clock. The
 # runner grades the controller only by the frames it sends; see
 # docs/acceptance.md.
@@ -35,7 +36,12 @@ mkdir -p "$OUT"
 trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
+# The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
+MACHINES=(twin mixed twin_conflict_a_wins)
 criteria=("$ROOT"/scenarios/*.accept.csv)
+for m in "${MACHINES[@]}"; do
+    criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
+done
 if [[ ${#criteria[@]} -eq 0 ]]; then
     echo "no scenarios/*.accept.csv found" >&2
     exit 2
@@ -45,8 +51,16 @@ summary=()
 failed=0
 invalid=0
 for crit in "${criteria[@]}"; do
-    name=$(basename "$crit" .accept.csv)
-    scenario="$ROOT/scenarios/$name.csv"
+    base=$(basename "$crit" .accept.csv)
+    dir=$(dirname "$crit")
+    scenario="$dir/$base.csv"
+    machine_args=()
+    name=$base
+    if [[ $dir != "$ROOT/scenarios" ]]; then
+        machine=$(basename "$dir")
+        machine_args=(--machine "$machine")
+        name="${machine}_$base"
+    fi
     echo "=== $name"
 
     note=""
@@ -55,7 +69,7 @@ for crit in "${criteria[@]}"; do
         MC=$!
         sleep 0.5
         code=0
-        timeout -s INT 120 "$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" \
+        timeout -s INT 120 "$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" "${machine_args[@]}" \
             >"$OUT/$name.log" 2>&1 || code=$?
         kill -INT "$MC" 2>/dev/null || true
         wait "$MC" || true
