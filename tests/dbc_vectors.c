@@ -257,7 +257,7 @@ int main(void) {
     bench_only("BENCH_HANG_TEST", 0x18FF2DFCUL, 0xFFFFFFFFUL);
 
     /* The periods the bench and the controller really use. */
-    const OcBenchConfig *c = &OC_BENCH_D936LA6;
+    const OcBenchConfig *c = &OC_BENCH_SINGLE;
     static OcLoop loop; /* large: keep it off the stack */
     oc_loop_init(&loop, c, &MC_DEFAULT_PARAMS, NULL);
     printf("cycle,EEC1,%u\n", (unsigned)c->eec1_period_ms);

@@ -8,6 +8,8 @@
 #     git, curl, python3, openocd, can-utils
 #   - the pinned Arm GNU Toolchain (no sudo, into a user cache):
 #     tools/board/arm_toolchain.sh
+#   - the profile compiler's Python (no sudo, into a user cache; the host
+#     build needs it since v0.5): external/open-tick/tools/profile/install.sh
 #   - permissions: the user in the plugdev (ST-LINK) and dialout (USB-CAN
 #     adapter) groups, and OpenOCD's udev rules; only reported, never changed
 #   - hardware, if plugged in: the Nucleo's ST-LINK and a CANable-class
@@ -68,11 +70,21 @@ else
     toolchain_ok=0
 fi
 
-if [[ $install == 1 ]] && { [[ ${#missing_pkgs[@]} -gt 0 ]] || [[ $toolchain_ok == 0 ]]; }; then
+PROFILE_INSTALL=$OC_ROOT/external/open-tick/tools/profile/install.sh
+profile_ok=1
+if py=$("$PROFILE_INSTALL" --check 2>/dev/null); then
+    ok "profile compiler's Python ($py)"
+else
+    miss "profile compiler's Python (external/open-tick/tools/profile/install.sh, no sudo)"
+    profile_ok=0
+fi
+
+if [[ $install == 1 ]] && { [[ ${#missing_pkgs[@]} -gt 0 ]] || [[ $toolchain_ok == 0 ]] || [[ $profile_ok == 0 ]]; }; then
     mapfile -t missing_pkgs < <(printf '%s\n' "${missing_pkgs[@]}" | sort -u | sed '/^$/d')
     echo "== install"
     [[ ${#missing_pkgs[@]} -gt 0 ]] && echo "  sudo apt-get install -y ${missing_pkgs[*]}"
     [[ $toolchain_ok == 0 ]] && echo "  tools/board/arm_toolchain.sh   (about 150 MB, into ${OC_TOOLCHAIN_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/open-crank})"
+    [[ $profile_ok == 0 ]] && echo "  external/open-tick/tools/profile/install.sh   (PyYAML in a venv, into ${OTK_PROFILE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/open-tick/profile})"
     reply=y
     if [[ $ask == 1 ]]; then
         read -r -p "Proceed? [y/N] " reply
@@ -88,6 +100,9 @@ if [[ $install == 1 ]] && { [[ ${#missing_pkgs[@]} -gt 0 ]] || [[ $toolchain_ok 
         fi
         if [[ $toolchain_ok == 0 ]]; then
             "$OC_ROOT/tools/board/arm_toolchain.sh" >/dev/null && toolchain_ok=1
+        fi
+        if [[ $profile_ok == 0 ]]; then
+            "$PROFILE_INSTALL" >/dev/null && profile_ok=1
         fi
         exec "$0" --check   # check again, from the top
     fi
@@ -132,7 +147,7 @@ for p in /dev/serial/by-id/*; do
 done
 
 echo
-if [[ ${#missing_pkgs[@]} -gt 0 || $toolchain_ok == 0 || $perm_ok == 0 ]]; then
+if [[ ${#missing_pkgs[@]} -gt 0 || $toolchain_ok == 0 || $profile_ok == 0 || $perm_ok == 0 ]]; then
     echo "setup.sh: something is missing (see MISSING above)"
     exit 1
 fi

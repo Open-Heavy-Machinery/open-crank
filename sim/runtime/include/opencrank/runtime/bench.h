@@ -75,7 +75,7 @@ typedef struct {
 #define OC_BENCH_LINK_ENGINE_SEED 2U
 
 /** @brief The reference configuration: d936la6 plant and ECU, hoist pump. */
-extern const OcBenchConfig OC_BENCH_D936LA6;
+extern const OcBenchConfig OC_BENCH_SINGLE;
 
 typedef struct {
     const OcBenchConfig *cfg;

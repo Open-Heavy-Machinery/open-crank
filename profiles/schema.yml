@@ -1,0 +1,112 @@
+# open-crank's profile schema (open-tick docs/profile-format.md): the kinds of
+# profile, the C structs each section fills, and the provenance labels a value
+# may carry. The profiles are in profiles/engines/, profiles/loads/ and
+# profiles/machines/; docs/parameters.md shows them, generated.
+otk-profile-schema: 1
+application: open-crank
+provenance:
+  Inherited: Came with the first vertical slice; the original source was not recorded. Treat it as an estimate until a source is cited.
+  Estimate: Engineering judgement, with the reasoning given.
+  Derived: Computed from other entries in this file.
+  Choice: A project decision, not a property of any engine.
+  J1939: Fixed by the message definition; verify against your copy of SAE J1939-71.
+  Measured: Measured on the reference bench, with the measurement cited.
+c:
+  include:
+    - opencrank/plant.h
+    - opencrank/engine_ecu.h
+    - opencrank/l2/plant_l2.h
+    - opencrank/loads/hydraulic_pump.h
+    - opencrank/runtime/bench.h
+kinds:
+  engine:
+    sections:
+      plant:
+        title: The engine's physics (sim/core/src/plant.c)
+        c: {type: PlantParams, name: "PLANT_{NAME}"}
+        fields:
+          name: {type: string}
+          inertia_kgm2: {type: real, unit: kg·m², min: 0.01}
+          full_load_brake:
+            type: curve
+            x: {unit: rpm, min: 0}
+            y: {unit: Nm, min: 0}
+          reference_torque_nm: {type: real, unit: Nm, min: 1}
+          friction_c0_nm: {type: real, unit: Nm, min: 0}
+          friction_c1_nm_per_rpm: {type: real, unit: Nm/rpm, min: 0}
+          boost_floor_frac: {type: real, min: 0, max: 1}
+          boost_tau_s: {type: real, unit: s, min: 0}
+          starter_stall_torque_nm: {type: real, unit: Nm, min: 0}
+          starter_no_load_rpm: {type: real, unit: rpm, min: 0}
+          coolant_initial_c: {type: real, unit: °C}
+          coolant_warm_c: {type: real, unit: °C}
+          coolant_gain_c_per_pct: {type: real, unit: °C/%}
+          coolant_tau_s: {type: real, unit: s, min: 0}
+          oil_min_rpm: {type: real, unit: rpm, min: 0}
+          oil_base_kpa: {type: real, unit: kPa, min: 0}
+          oil_kpa_per_rpm: {type: real, unit: kPa/rpm, min: 0}
+          oil_max_kpa: {type: real, unit: kPa, min: 0}
+          oil_tau_s: {type: real, unit: s, min: 0}
+      ecu:
+        title: The simulated engine ECU (sim/engine_ecu/src/engine_ecu.c)
+        c: {type: EngineEcuParams, name: "ENGINE_ECU_{NAME}"}
+        fields:
+          low_idle_rpm: {type: real, unit: rpm, min: 0}
+          high_idle_rpm: {type: real, unit: rpm, min: 0}
+          overspeed_trip_rpm: {type: real, unit: rpm, min: 0}
+          fuel_enable_rpm: {type: real, unit: rpm, min: 0}
+          running_rpm: {type: real, unit: rpm, min: 0}
+          stall_rpm: {type: real, unit: rpm, min: 0}
+          start_fuel_pct: {type: real, unit: "%", min: 0, max: 100}
+          max_crank_s: {type: real, unit: s, min: 0}
+          kp_pct_per_rpm: {type: real, unit: "%/rpm", min: 0}
+          ki_pct_per_rpm_s: {type: real, unit: "%/(rpm·s)", min: 0}
+          droop_pct: {type: real, unit: "%", min: 0, max: 100}
+          request_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          source_address: {type: uint, format: hex, max: 253}
+      level2:
+        title: The Level 2 plant (sim/l2/src/plant_l2.c)
+        optional: true
+        c: {type: OcL2Params, name: "L2_{NAME}"}
+        fields:
+          injector_dead_us: {type: real, unit: µs, min: 0}
+          injector_full_us: {type: real, unit: µs, min: 1}
+          window_before_deg: {type: real, unit: °, min: 0, max: 60}
+          window_after_deg: {type: real, unit: °, min: 0, max: 60}
+          capture_delay_steps: {type: uint, unit: steps, min: 1, max: 1000}
+  load:
+    sections:
+      pump:
+        title: A load-sensing hydraulic pump (sim/loads/src/hydraulic_pump.c)
+        c: {type: HydraulicPumpParams, name: "HYDRAULIC_PUMP_{NAME}"}
+        fields:
+          displacement_max_cc_rev: {type: real, unit: cm³/rev, min: 0}
+          gear_ratio: {type: real, min: 0}
+          hm_efficiency: {type: real, min: 0.01, max: 1}
+          standby_pressure_bar: {type: real, unit: bar, min: 0}
+          ls_margin_bar: {type: real, unit: bar, min: 0}
+          relief_pressure_bar: {type: real, unit: bar, min: 0}
+          standby_displacement_frac: {type: real, min: 0, max: 1}
+          active_threshold_pct: {type: real, unit: "%", min: 0, max: 100}
+          displacement_tau_s: {type: real, unit: s, min: 0}
+          pressure_tau_s: {type: real, unit: s, min: 0}
+  machine:
+    sections:
+      bench:
+        title: The simulated machine, as the bus sees it (sim/runtime/src/bench.c)
+        c: {type: OcBenchConfig, name: "OC_BENCH_{NAME}"}
+        fields:
+          plant: {type: ref, kind: engine, section: plant}
+          ecu: {type: ref, kind: engine, section: ecu}
+          pump: {type: ref, kind: load, section: pump}
+          step_ms: {type: uint, unit: ms, min: 1, max: 1000}
+          pump_cmd_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          eec1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          eflp1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          et1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          operator_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          dm1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+      fidelity:
+        title: What Level 2 requires of the bridge
+        optional: true
+        fidelity: {source: "open-crank sim/l2 (Level 2, d936la6 on the 60-2 wheel)"}

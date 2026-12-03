@@ -1,0 +1,48 @@
+# The hoist's hydraulic pump (profiles/schema.yml): a mobile-crane-sized,
+# load-sensing, open-circuit pump on the crankshaft. Shown in docs/parameters.md.
+otk-profile: 1
+kind: load
+name: hoist
+description: The hoist's load-sensing hydraulic pump.
+
+pump:
+  displacement_max_cc_rev:
+    value: 140
+    provenance: Inherited
+    note: Mobile-crane-sized open-circuit pump.
+  gear_ratio:
+    value: 1.0
+    provenance: Choice
+    note: Pump on the crankshaft speed.
+  hm_efficiency:
+    value: 0.90
+    provenance: Inherited
+  standby_pressure_bar:
+    value: 20
+    provenance: Inherited
+  ls_margin_bar:
+    value: 20
+    provenance: Estimate
+    note: Load-sensing margin, typically 15–30 bar.
+  relief_pressure_bar:
+    value: 300
+    provenance: Inherited
+    note: Was `max_pressure_bar`.
+  standby_displacement_frac:
+    value: 0.03
+    provenance: Estimate
+    note: >-
+      A destroked pump still covers leakage. The old model held full displacement at standby
+      (≈50 Nm at idle); this gives ≈1.5 Nm.
+  active_threshold_pct:
+    value: 1
+    provenance: Choice
+    note: Below this command no function is active.
+  displacement_tau_s:
+    value: 0.10
+    provenance: Estimate
+    note: Swash-plate response.
+  pressure_tau_s:
+    value: 0.25
+    provenance: Inherited
+    note: Was the hard-coded pressure ramp.

@@ -1,0 +1,84 @@
+# The single-engine machine (profiles/schema.yml): one d936la6 driving the
+# hoist pump, as the bench has been since v0.1. Shown in docs/parameters.md.
+otk-profile: 1
+kind: machine
+name: single
+description: One d936la6 engine driving the hoist pump; the bench of every scenario before v0.5.
+
+bench:
+  plant:
+    value: d936la6
+    provenance: Choice
+  ecu:
+    value: d936la6
+    provenance: Choice
+    note: The same engine as the plant.
+  pump:
+    value: hoist
+    provenance: Choice
+  step_ms:
+    value: 10
+    provenance: Choice
+    note: Physics step (explicit Euler). Matches the fastest message period.
+  pump_cmd_timeout_ms:
+    value: 200
+    provenance: Choice
+    note: A stale pump command counts as zero, as a de-energised proportional solenoid would.
+  eec1_period_ms:
+    value: 10
+    provenance: J1939
+    note: EEC1 rate given for engine speed.
+  eflp1_period_ms:
+    value: 500
+    provenance: J1939
+  et1_period_ms:
+    value: 1000
+    provenance: J1939
+  operator_period_ms:
+    value: 20
+    provenance: Choice
+    note: Typical CAN joystick rate.
+  dm1_period_ms:
+    value: 1000
+    provenance: J1939
+    note: >-
+      DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a
+      BAM, packets 50 ms apart (J1939-21: 50 to 200 ms).
+
+fidelity:
+  - signal: crank
+    direction: to_dut
+    transport: rotary
+    max_rate_hz: 2400
+    resolution_ns: 100
+    jitter_ns: 1000
+    logic_v: 3.3
+    provenance: Derived
+    note: >-
+      2400 Hz is 2400 rpm, the ECU's overspeed trip, on the 60-tooth wheel (60 tooth positions a
+      revolution, 40 revolutions a second). 100 ns of resolution and 1 µs of jitter were chosen with
+      Level 2's design (v0.4), against the reference ECU's tooth timing.
+  - signal: cam
+    direction: to_dut
+    transport: rotary
+    max_rate_hz: 20
+    logic_v: 3.3
+    provenance: Derived
+    note: One cam pulse every 720°, at 2400 rpm.
+  - signal: inj1
+    direction: from_dut
+    transport: capture
+    max_rate_hz: 20
+    resolution_ns: 1000
+    latency_ns: 40000000
+    logic_v: 3.3
+    provenance: Choice
+    note: &inj_note >-
+      One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the
+      misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the
+      maintainer's decision, 2026-11-28).
+  - {signal: inj2, direction: from_dut, transport: capture, max_rate_hz: 20, resolution_ns: 1000, latency_ns: 40000000, logic_v: 3.3, provenance: Choice, note: *inj_note}
+  - {signal: inj3, direction: from_dut, transport: capture, max_rate_hz: 20, resolution_ns: 1000, latency_ns: 40000000, logic_v: 3.3, provenance: Choice, note: *inj_note}
+  - {signal: inj4, direction: from_dut, transport: capture, max_rate_hz: 20, resolution_ns: 1000, latency_ns: 40000000, logic_v: 3.3, provenance: Choice, note: *inj_note}
+  - {signal: inj5, direction: from_dut, transport: capture, max_rate_hz: 20, resolution_ns: 1000, latency_ns: 40000000, logic_v: 3.3, provenance: Choice, note: *inj_note}
+  - {signal: inj6, direction: from_dut, transport: capture, max_rate_hz: 20, resolution_ns: 1000, latency_ns: 40000000, logic_v: 3.3, provenance: Choice, note: *inj_note}

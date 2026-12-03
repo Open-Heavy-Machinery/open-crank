@@ -10,26 +10,12 @@
 
 #include <opencrank/can_otk.h>
 #include <opencrank/oc_msgs.h>
-#include <opencrank/plants/d936la6.h>
 
 /* Bench test frame, from the bench (0xFC), PGN 0xFF2D, sent every step while
  * test.dut_hang is 1. Only a hang-test build of the board firmware reacts to
  * it (platforms/stm32g4/demo/main.c, OC_WDG_HANG_TEST): it stops kicking its
  * watchdog. Every other device under test ignores it. */
 #define OC_TEST_HANG_ID 0x18FF2DFCUL
-
-const OcBenchConfig OC_BENCH_D936LA6 = {
-    .plant = &PLANT_D936LA6,
-    .ecu = &ENGINE_ECU_D936LA6,
-    .pump = &HYDRAULIC_PUMP_HOIST,
-    .step_ms = 10U,
-    .pump_cmd_timeout_ms = 200U,
-    .eec1_period_ms = 10U,
-    .eflp1_period_ms = 500U,
-    .et1_period_ms = 1000U,
-    .operator_period_ms = 20U,
-    .dm1_period_ms = 1000U,
-};
 
 /* The engine's diagnostic trouble codes (fault.engine_dtc_*). */
 #define DTC_SPN_OIL_PRESSURE 100U  /* SPN 100, engine oil pressure */

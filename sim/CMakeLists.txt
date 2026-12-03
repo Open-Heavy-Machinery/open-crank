@@ -10,9 +10,6 @@ target_link_libraries(opencrank_can_otk PUBLIC opencrank_portable opentick::core
 
 add_library(opencrank_sim STATIC
     core/src/plant.c
-    plants/d936la6/src/d936la6.c
-    plants/d936la6/src/d936la6_ecu.c
-    plants/d936la6/src/d936la6_l2.c
     l2/src/plant_l2.c
     l2/src/l2_loop.c
     l2/src/l2_accept.c
@@ -34,6 +31,25 @@ target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
 )
 target_link_libraries(opencrank_sim PUBLIC opencrank_portable opencrank_can_otk opentick::core m)
+
+# The machine's parameters are profiles (profiles/, open-tick docs/profile-format.md):
+# PLANT_D936LA6, ENGINE_ECU_D936LA6, L2_D936LA6, HYDRAULIC_PUMP_HOIST and
+# OC_BENCH_SINGLE are generated at build time; their headers stay where they
+# were. Needs external/open-tick/tools/profile/install.sh.
+include(${OC_OPEN_TICK_DIR}/tools/profile/OtkProfile.cmake)
+set(OC_PROFILE_SCHEMA ${PROJECT_SOURCE_DIR}/profiles/schema.yml)
+set(OC_PROFILES
+    ${PROJECT_SOURCE_DIR}/profiles/engines/d936la6.yml
+    ${PROJECT_SOURCE_DIR}/profiles/loads/hoist.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/single.yml
+)
+otk_profile_c(TARGET opencrank_sim SCHEMA ${OC_PROFILE_SCHEMA} PROFILES ${OC_PROFILES}
+              OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/oc_profiles)
+# Level 2's fidelity file, generated; tests check it against sim/l2/fidelity.csv
+otk_profile_fidelity(NAME oc_fidelity SCHEMA ${OC_PROFILE_SCHEMA} PROFILE single PROFILES ${OC_PROFILES}
+                     OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/single.fidelity.csv)
+set(OC_PROFILE_SCHEMA ${OC_PROFILE_SCHEMA} PARENT_SCOPE)
+set(OC_PROFILES ${OC_PROFILES} PARENT_SCOPE)
 
 # open-crank's observables for the oracle: what the device under test sends.
 add_library(opencrank_accept STATIC accept/src/accept.c)

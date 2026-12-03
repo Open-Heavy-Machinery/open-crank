@@ -120,3 +120,12 @@ if(Python3_Interpreter_FOUND)
              COMMAND sh -c "$<TARGET_FILE:oc-dbc-vectors> | ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_dbc.py ${PROJECT_SOURCE_DIR}/open-crank.dbc")
     set_tests_properties(dbc_agrees_with_encoders PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# The machine's profiles (profiles/, open-tick docs/profile-format.md): the
+# tables of docs/parameters.md, and Level 2's fidelity file against
+# sim/l2/fidelity.csv, the one open-crank-hil --fidelity is given.
+otk_profile_doc_test(NAME parameters_doc SCHEMA ${OC_PROFILE_SCHEMA}
+                     DOC ${PROJECT_SOURCE_DIR}/docs/parameters.md PROFILES ${OC_PROFILES})
+add_test(NAME fidelity_file
+         COMMAND ${CMAKE_COMMAND} -E compare_files ${PROJECT_SOURCE_DIR}/sim/l2/fidelity.csv
+                 ${CMAKE_BINARY_DIR}/sim/profiles/single.fidelity.csv)

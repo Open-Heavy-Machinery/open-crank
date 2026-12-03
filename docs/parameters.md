@@ -2,6 +2,16 @@
 
 Every number that shapes the simulated behaviour is listed here with where it came from. The plant is **representative of its class, not calibrated against any real engine**. If you have a better source for a value, open an issue and cite it.
 
+**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engine [`d936la6`](../profiles/engines/d936la6.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machine [`single`](../profiles/machines/single.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
+
+```sh
+"$(external/open-tick/tools/profile/install.sh)" -I external/open-tick/tools/profile/otk_profile.py doc \
+    --schema profiles/schema.yml --doc docs/parameters.md --write \
+    profiles/engines/d936la6.yml profiles/loads/hoist.yml profiles/machines/single.yml
+```
+
+The test `parameters_doc` fails while a table differs from the profiles. The other tables (the reference ECU, the controller, the in-memory Level 2 loop, and numbers fixed in the code) are still written by hand.
+
 Provenance labels:
 
 | Label | Meaning |
@@ -11,15 +21,17 @@ Provenance labels:
 | **Derived** | Computed from other entries in this file. |
 | **Choice** | A project decision, not a property of any engine. |
 | **J1939** | Fixed by the message definition; verify against your copy of SAE J1939-71. |
+| **Measured** | Measured on the reference bench, with the measurement cited. |
 
-## Plant `d936la6` (`sim/plants/d936la6/src/d936la6.c`)
+## Plant `d936la6` (`profiles/engines/d936la6.yml`, section `plant`)
 
+<!-- profile:d936la6.plant -->
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
+| `name` | "d936la6 (D936L A6-class, representative)" | Choice | The plant's name in reports. |
 | `inertia_kgm2` | 1.85 kg·m² | Inherited | Engine, flywheel and pump drive together. Plausible for a 10.5 L six. |
 | `full_load_brake` (rpm → Nm) | 600 → 950, 1000 → 1280, 1350 → 1450, 1600 → 1380, 1900 → 1200 | Inherited | Read as **brake** torque: 1200 Nm at 1900 rpm is 239 kW, matching the "~240 kW" class figure in the README. Earlier code treated this table as indicated torque and subtracted friction again, so the engine delivered about 207 kW. |
-| `full_load_brake` 2100 rpm | 1090 Nm | Estimate | Constant power (≈240 kW) extended to the governed ceiling. The old 2200 rpm → 300 Nm entry was a governor break-off curve and was removed: the ceiling belongs to the ECU. |
-| `full_load_brake` below 600 rpm | clamped to 950 Nm | Choice | The ECU limits fuel at these speeds (start fuel), so the exact shape matters little. |
+| `full_load_brake` (rpm → Nm) | 2100 → 1090 | Estimate | Constant power (≈240 kW) extended to the governed ceiling. The old 2200 rpm → 300 Nm entry was a governor break-off curve and was removed: the ceiling belongs to the ECU. |
 | `reference_torque_nm` | 1600 Nm | Choice | J1939 reference torque (SPN 544) used for percent-torque values. Chosen just above peak indicated torque (1450 + 126 ≈ 1576 Nm). |
 | `friction_c0_nm` | 45 Nm | Inherited | Coulomb part of friction and pumping losses. Also the static breakaway torque at standstill. |
 | `friction_c1_nm_per_rpm` | 0.06 Nm/rpm | Inherited | Speed-dependent part. 159 Nm at 1900 rpm (13 % of full-load torque), a plausible share. |
@@ -28,13 +40,21 @@ Provenance labels:
 | `starter_stall_torque_nm` | 300 Nm | Estimate | Referred to the crankshaft. Chosen with the next entry so that the starter alone cranks the engine at ≈200 rpm (typical heavy-diesel cranking: 100–250 rpm). |
 | `starter_no_load_rpm` | 250 rpm | Estimate | See above. Above this speed the starter freewheels. |
 | `coolant_initial_c` | 20 °C | Choice | Ambient at start. |
-| `coolant_warm_c`, `coolant_gain_c_per_pct` | 75 °C, 0.25 °C/% | Inherited | Placeholder thermal model: settled temperature 75–100 °C with fuel. |
+| `coolant_warm_c` | 75 °C | Inherited | Placeholder thermal model, with the next entry: settled temperature 75–100 °C with fuel. |
+| `coolant_gain_c_per_pct` | 0.25 °C/% | Inherited | See above. |
 | `coolant_tau_s` | 100 s | Inherited | Placeholder. |
-| `oil_min_rpm`, `oil_base_kpa`, `oil_kpa_per_rpm`, `oil_max_kpa` | 50 rpm, 120 kPa, 0.22 kPa/rpm, 550 kPa | Inherited | Placeholder: 285 kPa at idle, 450 kPa at 1500 rpm, relief at 550 kPa. |
+| `oil_min_rpm` | 50 rpm | Inherited | Placeholder, with the next three entries: 285 kPa at idle, 450 kPa at 1500 rpm, relief at 550 kPa. |
+| `oil_base_kpa` | 120 kPa | Inherited | See above. |
+| `oil_kpa_per_rpm` | 0.22 kPa/rpm | Inherited | See above. |
+| `oil_max_kpa` | 550 kPa | Inherited | See above. |
 | `oil_tau_s` | 0.5 s | Inherited | Placeholder. |
+<!-- /profile -->
 
-## Simulated engine ECU for `d936la6` (`sim/plants/d936la6/src/d936la6_ecu.c`)
+Below the curve's first point the model holds it: under 600 rpm the full-load torque is clamped to 950 Nm (Choice; `sim/core/src/plant.c`). The ECU limits fuel at these speeds (start fuel), so the exact shape matters little.
 
+## Simulated engine ECU for `d936la6` (`profiles/engines/d936la6.yml`, section `ecu`)
+
+<!-- profile:d936la6.ecu -->
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
 | `low_idle_rpm` | 750 rpm | Inherited | Was `idle_rpm` in the plant. |
@@ -45,21 +65,31 @@ Provenance labels:
 | `stall_rpm` | 300 rpm | Estimate | A running engine below this speed is declared stalled; fuel is cut. |
 | `start_fuel_pct` | 30 % | Estimate | Gives run-up from cranking to idle in about 0.5 s with a small overshoot. |
 | `max_crank_s` | 15 s | Estimate | Typical starter duty limit. |
-| `kp_pct_per_rpm`, `ki_pct_per_rpm_s` | 0.10 %/rpm, 0.30 %/(rpm·s) | Derived | Tuned for ≈5 rad/s closed-loop bandwidth with ζ ≈ 0.9 at 1500 rpm (≈15 Nm per % fuel, J = 1.85 kg·m²). |
+| `kp_pct_per_rpm` | 0.1 %/rpm | Derived | With the next entry: tuned for ≈5 rad/s closed-loop bandwidth with ζ ≈ 0.9 at 1500 rpm (≈15 Nm per % fuel, J = 1.85 kg·m²). |
+| `ki_pct_per_rpm_s` | 0.3 %/(rpm·s) | Derived | See above. |
 | `droop_pct` | 0 % | Choice | Isochronous by default. Droop exists for generator-set load sharing (v0.7). |
 | `request_timeout_ms` | 200 ms | Choice | 20 missed TSC1 periods. Verify against the behaviour of the engine you target. |
 | `source_address` | 0x00 | J1939 | Preferred address of Engine #1. |
+<!-- /profile -->
 
-## Level 2 plant for `d936la6` (`sim/plants/d936la6/src/d936la6_l2.c`, `sim/l2/`, v0.4)
+## Level 2 plant for `d936la6` (`profiles/engines/d936la6.yml`, section `level2`; `sim/l2/`, v0.4)
 
 The Level 2 plant is the same `d936la6` plant above, stepped every 1 ms, with a crank angle and fuel from captured injector pulses ([ARCHITECTURE.md §4.1](../ARCHITECTURE.md#41-plant-core-simcore-simplants)). These are its own numbers.
 
+<!-- profile:d936la6.level2 -->
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
 | `injector_dead_us` | 200 µs | Estimate | A pulse this short delivers no fuel. Of the order of a common-rail solenoid injector's opening delay. |
 | `injector_full_us` | 1600 µs | Estimate | Width above the dead time for 100 % fuel, so full load is a 1.8 ms pulse: about 16° at 1500 rpm and 26° at 2400 rpm, plausible for a heavy-duty diesel at full load. The model is linear: fuel_pct = 100 × (width − dead) / full. |
-| `window_before_deg`, `window_after_deg` | 40°, 20° | Choice | An injection counts for a cylinder when it begins between 40° before and 20° after that cylinder's compression TDC. Wide enough for any sensible start of injection, narrow enough that an injection on the wrong cylinder, or 360° off, never counts. The windows of two cylinders never overlap (one TDC every 120°). |
-| `capture_delay_steps` | 40 steps (40 ms) | Choice | How long a window waits for its injection before it is judged a misfire. Above the DUT-to-plant delay a capture can have on a hard run with H = 16: (H + 1) steps, two of the BL616's 6 ms forwarding cycles and a 2.2 ms round trip, 31.2 ms (open-tick `otk_hard_dut_to_plant_ns()`, `docs/bridge-protocol.md` §2); 29–30 ms measured on the board (2026-11-28). Was 20 until the board showed the delay (the maintainer's decision, 2026-11-28). |
+| `window_before_deg` | 40 ° | Choice | With the next entry: an injection counts for a cylinder when it begins between 40° before and 20° after that cylinder's compression TDC. Wide enough for any sensible start of injection, narrow enough that an injection on the wrong cylinder, or 360° off, never counts. The windows of two cylinders never overlap (one TDC every 120°). |
+| `window_after_deg` | 20 ° | Choice | See above. |
+| `capture_delay_steps` | 40 steps | Choice | 40 ms at 1 ms steps. How long a window waits for its injection before it is judged a misfire. Above the DUT-to-plant delay a capture can have on a hard run with H = 16: (H + 1) steps, two of the BL616's 6 ms forwarding cycles and a 2.2 ms round trip, 31.2 ms (open-tick `otk_hard_dut_to_plant_ns()`, `docs/bridge-protocol.md` §2); 29–30 ms measured on the board (2026-11-28). Was 20 until the board showed the delay (the maintainer's decision, 2026-11-28). |
+<!-- /profile -->
+
+Fixed in the code (`sim/l2/`):
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
 | step | 1 ms | Choice | Level 2's step (`ROADMAP.md` v0.4): 27 000 ticks of the bridge's 27 MHz clock. |
 | wheel | 60−2; the first tooth after the gap begins 60° before TDC 1 | Choice | TDC 1 is the start of tooth 10; the gap lies 48°–60° after the previous TDC, away from every window. |
 | cam | high from 90° to 120° of the 720° cycle | Choice | One pulse per cycle, in its first revolution, away from the gap. |
@@ -94,20 +124,22 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | speed | over the last 20 tooth positions (120°) | Choice | One firing interval of a six-cylinder engine: no cylinder ripple, a new value every tooth. |
 | EEC1 torque | the fuel %, as both driver's demand and actual | Choice | The ECU has no torque model; fuel % is the closest it knows. |
 
-## Hydraulic hoist pump (`sim/loads/src/hydraulic_pump.c`)
+## Hydraulic hoist pump (`profiles/loads/hoist.yml`; the model is `sim/loads/src/hydraulic_pump.c`)
 
+<!-- profile:hoist.pump -->
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
 | `displacement_max_cc_rev` | 140 cm³/rev | Inherited | Mobile-crane-sized open-circuit pump. |
-| `gear_ratio` | 1.0 | Choice | Pump on the crankshaft speed. |
-| `hm_efficiency` | 0.90 | Inherited | |
-| `standby_pressure_bar` | 20 bar | Inherited | |
+| `gear_ratio` | 1 | Choice | Pump on the crankshaft speed. |
+| `hm_efficiency` | 0.9 | Inherited |  |
+| `standby_pressure_bar` | 20 bar | Inherited |  |
 | `ls_margin_bar` | 20 bar | Estimate | Load-sensing margin, typically 15–30 bar. |
 | `relief_pressure_bar` | 300 bar | Inherited | Was `max_pressure_bar`. |
 | `standby_displacement_frac` | 0.03 | Estimate | A destroked pump still covers leakage. The old model held full displacement at standby (≈50 Nm at idle); this gives ≈1.5 Nm. |
 | `active_threshold_pct` | 1 % | Choice | Below this command no function is active. |
-| `displacement_tau_s` | 0.10 s | Estimate | Swash-plate response. |
+| `displacement_tau_s` | 0.1 s | Estimate | Swash-plate response. |
 | `pressure_tau_s` | 0.25 s | Inherited | Was the hard-coded pressure ramp. |
+<!-- /profile -->
 
 ## Reference machine controller (`portable/machine_ctrl/src/machine_ctrl.c`, `MC_DEFAULT_PARAMS`)
 
@@ -130,15 +162,42 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | `slew_rpm_per_s` | 500 rpm/s | Choice | Idle to 1500 rpm in 1.5 s. |
 | control period | 10 ms | Choice | Platform loop period; TSC1 and OC_PUMP_CMD are sent every period. 10 ms is the TSC1 rate commonly given for engines; verify against J1939-71. |
 
-## Bench (`sim/runtime/src/bench.c`, `OC_BENCH_D936LA6`)
+## Bench (`profiles/machines/single.yml`, `OC_BENCH_SINGLE`; the model is `sim/runtime/src/bench.c`)
+
+<!-- profile:single.bench -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `plant` | `d936la6` | Choice |  |
+| `ecu` | `d936la6` | Choice | The same engine as the plant. |
+| `pump` | `hoist` | Choice |  |
+| `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
+| `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
+| `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
+| `eflp1_period_ms` | 500 ms | J1939 |  |
+| `et1_period_ms` | 1000 ms | J1939 |  |
+| `operator_period_ms` | 20 ms | Choice | Typical CAN joystick rate. |
+| `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
+<!-- /profile -->
+
+Fixed in the code (`sim/runtime/src/bench.c`):
 
 | Parameter | Value | Provenance | Notes |
 |---|---|---|---|
-| `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
-| `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
-| `eflp1_period_ms` | 500 ms | J1939 | |
-| `et1_period_ms` | 1000 ms | J1939 | |
-| `operator_period_ms` | 20 ms | Choice | Typical CAN joystick rate. |
-| `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
-| `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | bench source address | 0xFC | Choice | Operator panel and environment. Chosen from the top of the address range, away from common preferred addresses; verify it is free on your network. |
+
+## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)
+
+What a Level 2 run asks of the bridge (open-tick `docs/bridge-protocol.md` §7). The build generates the fidelity file from the profile, and the test `fidelity_file` checks that it equals [`sim/l2/fidelity.csv`](../sim/l2/fidelity.csv), the file `open-crank-hil --fidelity` is given. An empty cell asks for nothing.
+
+<!-- profile:single.fidelity -->
+| Signal | Direction | Transport | `max_rate_hz` | `resolution_ns` | `latency_ns` | `jitter_ns` | `logic_v` | Provenance | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `crank` | to_dut | rotary | 2400 | 100 |  | 1000 | 3.3 | Derived | 2400 Hz is 2400 rpm, the ECU's overspeed trip, on the 60-tooth wheel (60 tooth positions a revolution, 40 revolutions a second). 100 ns of resolution and 1 µs of jitter were chosen with Level 2's design (v0.4), against the reference ECU's tooth timing. |
+| `cam` | to_dut | rotary | 20 |  |  |  | 3.3 | Derived | One cam pulse every 720°, at 2400 rpm. |
+| `inj1` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+| `inj2` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+| `inj3` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+| `inj4` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+| `inj5` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+| `inj6` | from_dut | capture | 20 | 1000 | 40000000 |  | 3.3 | Choice | One injection every 720° at 2400 rpm (20 a second). 40 ms from the DUT to the plant, as the misfire judgement waits (`capture_delay_steps`), above open-tick's bound of 31.2 ms (the maintainer's decision, 2026-11-28). |
+<!-- /profile -->

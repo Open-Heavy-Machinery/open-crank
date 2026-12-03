@@ -52,7 +52,7 @@ static void start_engine(OcBench *b) {
 
 static void test_message_periods(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     b.sig.key_on = true;
     const Counts c = run(&b, 1000U);
     CHECK(c.eec1 == 100U);
@@ -63,7 +63,7 @@ static void test_message_periods(void) {
 
 static void test_engine_silent_when_key_off(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     const Counts c = run(&b, 1000U);
     CHECK(c.eec1 == 0U && c.et1 == 0U && c.eflp1 == 0U);
     CHECK(c.op == 50U); /* the operator panel still talks */
@@ -76,7 +76,7 @@ static void test_engine_silent_when_key_off(void) {
 
 static void test_tsc1_reaches_engine_ecu(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     CHECK(b.ecu.state == ECU_STATE_RUNNING);
     for (int i = 0; i < 500; i++) {
@@ -89,7 +89,7 @@ static void test_tsc1_reaches_engine_ecu(void) {
 
     /* A TSC1 addressed to another engine is not ours. */
     OcBench c;
-    oc_bench_init(&c, &OC_BENCH_D936LA6);
+    oc_bench_init(&c, &OC_BENCH_SINGLE);
     start_engine(&c);
     const J1939Tsc1 m = { J1939_OVERRIDE_SPEED, 0, 3, true, 1500.0f, false, 0.0f, 0U, false };
     J1939Frame f;
@@ -101,7 +101,7 @@ static void test_tsc1_reaches_engine_ecu(void) {
 
 static void test_mc_frames_lost(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     b.sig.fault_mc_tx_lost = true;
     send_tsc1(&b, J1939_OVERRIDE_SPEED, 1500.0f);
@@ -113,7 +113,7 @@ static void test_mc_frames_lost(void) {
 /* The engine link delays the engine's frames, not the operator panel's. */
 static void test_engine_link_delay(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     b.sig.link_engine.delay = otk_ns_from_ms(100);
     Counts c = run(&b, 90U);
@@ -127,7 +127,7 @@ static void test_engine_link_delay(void) {
 /* The mc link delays the controller's frames on their way to the ECU. */
 static void test_mc_link_delay(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     b.sig.link_mc.delay = otk_ns_from_ms(50);
     (void)run(&b, 10U); /* the link takes the new value at the start of a step */
@@ -142,7 +142,7 @@ static void test_mc_link_delay(void) {
 /* Bus-off in the mc direction: nothing the controller sends arrives. */
 static void test_mc_link_bus_off(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     b.sig.link_mc.bus_off = true;
     (void)run(&b, 10U);
@@ -156,7 +156,7 @@ static void test_mc_link_bus_off(void) {
 /* SR-10: the ECU acts only on a TSC1 whose checksum is right and whose counter moved. */
 static void test_tsc1_integrity_checked(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     J1939Frame f;
     const J1939Tsc1 m = { J1939_OVERRIDE_SPEED, 0, 3, true, 1500.0f, false, 0.0f, 4U, false };
@@ -179,7 +179,7 @@ static void test_tsc1_integrity_checked(void) {
 
 static void test_pump_command_times_out(void) {
     OcBench b;
-    oc_bench_init(&b, &OC_BENCH_D936LA6);
+    oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
     const OcPumpCmd cmd = { true, 50.0f };
     J1939Frame f;

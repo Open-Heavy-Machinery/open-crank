@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
         return EXIT_ERROR;
     }
 
-    oc_loop_init(&g_loop, &OC_BENCH_D936LA6, &MC_DEFAULT_PARAMS, &g_scenario);
+    oc_loop_init(&g_loop, &OC_BENCH_SINGLE, &MC_DEFAULT_PARAMS, &g_scenario);
 
     OcAccept accept;
     OtkOracleTable table;
