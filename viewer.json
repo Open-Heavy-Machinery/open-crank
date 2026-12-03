@@ -70,5 +70,26 @@
     "mc_fault",
     "ecu_tripped",
     "starter"
+  ],
+  "cluster": [
+    {
+      "spn": 190,
+      "label": "Engine speed",
+      "min": 0,
+      "max": 2800,
+      "red_from": 2300
+    },
+    {
+      "spn": 110,
+      "label": "Coolant",
+      "min": 0,
+      "max": 120
+    },
+    {
+      "spn": 100,
+      "label": "Oil pressure",
+      "min": 0,
+      "max": 600
+    }
   ]
 }
