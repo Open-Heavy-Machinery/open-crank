@@ -4,6 +4,19 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 
 ## Unreleased
 
+### Added
+
+- **Machines of up to four engines** (v0.7 step 1, #73): engines C and D answer to `engine3.*` and `engine4.*`, with their own links, addresses, DM1 and trace columns after engine B's. The engine ECU's **fallback speed** (`fallback_rpm`): without a fresh speed request an engine holds it instead of low idle. Every existing engine's is its low idle, so nothing changed for them.
+- **The load port** (v0.7 step 2, `opencrank/runtime/load.h`): the contract every load of a machine meets, written in ARCHITECTURE §4.6, with what an external physics engine would still need from it *(planned)*. The pump and the propeller moved behind it, and every trace of every earlier machine is byte-identical (40 scenarios).
+- **The electrical plant** (v0.7 step 2, `sim/elec`), behind the load port: one bus and up to four generators, active power only.
+  - Each closed generator is coupled to the bus by a linearised synchronising and damping power, integrated by a symplectic Euler step.
+  - Load is shared by the governors' droop.
+  - Each breaker has a synchronism check (slip, angle; near rated frequency onto a dead bus) and a closing time.
+  - Reverse power trips after a delay; a pole slip (beyond 90°, the model's limit) opens the breaker at once.
+  - Overload is reported; the load follows the frequency and its non-essential part can be shed.
+- **The machine `power`**: four generator sets of the SHUREI II on the switchboard `msb`. New profiles: the engine `aux4s` (the `d936la6` scaled to a 1,155 kVA generator, an Estimate) and the switchboard `msb` (new kind `switchboard`). The machine kind gains an optional `elec`, its `pump` became optional, and `operator_period_ms` may be 0 (no panel). In memory it runs with no device under test until the PMS (step 4); the scenario drives the breakers (`elec.gen1.close` … `elec.gen4.close`) and the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`). Trace columns: `bus_hz`, `load_kw`, `blackout`, `overload`, `shed`, and `genN.kw`, `genN.breaker`, `genN.event`.
+- `tests/test_elec.c`, and 20 mutations.
+
 ### Changed
 
 - **CI is faster; it checks the same things.**

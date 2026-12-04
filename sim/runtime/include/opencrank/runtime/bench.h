@@ -55,6 +55,7 @@
 #include <opencrank/j1939.h>
 #include <opencrank/loads/hydraulic_pump.h>
 #include <opencrank/runtime/engine.h>
+#include <opencrank/runtime/load.h>
 #include <opencrank/runtime/scenario.h>
 #include <opencrank/runtime/signals.h>
 #include <opencrank/runtime/vessel.h>
@@ -95,7 +96,8 @@ typedef struct OcBenchConfig {
     size_t n_engines;               /**< 1 .. OC_BENCH_MAX_ENGINES; 0 for the vessel */
     const OcVesselConfig *vessel;   /**< the machine vessel (v0.6): its engine instead of engines[]; NULL otherwise */
     bool address_claiming;          /**< the engines claim their addresses (J1939-81) */
-    const HydraulicPumpParams *pump;
+    const HydraulicPumpParams *pump; /**< NULL: no hoist pump (vessel, power) */
+    const ElecParams *elec;          /**< the electrical plant (v0.7): one generator per engine; NULL otherwise */
     uint32_t step_ms;               /**< physics step */
     uint32_t pump_cmd_timeout_ms;   /**< a stale pump command counts as zero (solenoid de-energised) */
     uint32_t eec1_period_ms;
@@ -123,7 +125,8 @@ typedef struct {
     OcEngine engine[OC_BENCH_MAX_ENGINES]; /**< engine A is engine[0]; the vessel's one engine too */
     bool test_claim_was_on;      /**< test.mc_address_claim at the last step: its claim goes out on 0 -> 1 */
     size_t n_engines;
-    HydraulicPumpState pump;
+    OcLoad loads[OC_LOAD_MAX];   /**< the machine's loads, behind the load port (load.h), stepped in this order */
+    size_t n_loads;
 
     uint32_t t_ms;               /**< simulated time at the start of the next step */
     double pump_cmd_pct;         /**< last received displacement command */
@@ -209,6 +212,12 @@ const char *oc_bench_name(const OcBench *b);
 
 /** @brief The kind of the machine's engines (all of one kind): it decides the device under test's protocol. */
 OcEngineKind oc_bench_machine_kind(const OcBenchConfig *cfg);
+
+/** @brief The hoist pump's state, or NULL if the machine has no pump. */
+const HydraulicPumpState *oc_bench_pump(const OcBench *b);
+
+/** @brief The electrical plant's state (v0.7), or NULL if the machine has none. */
+const ElecState *oc_bench_elec(const OcBench *b);
 
 /** @brief Simulated time in seconds. */
 double oc_bench_time_s(const OcBench *b);

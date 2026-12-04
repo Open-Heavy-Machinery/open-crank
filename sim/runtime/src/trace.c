@@ -87,6 +87,52 @@ static const OtkTraceColumn ENGINE_N_COLUMNS[OC_BENCH_MAX_ENGINES - 2U][N_ENGINE
     },
 };
 
+/* The electrical plant's (v0.7, the machine power), after every engine's: the
+ * bus, then three columns per generator. */
+static const OtkTraceColumn ELEC_COLUMNS[] = {
+    { "bus_hz", OTK_COL_REAL, 3 },
+    { "load_kw", OTK_COL_REAL, 1 },
+    { "blackout", OTK_COL_INT, 0 },
+    { "overload", OTK_COL_INT, 0 },
+    { "shed", OTK_COL_INT, 0 },
+};
+#define N_ELEC (sizeof(ELEC_COLUMNS) / sizeof(ELEC_COLUMNS[0]))
+#define N_GEN 3U
+static const OtkTraceColumn GEN_COLUMNS[ELEC_MAX_GENERATORS][N_GEN] = {
+    { { "gen1.kw", OTK_COL_REAL, 1 }, { "gen1.breaker", OTK_COL_TEXT, 0 }, { "gen1.event", OTK_COL_TEXT, 0 } },
+    { { "gen2.kw", OTK_COL_REAL, 1 }, { "gen2.breaker", OTK_COL_TEXT, 0 }, { "gen2.event", OTK_COL_TEXT, 0 } },
+    { { "gen3.kw", OTK_COL_REAL, 1 }, { "gen3.breaker", OTK_COL_TEXT, 0 }, { "gen3.event", OTK_COL_TEXT, 0 } },
+    { { "gen4.kw", OTK_COL_REAL, 1 }, { "gen4.breaker", OTK_COL_TEXT, 0 }, { "gen4.event", OTK_COL_TEXT, 0 } },
+};
+
+const char *oc_elec_breaker_name(ElecBreaker s) {
+    switch (s) {
+    case ELEC_BREAKER_OPEN:
+        return "OPEN";
+    case ELEC_BREAKER_CLOSING:
+        return "CLOSING";
+    case ELEC_BREAKER_CLOSED:
+        return "CLOSED";
+    default:
+        return "?";
+    }
+}
+
+const char *oc_elec_event_name(ElecEvent e) {
+    switch (e) {
+    case ELEC_EVENT_NONE:
+        return "NONE";
+    case ELEC_EVENT_REFUSED:
+        return "REFUSED";
+    case ELEC_EVENT_REVERSE_POWER:
+        return "REVERSE_POWER";
+    case ELEC_EVENT_POLE_SLIP:
+        return "POLE_SLIP";
+    default:
+        return "?";
+    }
+}
+
 const char *oc_me_state_name(OcMeState s) {
     switch (s) {
     case OC_ME_STATE_OFF:
@@ -215,7 +261,8 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
     if (cfg->n_engines < 2U) {
         return oc_trace_open(t, fp);
     }
-    static OtkTraceColumn all[N_COLUMNS + N_ENGINE2 + ((OC_BENCH_MAX_ENGINES - 2U) * N_ENGINE_N)];
+    static OtkTraceColumn all[N_COLUMNS + N_ENGINE2 + ((OC_BENCH_MAX_ENGINES - 2U) * N_ENGINE_N) + N_ELEC +
+                              (ELEC_MAX_GENERATORS * N_GEN)];
     size_t n = 0U;
     for (size_t i = 0U; i < N_COLUMNS; i++) {
         all[n++] = COLUMNS[i];
@@ -227,6 +274,16 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
     for (size_t k = 2U; k < engines; k++) {
         for (size_t i = 0U; i < N_ENGINE_N; i++) {
             all[n++] = ENGINE_N_COLUMNS[k - 2U][i];
+        }
+    }
+    if (cfg->elec != NULL) {
+        for (size_t i = 0U; i < N_ELEC; i++) {
+            all[n++] = ELEC_COLUMNS[i];
+        }
+        for (size_t k = 0U; k < engines; k++) {
+            for (size_t i = 0U; i < N_GEN; i++) {
+                all[n++] = GEN_COLUMNS[k][i];
+            }
         }
     }
     return otk_trace_init(t, fp, all, n);
@@ -253,6 +310,9 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
         oc_trace_row_vessel(t, b, NULL);
         return;
     }
+    if (b->cfg->elec != NULL) {
+        mc = NULL; /* the machine power has no controller in memory (loop.c) */
+    }
     const PlantState *p = &b->engine[0].four.plant;
     const EngineEcu *e = &b->engine[0].four.ecu;
     otk_trace_real(t, oc_bench_time_s(b));
@@ -273,8 +333,9 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
     otk_trace_int(t, (int)e->overspeed_tripped);
     otk_trace_uint(t, e->controlling_address);
     otk_trace_real(t, b->pump_cmd_applied_pct);
-    otk_trace_real(t, 100.0 * b->pump.displacement_frac);
-    otk_trace_real(t, b->pump.pressure_bar);
+    const HydraulicPumpState *pump = oc_bench_pump(b);
+    otk_trace_real(t, (pump != NULL) ? 100.0 * pump->displacement_frac : 0.0);
+    otk_trace_real(t, (pump != NULL) ? pump->pressure_bar : 0.0);
     otk_trace_real(t, p->coolant_temp_c);
     otk_trace_real(t, p->oil_pressure_kpa);
     if (mc != NULL) {
@@ -298,6 +359,19 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
     }
     for (size_t i = 2U; i < b->n_engines; i++) {
         engine_columns(t, b, i);
+    }
+    const ElecState *el = oc_bench_elec(b);
+    if (el != NULL) {
+        otk_trace_real(t, el->bus_hz);
+        otk_trace_real(t, el->load_kw);
+        otk_trace_int(t, (int)el->blackout);
+        otk_trace_int(t, (int)el->overload);
+        otk_trace_int(t, (int)el->shed);
+        for (size_t i = 0U; i < b->n_engines; i++) {
+            otk_trace_real(t, el->gen_kw[i]);
+            otk_trace_text(t, oc_elec_breaker_name(el->breaker[i]));
+            otk_trace_text(t, oc_elec_event_name(el->event[i]));
+        }
     }
     (void)otk_trace_end_row(t);
 }

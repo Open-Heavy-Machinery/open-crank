@@ -35,6 +35,7 @@ static const struct {
     { "twin_conflict_a_wins", &OC_BENCH_TWIN_CONFLICT_A_WINS },
     { "twin_conflict_b_wins", &OC_BENCH_TWIN_CONFLICT_B_WINS },
     { "vessel", &OC_BENCH_VESSEL },
+    { "power", &OC_BENCH_POWER },
 };
 
 const OcBenchConfig *oc_bench_machine(const char *name) {
@@ -47,7 +48,7 @@ const OcBenchConfig *oc_bench_machine(const char *name) {
 }
 
 const char *oc_bench_machine_names(void) {
-    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel";
+    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel, power";
 }
 
 const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {

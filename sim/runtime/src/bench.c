@@ -38,8 +38,25 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
             oc_engine_init_four_stroke(&b->engine[i], &cfg->engines[i], i, cfg);
         }
     }
+    /* The machine's loads, in the order they have always been stepped: the
+     * pump, then each engine's propeller; the electrical plant (v0.7). */
     if (cfg->pump != NULL) {
-        hydraulic_pump_init(&b->pump, cfg->pump);
+        size_t pump_engine = 0U;
+        for (size_t i = 0U; i < b->n_engines; i++) {
+            if (b->engine[i].drives_pump) {
+                pump_engine = i;
+                break;
+            }
+        }
+        oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
+    }
+    for (size_t i = 0U; i < b->n_engines; i++) {
+        if (b->engine[i].propeller != NULL) {
+            oc_load_init_propeller(&b->loads[b->n_loads++], b->engine[i].propeller, i);
+        }
+    }
+    if (cfg->elec != NULL) {
+        oc_load_init_elec(&b->loads[b->n_loads++], cfg->elec);
     }
     otk_link_init(&b->mc_link, OTK_CAN_QUEUE_MAX, OC_BENCH_LINK_MC_SEED);
     for (size_t i = 0U; i < b->n_engines; i++) {
@@ -291,42 +308,49 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
     return n;
 }
 
-/* The propeller's heavy-running factor: prop.heavy_factor, or its heavy curve's when that is 0. */
-static double heavy_factor(const PropellerParams *p, const OcSignals *sig) {
-    return (sig->prop_heavy_factor > 0.0) ? sig->prop_heavy_factor : propeller_heavy_curve_factor(p);
-}
-
-/* Each engine's load torque for this step: the hoist pump on the engine that
- * drives it (answering the machine controller's command and the load on the
- * hook), a propeller on its shaft (prop.heavy_factor, prop.emergence), and
- * fault.overrun_torque_nm driving engine A. */
-static void machine_loads(OcBench *b, double dt, double load[OC_BENCH_MAX_ENGINES]) {
+/* Each engine's load torque for this step, through the load port (load.h):
+ * the hoist pump on the engine that drives it, answering the machine
+ * controller's command (zero once it is stale), a propeller on its shaft,
+ * the electrical plant on every engine; then fault.overrun_torque_nm driving
+ * engine A. */
+static void machine_loads(OcBench *b, double load[OC_BENCH_MAX_ENGINES]) {
     const OcBenchConfig *cfg = b->cfg;
+    OcLoadView view;
+    memset(&view, 0, sizeof(view));
+    view.n_engines = b->n_engines;
+    view.sig = &b->sig;
     for (size_t i = 0U; i < OC_BENCH_MAX_ENGINES; i++) {
         load[i] = 0.0;
+        view.rpm[i] = (i < b->n_engines) ? oc_engine_rpm(&b->engine[i]) : 0.0;
     }
     if (cfg->pump != NULL) {
-        size_t pump_engine = 0U;
-        for (size_t i = 0U; i < b->n_engines; i++) {
-            if (b->engine[i].drives_pump) {
-                pump_engine = i;
-                break;
-            }
-        }
         const bool cmd_fresh = b->pump_cmd_seen && (uint32_t)(b->t_ms - b->pump_cmd_ms) <= cfg->pump_cmd_timeout_ms;
         b->pump_cmd_applied_pct = cmd_fresh ? b->pump_cmd_pct : 0.0;
-        load[pump_engine] = hydraulic_pump_step(&b->pump, cfg->pump, b->pump_cmd_applied_pct, b->sig.hoist_load_bar,
-                                                oc_engine_rpm(&b->engine[pump_engine]), dt);
     }
-    for (size_t i = 0U; i < b->n_engines; i++) {
-        const PropellerParams *p = b->engine[i].propeller;
-        if (p != NULL) {
-            load[i] = propeller_torque_nm(p, oc_engine_rpm(&b->engine[i]), heavy_factor(p, &b->sig),
-                                          b->sig.prop_emergence);
-        }
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        oc_load_pump_command(&b->loads[k], b->pump_cmd_applied_pct);
+        oc_load_step(&b->loads[k], &view, cfg->step_ms, load);
     }
     load[0] = load[0] - b->sig.fault_overrun_torque_nm;
     b->load_torque_nm = load[0];
+}
+
+const HydraulicPumpState *oc_bench_pump(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_PUMP) {
+            return &b->loads[k].u.pump.state;
+        }
+    }
+    return NULL;
+}
+
+const ElecState *oc_bench_elec(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_ELEC) {
+            return &b->loads[k].u.elec.state;
+        }
+    }
+    return NULL;
 }
 
 size_t oc_bench_step(OcBench *b, J1939Frame *tx, size_t cap) {
@@ -349,7 +373,7 @@ size_t oc_bench_step_ex(OcBench *b, J1939Frame *tx, OcBenchTxInfo *info, size_t 
 
     /* 2. The machine's loads, at the speed of the engine each one turns. */
     double load[OC_BENCH_MAX_ENGINES];
-    machine_loads(b, dt, load);
+    machine_loads(b, load);
 
     /* 3. Physics. */
     for (size_t i = 0U; i < b->n_engines; i++) {

@@ -43,6 +43,10 @@ bench:
   pump:
     value: hoist
     provenance: Choice
+  elec:
+    value: null
+    provenance: Choice
+    note: No electrical plant (v0.7's machine power has one).
   step_ms:
     value: 10
     provenance: Choice

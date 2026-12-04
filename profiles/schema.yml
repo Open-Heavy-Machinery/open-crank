@@ -22,6 +22,7 @@ c:
     - opencrank/loads/propeller.h
     - opencrank/engine_ecs.h
     - opencrank/j1939_81.h
+    - opencrank/elec.h
     - opencrank/runtime/bench.h
 kinds:
   engine:
@@ -163,6 +164,28 @@ kinds:
           rated_power_kw: {type: real, unit: kW, min: 1}
           rated_rpm: {type: real, unit: rpm, min: 1}
           light_running_margin: {type: real, min: 0, max: 0.5}
+  # v0.7: the electrical plant of the machine power. A kind of its own, so that
+  # the machine kind only gains an optional ref (ARCHITECTURE §4.6, the load port).
+  switchboard:
+    sections:
+      switchboard:
+        title: The main switchboard and its generators (sim/elec/src/elec.c)
+        c: {type: ElecParams, name: "ELEC_{NAME}"}
+        fields:
+          rated_kva: {type: real, unit: kVA, min: 1}
+          power_factor: {type: real, min: 0.1, max: 1}
+          efficiency: {type: real, min: 0.5, max: 1}
+          rated_hz: {type: real, unit: Hz, min: 1}
+          rated_rpm: {type: real, unit: rpm, min: 1}
+          sync_pu_per_rad: {type: real, unit: pu/rad, min: 0.01}
+          damping_pu: {type: real, unit: pu, min: 0}
+          breaker_close_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          sync_max_slip_hz: {type: real, unit: Hz, min: 0}
+          sync_max_angle_deg: {type: real, unit: °, min: 0, max: 90}
+          dead_bus_max_dev_pct: {type: real, unit: "%", min: 0, max: 100}
+          reverse_power_pct: {type: real, unit: "%", min: 0, max: 100}
+          reverse_power_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          load_freq_factor: {type: real, min: 0, max: 10}
   # v0.6: the machine vessel, one two-stroke engine on a propeller. A kind of its
   # own beside the machine kind, whose bench section has four-stroke engines and
   # a pump: the plant interface (sim/runtime/include/opencrank/runtime/engine.h)
@@ -213,13 +236,14 @@ kinds:
                     arbitrary_address_capable: {type: bool}
                 drives_pump: {type: bool}
           address_claiming: {type: bool}
-          pump: {type: ref, kind: load, section: pump}
+          pump: {type: ref, kind: load, section: pump, optional: true}
+          elec: {type: ref, kind: switchboard, section: switchboard, optional: true}
           step_ms: {type: uint, unit: ms, min: 1, max: 1000}
           pump_cmd_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
           eec1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
           eflp1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
           et1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
-          operator_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          operator_period_ms: {type: uint, unit: ms, min: 0, max: 60000}
           dm1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
       fidelity:
         title: What Level 2 requires of the bridge

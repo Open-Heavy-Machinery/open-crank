@@ -48,6 +48,16 @@ static void print_status(const OcLoop *l) {
                (l->pc.state == PC_STATE_FAULT) ? oc_pc_fault_name(l->pc.fault) : "");
         return;
     }
+    const ElecState *e = oc_bench_elec(b);
+    if (e != NULL) {
+        /* The machine power (v0.7): the bus and the sets; no controller runs yet. */
+        printf("[%6.2fs] bus %6.3f Hz | load %7.1f kW | sets", oc_bench_time_s(b), e->bus_hz, e->load_kw);
+        for (size_t i = 0U; i < b->n_engines; i++) {
+            printf(" %7.1f kW %-7s", e->gen_kw[i], oc_elec_breaker_name(e->breaker[i]));
+        }
+        printf("%s\n", e->blackout ? " | BLACKOUT" : "");
+        return;
+    }
     printf("[%6.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s%s | MC %-11s %s\n",
            oc_bench_time_s(b), b->engine[0].four.plant.rpm, b->engine[0].four.plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->engine[0].four.ecu.state),
            b->engine[0].four.ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),

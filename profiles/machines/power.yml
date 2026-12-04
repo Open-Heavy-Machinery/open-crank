@@ -1,0 +1,107 @@
+# The machine power (profiles/schema.yml; v0.7): the four generator sets of the
+# SHUREI II on one main switchboard. Shown in docs/parameters.md.
+otk-profile: 1
+kind: machine
+name: power
+description: "Four aux4s generator sets on the main switchboard msb; until the PMS comes (v0.7 step 4) the scenario drives the breakers and the sets hold their rated speed."
+
+bench:
+  engines:
+    - plant: {value: aux4s, provenance: Choice, note: "Generator set 1: engine and generator 1 of the switchboard msb."}
+      ecu: {value: aux4s, provenance: Choice}
+      level2: {value: null, provenance: Choice}
+      address: {value: 0x00, provenance: J1939, note: "Preferred address of Engine #1."}
+      name:
+        identity_number: {value: 1, provenance: Choice, note: "Unique among the nodes of a machine."}
+        manufacturer_code: {value: 2047, provenance: Choice, note: "As every machine (single.yml)."}
+        ecu_instance: {value: 0, provenance: Choice}
+        function_instance: {value: 0, provenance: Choice, note: "Tells the four sets apart: set 1 is 0, set 4 is 3."}
+        function: {value: 0, provenance: J1939, note: "Engine (function 0; AgIsoStack++ Function::Engine)."}
+        vehicle_system: {value: 0, provenance: Choice, note: "Unverified: no public source read sets it (docs/bus-interface.md)."}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 4, provenance: J1939, note: "Marine (AgIsoStack++ IndustryGroup::Marine)."}
+        arbitrary_address_capable: {value: false, provenance: Choice}
+      drives_pump: {value: false, provenance: Choice, note: "No hoist pump: the load is the generator (elec)."}
+    - plant: {value: aux4s, provenance: Choice, note: "Generator set 2: engine and generator 2 of the switchboard msb."}
+      ecu: {value: aux4s, provenance: Choice}
+      level2: {value: null, provenance: Choice}
+      address: {value: 0x01, provenance: Choice, note: "The address after the previous set. Unverified as a J1939 preferred address."}
+      name:
+        identity_number: {value: 2, provenance: Choice}
+        manufacturer_code: {value: 2047, provenance: Choice}
+        ecu_instance: {value: 0, provenance: Choice}
+        function_instance: {value: 1, provenance: Choice}
+        function: {value: 0, provenance: J1939}
+        vehicle_system: {value: 0, provenance: Choice}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 4, provenance: J1939}
+        arbitrary_address_capable: {value: false, provenance: Choice}
+      drives_pump: {value: false, provenance: Choice}
+    - plant: {value: aux4s, provenance: Choice, note: "Generator set 3: engine and generator 3 of the switchboard msb."}
+      ecu: {value: aux4s, provenance: Choice}
+      level2: {value: null, provenance: Choice}
+      address: {value: 0x02, provenance: Choice, note: "The address after the previous set. Unverified as a J1939 preferred address."}
+      name:
+        identity_number: {value: 3, provenance: Choice}
+        manufacturer_code: {value: 2047, provenance: Choice}
+        ecu_instance: {value: 0, provenance: Choice}
+        function_instance: {value: 2, provenance: Choice}
+        function: {value: 0, provenance: J1939}
+        vehicle_system: {value: 0, provenance: Choice}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 4, provenance: J1939}
+        arbitrary_address_capable: {value: false, provenance: Choice}
+      drives_pump: {value: false, provenance: Choice}
+    - plant: {value: aux4s, provenance: Choice, note: "Generator set 4: engine and generator 4 of the switchboard msb."}
+      ecu: {value: aux4s, provenance: Choice}
+      level2: {value: null, provenance: Choice}
+      address: {value: 0x03, provenance: Choice, note: "The address after the previous set. Unverified as a J1939 preferred address."}
+      name:
+        identity_number: {value: 4, provenance: Choice}
+        manufacturer_code: {value: 2047, provenance: Choice}
+        ecu_instance: {value: 0, provenance: Choice}
+        function_instance: {value: 3, provenance: Choice}
+        function: {value: 0, provenance: J1939}
+        vehicle_system: {value: 0, provenance: Choice}
+        vehicle_system_instance: {value: 0, provenance: Choice}
+        industry_group: {value: 4, provenance: J1939}
+        arbitrary_address_capable: {value: false, provenance: Choice}
+      drives_pump: {value: false, provenance: Choice}
+  address_claiming:
+    value: true
+    provenance: Choice
+    note: "Every engine claims its address at key-on, as on the two-engine machines (docs/bus-interface.md, Address claiming)."
+  pump:
+    value: null
+    provenance: Choice
+    note: No hoist pump.
+  elec:
+    value: msb
+    provenance: Choice
+    note: The main switchboard; generator N is engine N's.
+  step_ms:
+    value: 10
+    provenance: Choice
+    note: Physics step, as every machine's. tests/test_elec.c checks the synchronising coupling is stable at it.
+  pump_cmd_timeout_ms:
+    value: 200
+    provenance: Choice
+    note: Unused (no pump); kept at every machine's value.
+  eec1_period_ms:
+    value: 10
+    provenance: J1939
+    note: EEC1 rate given for engine speed.
+  eflp1_period_ms:
+    value: 500
+    provenance: J1939
+  et1_period_ms:
+    value: 1000
+    provenance: J1939
+  operator_period_ms:
+    value: 0
+    provenance: Choice
+    note: No operator panel (0 is never sent).
+  dm1_period_ms:
+    value: 1000
+    provenance: J1939
+    note: DM1 once a second, and at once when the active codes change (J1939-73).
