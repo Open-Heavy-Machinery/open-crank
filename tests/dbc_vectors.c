@@ -32,6 +32,7 @@
 #include <opencrank/machine_ctrl.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
+#include <opencrank/propulsion_ctrl.h>
 #include <opencrank/runtime/bench.h>
 #include <opencrank/runtime/loop.h>
 
@@ -380,5 +381,6 @@ int main(void) {
     printf("cycle,TSC1,%u\n", (unsigned)loop.mc_period_ms);        /* one TSC1 per controller step */
     printf("cycle,OC_PUMP_CMD,%u\n", (unsigned)loop.mc_period_ms); /* one OC_PUMP_CMD per controller step */
     printf("cycle,DM1_MC,%u\n", (unsigned)MC_DM1_PERIOD_MS);
+    printf("cycle,OC_ME_TELEGRAPH,%u\n", (unsigned)PC_TELEGRAPH_PERIOD_MS); /* the propulsion controller, v0.6 */
     return 0;
 }

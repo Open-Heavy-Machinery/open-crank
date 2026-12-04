@@ -140,7 +140,7 @@ Checked by: criterion F1 in the nine scenarios that end in FAULT and F2 in the f
 
 ## The vessel's engine control system (v0.6)
 
-Since v0.6 the requirements below cover the **simulated engine control system** of the two-stroke engine `s50me` (`sim/engine_ecs`, [parameters.md](parameters.md), "Its engine control system"), not the controller under test: they say what the engine does to protect itself, and what a propulsion controller can rely on. They are open-crank's design for a representative engine, not a classification society's rules or MAN's. The reference propulsion controller's own requirements come with it (v0.6, step 3), and the machine `vessel`'s scenarios check these on the bus (step 4).
+Since v0.6 the requirements below cover the **simulated engine control system** of the two-stroke engine `s50me` (`sim/engine_ecs`, [parameters.md](parameters.md), "Its engine control system"), not the controller under test: they say what the engine does to protect itself, and what a propulsion controller can rely on. They are open-crank's design for a representative engine, not a classification society's rules or MAN's. The reference propulsion controller's own requirements follow (SR-21 to SR-25), and the machine `vessel`'s scenarios check both on the bus (step 4).
 
 **The safe state at sea is not the crane's.** Cutting the fuel stops the ship's propulsion, and losing propulsion near a quay or in traffic can be the dangerous choice. So the engine shuts itself down only when running on would destroy it (overspeed, no lube oil); for everything else it slows down, or holds what it was told.
 
@@ -191,6 +191,50 @@ The control system gives fuel only while the shaft turns in the direction of the
 **Why.** Fuel injected against the rotation would fight the propeller and the shaft's momentum and load the running gear the wrong way. A direct-drive engine with a fixed-pitch propeller reverses by stopping and starting again.
 
 Checked by: unit test `test_reversal_never_fuels_against_rotation` (no step with fuel against the rotation, none while stopping) and the plant's `test_no_fuel_torque_against_rotation`.
+
+## The reference propulsion controller (v0.6)
+
+The bridge's remote control for the two-stroke engine (`portable/propulsion_ctrl`, `PC_DEFAULT_PARAMS`, [parameters.md](parameters.md)): the device under test of the machine `vessel`, as the reference machine controller is of the crane. It follows the bridge lever and sends the engine its order (OC_ME_TELEGRAPH); the engine control system does the rest (SR-15 to SR-20). Its states are STANDBY (after any start), CONTROL and FAULT; its safe state is **not** "stop": it follows the same reasoning as SR-18.
+
+### SR-21: Every telegraph carries a valid counter and checksum
+
+Every OC_ME_TELEGRAPH the controller sends, one every 100 ms, carries a message counter that grows by 1 per frame (15 wraps to 0) and the checksum over its bytes, counter and identifier.
+
+**Why.** It is what lets the engine refuse a corrupted order (SR-19).
+
+Checked by: unit test `test_telegraph_every_100_ms_with_counter_and_checksum`; the closed loop `test_closed_loop_with_the_engine` checks every telegraph the engine receives.
+
+### SR-22: The order stays within the engine's range
+
+The order is never above `max_ahead_rpm` (127 rpm) nor below minus `max_astern_rpm` (100 rpm), whatever the lever says, and a lever within `stop_band_rpm` (0.5 rpm) of zero orders exactly stop.
+
+**Why.** The engine's own limits are its last line; the controller must not ask beyond them.
+
+Checked by: unit test `test_order_within_the_engine_range`.
+
+### SR-23: No start the operator did not ask for
+
+After any start of the controller (a watchdog reset included), it orders stop until the lever has been seen at stop. After an engine shutdown it orders stop, and sends the engine's reset only while the lever is at stop and the reset button is pressed; it takes control again only once the engine has cleared the shutdown.
+
+**Why.** A restart, or the end of a shutdown, must not set the propeller turning on a lever left ahead: the operator moves the lever to stop first, as on a real telegraph.
+
+Checked by: unit tests `test_no_start_with_the_lever_left_ahead` and `test_engine_shutdown`; the closed loop `test_closed_loop_with_the_engine`.
+
+### SR-24: A lost engine status or lever does not cut propulsion
+
+When OC_ME_STATUS stops arriving for more than `status_timeout_ms` (500 ms), the controller enters FAULT and reports it, but keeps sending the lever's order. When OC_ME_BRIDGE stops arriving for more than `lever_timeout_ms` (500 ms), it enters FAULT and holds the lever's last position. A reset press leaves FAULT once the cause is gone.
+
+**Why.** On a ship, a controller that cannot see the engine, or has lost its lever, must not stop the ship on its own (as the engine does not, SR-18); it alarms, and the operator decides.
+
+Checked by: unit tests `test_lost_engine_status_does_not_cut_propulsion` and `test_lost_lever_holds_its_last_position`.
+
+### SR-25: The propulsion controller reports its own fault as DM1
+
+In FAULT, the controller's DM1 (every second, from `0x27`) has the red stop lamp on and one DTC, SPN 520224 + the fault number (FMI 31); outside FAULT, every lamp off and no DTC.
+
+**Why.** As SR-14 for the crane's controller: the bridge's alarm system learns of the controller's fault from its DM1.
+
+Checked by: unit tests `test_own_dm1`, `test_engine_shutdown` and `test_lost_engine_status_does_not_cut_propulsion`.
 
 ## What is not specified yet
 
