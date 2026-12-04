@@ -1,23 +1,26 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
- * @file vessel.c
- * @brief The machine `vessel`: the two-stroke engine, its control system and
- *        the propeller. See vessel.h.
+ * @file engine_two_stroke.c
+ * @brief The two-stroke engine behind the plant interface (engine.h, kind
+ *        OC_ENGINE_TWO_STROKE): the s50me plant and its engine control
+ *        system, on the vessel's bus (docs/bus-interface.md, "The two-stroke
+ *        engine's control interface").
  */
 
-#include <opencrank/runtime/vessel.h>
+#include "engine_kinds.h"
 
 #include <string.h>
 
 #include <opencrank/oc_me_msgs.h>
 
-void oc_vessel_init(OcVesselSim *v, const OcVesselConfig *cfg) {
+void oc_two_stroke_init(OcTwoStrokeSim *v, const OcVesselConfig *cfg) {
     memset(v, 0, sizeof(*v));
+    v->cfg = cfg;
     two_stroke_init(&v->plant, cfg->plant);
     engine_ecs_init(&v->ecs);
 }
 
-bool oc_vessel_rx(OcVesselSim *v, const OcSignals *sig, const J1939Frame *f) {
+bool oc_two_stroke_rx(OcTwoStrokeSim *v, const OcSignals *sig, const J1939Frame *f, uint32_t *accepted) {
     OcMeTelegraph t;
     if (!oc_decode_me_telegraph(f, &t)) {
         return false;
@@ -29,15 +32,12 @@ bool oc_vessel_rx(OcVesselSim *v, const OcSignals *sig, const J1939Frame *f) {
     } else {
         engine_ecs_order(&v->ecs, (double)t.speed_order_rpm, t.reset);
         v->telegraph_accepted++;
+        (*accepted)++;
     }
     return true;
 }
 
-double oc_vessel_heavy_factor(const OcVesselConfig *cfg, const OcSignals *sig) {
-    return (sig->prop_heavy_factor > 0.0) ? sig->prop_heavy_factor : propeller_heavy_curve_factor(cfg->propeller);
-}
-
-void oc_vessel_step(OcVesselSim *v, const OcVesselConfig *cfg, const OcSignals *sig, uint32_t step_ms) {
+void oc_two_stroke_control(OcTwoStrokeSim *v, const OcSignals *sig, uint32_t step_ms) {
     /* Faults the scenario sets on the engine itself. */
     if (sig->fault_start_air_lost) {
         v->plant.receiver_bar = 0.0; /* vented */
@@ -54,19 +54,23 @@ void oc_vessel_step(OcVesselSim *v, const OcVesselConfig *cfg, const OcSignals *
         .local_order_rpm = sig->local_order_rpm,
         .local_reset = sig->local_reset,
     };
-    engine_ecs_step(&v->ecs, cfg->ecs, &in, step_ms, &v->cmd);
+    engine_ecs_step(&v->ecs, v->cfg->ecs, &in, step_ms, &v->cmd);
     if (sig->fault_lube_oil_pumps) {
         v->cmd.lube_oil_pumps = false;
     }
-
-    /* The propeller loads the shaft; the plant answers. */
-    v->load_torque_nm =
-        propeller_torque_nm(cfg->propeller, v->plant.rpm, oc_vessel_heavy_factor(cfg, sig), sig->prop_emergence);
-    v->cmd.load_torque_nm = v->load_torque_nm;
-    two_stroke_step(&v->plant, cfg->plant, &v->cmd, (double)step_ms / 1000.0);
 }
 
-void oc_vessel_status_frame(const OcVesselSim *v, const OcVesselConfig *cfg, J1939Frame *f) {
+void oc_two_stroke_physics(OcTwoStrokeSim *v, double load_nm, double dt) {
+    v->load_torque_nm = load_nm;
+    v->cmd.load_torque_nm = load_nm;
+    two_stroke_step(&v->plant, v->cfg->plant, &v->cmd, dt);
+}
+
+bool oc_two_stroke_status_due(const OcTwoStrokeSim *v, const OcSignals *sig, uint32_t t_ms, J1939Frame *f) {
+    const uint32_t period = v->cfg->status_period_ms;
+    if (!sig->key_on || sig->fault_engine_tx_lost || period == 0U || (t_ms % period) != 0U) {
+        return false;
+    }
     const EngineEcs *e = &v->ecs;
     const OcMeStatus s = {
         .speed_valid = true,
@@ -85,5 +89,6 @@ void oc_vessel_status_frame(const OcVesselSim *v, const OcVesselConfig *cfg, J19
         .shutdown_cause = e->shutdown_cause,
         .slowdown_cause = e->slowdown_cause,
     };
-    oc_encode_me_status(&s, cfg->engine_address, f);
+    oc_encode_me_status(&s, v->cfg->engine_address, f);
+    return true;
 }

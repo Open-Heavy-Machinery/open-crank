@@ -163,12 +163,13 @@ kinds:
           rated_rpm: {type: real, unit: rpm, min: 1}
           light_running_margin: {type: real, min: 0, max: 0.5}
   # v0.6: the machine vessel, one two-stroke engine on a propeller. A kind of its
-  # own beside the machine kind (whose bench section has four-stroke engines and
-  # a pump), until the plant interface is extracted (ROADMAP v0.6).
+  # own beside the machine kind, whose bench section has four-stroke engines and
+  # a pump: the plant interface (sim/runtime/include/opencrank/runtime/engine.h)
+  # runs both, configured per kind (ARCHITECTURE §4.6).
   vessel:
     sections:
       vessel:
-        title: The machine vessel (sim/runtime/src/vessel.c)
+        title: The machine vessel (sim/runtime/src/engine_two_stroke.c, bench.c)
         c: {type: OcVesselConfig, name: "OC_VESSEL_{NAME}"}
         fields:
           plant: {type: ref, kind: two_stroke_engine, section: plant}

@@ -78,14 +78,14 @@ static void test_tsc1_reaches_engine_ecu(void) {
     OcBench b;
     oc_bench_init(&b, &OC_BENCH_SINGLE);
     start_engine(&b);
-    CHECK(b.engine[0].ecu.state == ECU_STATE_RUNNING);
+    CHECK(b.engine[0].four.ecu.state == ECU_STATE_RUNNING);
     for (int i = 0; i < 500; i++) {
         send_tsc1(&b, J1939_OVERRIDE_SPEED, 1500.0f);
         (void)run(&b, 10U);
     }
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
-    CHECK(b.engine[0].ecu.controlling_address == OC_ADDR_MACHINE_CTRL);
-    CHECK_NEAR(b.engine[0].plant.rpm, 1500.0, 5.0);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(b.engine[0].four.ecu.controlling_address == OC_ADDR_MACHINE_CTRL);
+    CHECK_NEAR(b.engine[0].four.plant.rpm, 1500.0, 5.0);
 
     /* A TSC1 addressed to another engine is not ours. */
     OcBench c;
@@ -96,7 +96,7 @@ static void test_tsc1_reaches_engine_ecu(void) {
     j1939_encode_tsc1(&m, OC_ADDR_MACHINE_CTRL, 0x01, &f);
     oc_bench_rx(&c, &f);
     (void)run(&c, 10U);
-    CHECK(c.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(c.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
 }
 
 static void test_mc_frames_lost(void) {
@@ -107,7 +107,7 @@ static void test_mc_frames_lost(void) {
     send_tsc1(&b, J1939_OVERRIDE_SPEED, 1500.0f);
     (void)run(&b, 10U);
     CHECK(b.rx_dropped == 1U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
 }
 
 /* The engine link delays the engine's frames, not the operator panel's. */
@@ -133,9 +133,9 @@ static void test_mc_link_delay(void) {
     (void)run(&b, 10U); /* the link takes the new value at the start of a step */
     send_tsc1(&b, J1939_OVERRIDE_SPEED, 1500.0f);
     (void)run(&b, 30U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     (void)run(&b, 30U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
     CHECK(b.rx_frames == 1U);
 }
 
@@ -148,7 +148,7 @@ static void test_mc_link_bus_off(void) {
     (void)run(&b, 10U);
     send_tsc1(&b, J1939_OVERRIDE_SPEED, 1500.0f);
     (void)run(&b, 10U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     CHECK(b.mc_link.bus_off_lost == 1U);
     CHECK(b.rx_frames == 0U);
 }
@@ -165,16 +165,16 @@ static void test_tsc1_integrity_checked(void) {
     f.data[2] ^= 0xFFU; /* the speed's high byte: 1500 rpm would read as 6716 */
     oc_bench_rx(&b, &f);
     (void)run(&b, 10U);
-    CHECK(b.engine[0].tsc1_rejected == 1U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(b.engine[0].four.tsc1_rejected == 1U);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
 
     j1939_encode_tsc1(&m, OC_ADDR_MACHINE_CTRL, J1939_ADDR_ENGINE_1, &f);
     oc_bench_rx(&b, &f); /* intact: accepted */
     oc_bench_rx(&b, &f); /* same counter again: refused */
     (void)run(&b, 10U);
-    CHECK(b.engine[0].tsc1_rejected == 2U);
+    CHECK(b.engine[0].four.tsc1_rejected == 2U);
     CHECK(b.rx_frames == 1U);
-    CHECK(b.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(b.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
 }
 
 static void test_pump_command_times_out(void) {

@@ -40,8 +40,8 @@ static void usage(void) {
 
 static void print_status(const OcLoop *l) {
     const OcBench *b = &l->bench;
-    if (b->cfg->vessel != NULL) {
-        const OcVesselSim *v = &b->vessel;
+    if (oc_bench_machine_kind(b->cfg) == OC_ENGINE_TWO_STROKE) {
+        const OcTwoStrokeSim *v = &b->engine[0].two;
         printf("[%6.2fs] rpm %7.2f | fuel index %5.1f %% | load %9.0f Nm | ECS %-8s | PC %-7s %s\n",
                oc_bench_time_s(b), v->plant.rpm, v->plant.fuel_index_pct, v->load_torque_nm,
                oc_me_state_name(v->ecs.state), oc_pc_state_name(l->pc.state),
@@ -49,8 +49,8 @@ static void print_status(const OcLoop *l) {
         return;
     }
     printf("[%6.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s%s | MC %-11s %s\n",
-           oc_bench_time_s(b), b->engine[0].plant.rpm, b->engine[0].plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->engine[0].ecu.state),
-           b->engine[0].ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),
+           oc_bench_time_s(b), b->engine[0].four.plant.rpm, b->engine[0].four.plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->engine[0].four.ecu.state),
+           b->engine[0].four.ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),
            (l->mc.state == MC_STATE_FAULT) ? mc_fault_name(l->mc.fault) : "");
 }
 
@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
     while (!oc_bench_scenario_done(&g_loop.bench)) {
         oc_loop_step(&g_loop);
         if (trace != NULL) {
-            if (g_loop.bench.cfg->vessel != NULL) {
+            if (oc_bench_machine_kind(g_loop.bench.cfg) == OC_ENGINE_TWO_STROKE) {
                 oc_trace_row_vessel(&tr, &g_loop.bench, &g_loop.pc);
             } else {
                 oc_trace_row(&tr, &g_loop.bench, &g_loop.mc);

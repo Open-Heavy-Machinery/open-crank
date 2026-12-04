@@ -3,11 +3,14 @@
  * @file bench.h
  * @brief The simulated machine as seen from the CAN bus.
  *
- * The bench owns the machine's engines (each a plant and a simulated engine
- * ECU) and the hoist pump. It decodes the frames a Level 1 device under test
- * sends (TSC1, OC_PUMP_CMD), advances the physics by one fixed step, and
- * returns the frames the simulated machine transmits (EEC1, ET1, EFL/P1, DM1,
- * OC_OPERATOR).
+ * The bench owns the machine's engines (engine.h: each a plant, its control
+ * unit and what it says on the bus) and what is around them: the loads they
+ * turn (the hoist pump, the propeller), the operator's or the bridge's panel,
+ * the links and time. It hands the frames a Level 1 device under test sends
+ * to the engines (TSC1, OC_ME_TELEGRAPH) or takes them itself (OC_PUMP_CMD),
+ * advances the physics by one fixed step, and returns the frames the
+ * simulated machine transmits (EEC1, ET1, EFL/P1, DM1 or OC_ME_STATUS through
+ * each engine's link; OC_OPERATOR or OC_ME_BRIDGE directly).
  *
  * Engines (v0.5): a machine has one or more (OcBenchConfig.engines). Engine
  * A (index 0) answers to the unprefixed signals (key_on, fault.engine_*,
@@ -24,10 +27,9 @@
  * reference controller's NAME, as another node taking its address would.
  *
  * The machine vessel (v0.6, vessel.h): a configuration with `vessel` set has
- * no engines[] and no pump; the bench hands its frames and its steps to
- * vessel.c, sends the engine's OC_ME_STATUS through the engine link and the
- * bridge lever's OC_ME_BRIDGE directly. Built beside the four-stroke machines
- * on purpose; the plant interface is extracted later (ROADMAP v0.6).
+ * no engines[] and no pump. Its one engine is a two-stroke (engine.h, kind
+ * OC_ENGINE_TWO_STROKE) on the engine link, with the propeller on its shaft;
+ * the bench sends the bridge lever's OC_ME_BRIDGE directly.
  *
  * Time: the bench owns simulated time as an integer millisecond count and
  * never reads a clock. Whoever calls oc_bench_step() decides how fast time
@@ -49,21 +51,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <opencrank/engine_ecu.h>
 #include <opencrank/j1939.h>
-#include <opencrank/j1939_81.h>
-#include <opencrank/l2/plant_l2.h>
 #include <opencrank/loads/hydraulic_pump.h>
-#include <opencrank/plant.h>
+#include <opencrank/runtime/engine.h>
 #include <opencrank/runtime/scenario.h>
 #include <opencrank/runtime/signals.h>
 #include <opencrank/runtime/vessel.h>
-#include <opencrank/j1939_diag_tx.h>
 #include <opentick/framelog.h>
 #include <opentick/link.h>
 #include <opentick/player.h>
 
-/** @brief What the bench simulates, and how. */
 /** @brief What the frame log needs about a frame the bench puts on the bus. */
 typedef struct {
     OtkNs t;             /**< logical time: the step that sent it (it may have waited in the engine link) */
@@ -81,9 +78,6 @@ typedef struct {
 /** @brief The most engines a machine may have. */
 #define OC_BENCH_MAX_ENGINES 2U
 
-/** @brief How long an engine waits after its Address Claimed before anything else [ms] (J1939-81). */
-#define OC_BENCH_CLAIM_WAIT_MS 250U
-
 /**
  * @brief The NAME the bench claims the controller's address 0x27 with, on
  *        test.mc_address_claim: the reference controller's (MC_NAME_DEFAULT)
@@ -94,17 +88,8 @@ typedef struct {
 /** @brief The address it claims: the reference controller's. */
 #define OC_BENCH_TEST_CLAIM_ADDRESS 0x27U
 
-/** @brief One engine of a machine. */
-typedef struct {
-    const PlantParams *plant;
-    const EngineEcuParams *ecu;     /**< its source_address is replaced by address */
-    const OcL2Params *level2;       /**< NULL: no Level 2 numbers (SIL only) */
-    uint8_t address;                /**< preferred source address */
-    J1939Name name;                 /**< its J1939 NAME */
-    bool drives_pump;               /**< this engine turns the hoist pump */
-} OcBenchEngine;
-
-typedef struct {
+/** @brief What the bench simulates, and how. */
+typedef struct OcBenchConfig {
     const OcBenchEngine *engines;   /**< engine A first */
     size_t n_engines;               /**< 1 .. OC_BENCH_MAX_ENGINES; 0 for the vessel */
     const OcVesselConfig *vessel;   /**< the machine vessel (v0.6): its engine instead of engines[]; NULL otherwise */
@@ -129,52 +114,12 @@ typedef struct {
 /** @brief The reference configuration: one d936la6, the hoist pump (profiles/machines/single.yml). */
 extern const OcBenchConfig OC_BENCH_SINGLE;
 
-/** @brief An engine's J1939-81 claim. */
-typedef enum {
-    OC_CLAIM_NONE = 0, /**< key off, or a machine without claiming */
-    OC_CLAIM_WAITING,  /**< Address Claimed sent; silent until OC_BENCH_CLAIM_WAIT_MS have passed */
-    OC_CLAIM_CLAIMED,  /**< holds its address */
-    OC_CLAIM_LOST      /**< sent Cannot Claim: silent until key-off */
-} OcClaimState;
-
-/** @brief One engine of the bench: its physics, its ECU, its link and what it sends. */
-typedef struct {
-    const OcBenchEngine *cfg;
-    EngineEcuParams ecu_params;   /**< cfg->ecu, with this engine's address */
-    uint64_t name;                /**< cfg->name, packed */
-    PlantState plant;
-    EngineEcu ecu;
-    OtkLink link;                 /**< engine -> controller (fault.link.engine.* or fault.link.engine2.*) */
-    const char *link_name;        /**< "engine" or "engine2", for the frame log */
-
-    uint32_t tsc1_rejected;       /**< TSC1 refused by the ECU: wrong checksum or repeated counter (SPN 4207/4206) */
-    bool tsc1_counter_seen;
-    uint8_t tsc1_counter;         /**< message counter of the last TSC1 accepted */
-
-    /* J1939-81 (machines with address_claiming) */
-    OcClaimState claim;
-    uint32_t claim_ms;            /**< when its first Address Claimed went out */
-    bool key_was_on;
-    bool claim_due;               /**< send Address Claimed at the next step (a Request, a conflict won) */
-    bool cannot_claim_due;        /**< send Cannot Claim at the next step */
-
-    /* Its DM1 (fault.engine_dtc_* or engine2.fault.engine_dtc_*): what was last sent, and a BAM in progress. */
-    bool dm1_sent;
-    bool dm1_red;
-    bool dm1_amber;
-    bool dm1_pending;                        /**< a DM1 is due but a BAM is still being sent */
-    J1939Frame bam[J1939_TP_MAX_PACKETS + 1U];
-    uint8_t bam_n;                           /**< frames of the BAM in progress (TP.CM included) */
-    uint8_t bam_next;                        /**< next one to send */
-    uint32_t bam_next_ms;                    /**< when */
-} OcBenchEngineSim;
-
 typedef struct {
     const OcBenchConfig *cfg;
     OcSignals sig;               /**< operator, environment and fault-injection inputs */
     OtkPlayer player;            /**< optional scenario: drives sig over time */
 
-    OcBenchEngineSim engine[OC_BENCH_MAX_ENGINES]; /**< engine A is engine[0] */
+    OcEngine engine[OC_BENCH_MAX_ENGINES]; /**< engine A is engine[0]; the vessel's one engine too */
     bool test_claim_was_on;      /**< test.mc_address_claim at the last step: its claim goes out on 0 -> 1 */
     size_t n_engines;
     HydraulicPumpState pump;
@@ -192,16 +137,12 @@ typedef struct {
     /**
      * Transport faults (opentick/link.h), driven by the fault.link.* signals.
      * mc: what the controller sends to the machine (TSC1, OC_PUMP_CMD), applied
-     * in oc_bench_rx(). Each engine's link (OcBenchEngineSim.link): what that
+     * in oc_bench_rx(). Each engine's link (OcEngine.link): what that
      * engine sends to the controller, applied in oc_bench_step(); the operator
      * panel's frames do not pass through it. No filters: a fault applies to
      * every frame of its direction. With no fault set, every link is transparent.
      */
     OtkLink mc_link;
-
-    /* The machine vessel (v0.6): its engine, and the link of what it sends. */
-    OcVesselSim vessel;
-    OtkLink vessel_link;
 
     /* Frame log (optional): the bus times of the frames in the mc link. */
     OtkFrameLog *frames;
@@ -262,8 +203,11 @@ const OcBenchConfig *oc_bench_machine(const char *name);
 /** @brief The machines oc_bench_machine() knows, comma-separated, for usage messages. */
 const char *oc_bench_machine_names(void);
 
-/** @brief The machine's name for reports: engine A's plant, or the vessel's. */
+/** @brief The machine's name for reports: engine A's plant. */
 const char *oc_bench_name(const OcBench *b);
+
+/** @brief The kind of the machine's engines (all of one kind): it decides the device under test's protocol. */
+OcEngineKind oc_bench_machine_kind(const OcBenchConfig *cfg);
 
 /** @brief Simulated time in seconds. */
 double oc_bench_time_s(const OcBench *b);
