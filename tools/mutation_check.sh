@@ -73,6 +73,7 @@ PLANT2S=sim/plants/s50me/src/two_stroke.c
 PROP=sim/loads/src/propeller.c
 ECS=sim/engine_ecs/src/engine_ecs.c
 MECODEC=portable/j1939/src/oc_me_msgs.c
+PC=portable/propulsion_ctrl/src/propulsion_ctrl.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
     "if (rpm > 0.0) {" "if (rpm >= 0.0) {"
@@ -121,6 +122,20 @@ mutate "engine control: starts with no air in the receiver" $ECS \
     "                if (in->receiver_bar < p->start_air_min_bar) {" "                if (false) {"
 mutate "engine control: a held reset counts as a new press" $ECS \
     "const bool reset_edge = reset && !e->reset_prev;" "const bool reset_edge = reset;"
+mutate "propulsion controller: the telegraph's counter does not move (SR-21)" $PC \
+    "        c->counter = (uint8_t)((c->counter + 1U) & 0x0FU);" "        (void)0;"
+mutate "propulsion controller: the order beyond the engine's range (SR-22)" $PC \
+    "o = pc_clampf(c->lever_rpm, -c->p->max_astern_rpm, c->p->max_ahead_rpm);" "o = c->lever_rpm;"
+mutate "propulsion controller: control at power-up with the lever ahead (SR-23)" $PC \
+    "if (status_ok && !shutdown && lever_ok && pc_lever_at_stop(c)) {" "if (status_ok && !shutdown && lever_ok) {"
+mutate "propulsion controller: the engine's reset with the lever ahead (SR-23)" $PC \
+    "            reset = c->reset_pressed && pc_lever_at_stop(c); /* the engine resets only once stopped */" "            reset = c->reset_pressed;"
+mutate "propulsion controller: a lost status cuts propulsion (SR-24)" $PC \
+    "            order = pc_lever_order(c); /* lost status or lever: propulsion is not cut; the lever is held */" "            order = 0.0f;"
+mutate "propulsion controller: no red lamp in its DM1 (SR-25)" $PC \
+    "dm1.red_stop = fault ? J1939_LAMP_ON : J1939_LAMP_OFF;" "dm1.red_stop = J1939_LAMP_OFF;"
+mutate "propulsion controller: a lost lever is not a fault (SR-24)" $PC \
+    "            pc_enter_fault(c, PC_FAULT_LEVER_LOST);" "            (void)0;"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
     "(uint64_t)r->inc * (start_tick - j64 * OC_L2_STEP_TICKS)" "0u"
 mutate "L2 plant: the accumulator gains one tick less per step than the bridge" $L2 \

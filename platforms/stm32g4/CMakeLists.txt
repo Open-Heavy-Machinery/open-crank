@@ -9,7 +9,8 @@
 # oc-stm32g4-demo-claim.elf/.bin/.map (the same, claiming its address; v0.5) and
 # oc-stm32g4-echo.elf/.bin/.map (the round-trip echo) and
 # oc-stm32g4-wirecheck.elf/.bin/.map (the Level 2 harness check) and
-# oc-stm32g4-ecu.elf/.bin/.map (the Level 2 reference engine ECU).
+# oc-stm32g4-ecu.elf/.bin/.map (the Level 2 reference engine ECU) and
+# oc-stm32g4-propulsion.elf/.bin/.map (the reference propulsion controller; v0.6).
 #
 # ST's CMSIS and HAL are downloaded at configure time from STMicroelectronics'
 # repositories, pinned by tag and SHA-256, and never copied into this
@@ -120,6 +121,9 @@ oc_firmware(oc-stm32g4-echo ${CMAKE_CURRENT_SOURCE_DIR}/echo/main.c)
 oc_firmware(oc-stm32g4-wirecheck ${CMAKE_CURRENT_SOURCE_DIR}/wirecheck/main.c)
 # The Level 2 reference engine ECU (ecu/main.c, portable/engine_ecu).
 oc_firmware(oc-stm32g4-ecu ${CMAKE_CURRENT_SOURCE_DIR}/ecu/main.c opencrank_portable)
+# The reference propulsion controller for the machine vessel (v0.6,
+# propulsion/main.c, portable/propulsion_ctrl). Built only, not yet run on the board.
+oc_firmware(oc-stm32g4-propulsion ${CMAKE_CURRENT_SOURCE_DIR}/propulsion/main.c opencrank_portable)
 # Test build only: the ECU with the injector width fixed at 20 % fuel instead of
 # the governor's, for the injection check at a constant bridge speed
 # (tools/board/ecucheck.py). Never the reference.

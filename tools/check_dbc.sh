@@ -49,6 +49,7 @@ mutate "Address Claimed's arbitrary-address bit in the reserved bit" 's/SG_ Arbi
 mutate "the Request's PGN one byte short" 's/SG_ RequestedPGN : 0|24@1+/SG_ RequestedPGN : 0|16@1+/'
 mutate "OC_ME_TELEGRAPH's speed order without its offset" 's/SG_ SpeedOrder : 0|16@1+ (0.01,-320)/SG_ SpeedOrder : 0|16@1+ (0.01,0)/'
 mutate "OC_ME_STATUS's shutdown flag in the slowdown's bits" 's/SG_ Shutdown : 40|2@1+/SG_ Shutdown : 42|2@1+/'
+mutate "OC_ME_TELEGRAPH period not the controller's" 's/BA_ "GenMsgCycleTime" BO_ 2365534247 100;/BA_ "GenMsgCycleTime" BO_ 2365534247 50;/'
 mutate "OC_ME_BRIDGE's lever with the wrong scale" 's/SG_ LeverOrder : 0|16@1+ (0.01,-320)/SG_ LeverOrder : 0|16@1+ (0.1,-320)/'
 
 echo

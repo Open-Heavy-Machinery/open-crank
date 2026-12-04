@@ -125,6 +125,22 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | speed | over the last 20 tooth positions (120°) | Choice | One firing interval of a six-cylinder engine: no cylinder ripple, a new value every tooth. |
 | EEC1 torque | the fuel %, as both driver's demand and actual | Choice | The ECU has no torque model; fuel % is the closest it knows. |
 
+## Reference propulsion controller (`portable/propulsion_ctrl/src/propulsion_ctrl.c`, `PC_DEFAULT_PARAMS`, v0.6)
+
+The bridge's remote control for the two-stroke engine `s50me` ([safety.md](safety.md), SR-21 to SR-25).
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `source_address` | 0x27 | Choice | The device under test's address, as the machine controller's on the other machines. |
+| `engine_address` | 0x00 | Choice | The engine control system's address on the machine `vessel`. |
+| `status_timeout_ms` | 500 ms | Choice | Five missed OC_ME_STATUS periods (100 ms). |
+| `lever_timeout_ms` | 500 ms | Choice | Five missed OC_ME_BRIDGE periods (100 ms). |
+| `max_ahead_rpm` | 127 rpm | Derived | The engine control system's `max_ahead_rpm` (`s50me`, the rated speed). |
+| `max_astern_rpm` | 100 rpm | Derived | The engine control system's `max_astern_rpm` (an Estimate there). |
+| `stop_band_rpm` | 0.5 rpm | Choice | A lever this close to zero is at stop. |
+| telegraph period (`PC_TELEGRAPH_PERIOD_MS`) | 100 ms | Choice | OC_ME_TELEGRAPH's period in `docs/bus-interface.md`. |
+| DM1 period (`PC_DM1_PERIOD_MS`) | 1000 ms | J1939 | As the machine controller's. |
+
 ## Hydraulic hoist pump (`profiles/loads/hoist.yml`; the model is `sim/loads/src/hydraulic_pump.c`)
 
 <!-- profile:hoist.pump -->

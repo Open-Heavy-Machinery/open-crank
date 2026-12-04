@@ -14,7 +14,8 @@ files are merged by function name.
 Roots are the public functions of portable/machine_ctrl (mc_init,
 mc_init_after_watchdog, mc_handle_frame, mc_step and mc_clear_fault) and of
 portable/engine_ecu (the wheel's ecu_wheel_*, run in the capture interrupt,
-and the governor's ecu_init, ecu_handle_frame, ecu_step and ecu_width_ticks),
+and the governor's ecu_init, ecu_handle_frame, ecu_step and ecu_width_ticks) and
+of portable/propulsion_ctrl (pc_init, pc_handle_frame and pc_step, v0.6),
 unless --roots names others (the ECU firmware's TIM2_IRQHandler, in CI).
 The worst-case stack of a
 function is its own stack plus the largest worst-case stack among the
@@ -34,7 +35,8 @@ import sys
 
 ROOTS = ("mc_init", "mc_init_after_watchdog", "mc_handle_frame", "mc_step", "mc_clear_fault",
          "ecu_wheel_init", "ecu_wheel_tooth", "ecu_wheel_cam", "ecu_wheel_poll", "ecu_wheel_set_width",
-         "ecu_wheel_status", "ecu_init", "ecu_handle_frame", "ecu_step", "ecu_width_ticks")
+         "ecu_wheel_status", "ecu_init", "ecu_handle_frame", "ecu_step", "ecu_width_ticks",
+         "pc_init", "pc_handle_frame", "pc_step")
 ALLOWED_EXTERNAL = {"memcpy", "memmove", "memset", "memcmp"}
 INDIRECT = "__indirect_call"
 
