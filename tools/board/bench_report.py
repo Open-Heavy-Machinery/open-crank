@@ -4,7 +4,8 @@
 
 Reads what bench.sh left in a run directory (meta.txt, rtt.txt, one
 <scenario>.txt per acceptance scenario, and one <scenario>.mc_step.txt with
-the worst observed mc_step) and the reference bench, writes
+the worst observed mc_step, or <scenario>.pc_step.txt with the propulsion
+controller's pc_step on the vessel) and the reference bench, writes
 report.md in the same directory, prints it, and exits:
 
   0  the bench matches the reference: round trip within its limits, every
@@ -83,17 +84,25 @@ def read_scenario(path):
     return res
 
 
-def read_mc_step(path):
-    """Cycles from <scenario>.mc_step.txt, or None if missing or unavailable."""
-    try:
-        with open(path) as f:
-            for line in f:
-                k, _, v = line.strip().partition("=")
-                if k == "mc_step_cycles_max" and v.isdigit():
-                    return int(v)
-    except OSError:
-        pass
-    return None
+# The controller's step whose worst time bench.sh reads: the machine
+# controller's mc_step, or the propulsion controller's pc_step (v0.6, vessel).
+STEP_FNS = ("mc_step", "pc_step")
+
+
+def read_step(run_dir, name):
+    """(function, cycles) from <scenario>.mc_step.txt or .pc_step.txt; cycles is
+    None if unavailable; (None, None) if neither file exists."""
+    for fn in STEP_FNS:
+        try:
+            with open(os.path.join(run_dir, "%s.%s.txt" % (name, fn))) as f:
+                for line in f:
+                    k, _, v = line.strip().partition("=")
+                    if k == fn + "_cycles_max":
+                        return fn, (int(v) if v.isdigit() else None)
+            return fn, None
+        except OSError:
+            continue
+    return None, None
 
 
 def fmt_us(cycles):
@@ -164,17 +173,19 @@ def main(argv):
     out.append("Each scenario after a software reset of the board. Reactions in ms, with the reference bench's "
                "in brackets; a reaction matches when it is within one %d ms step of the reference." % STEP_MS)
     out.append("")
-    out.append("| Scenario | Result | Late steps | Reactions (reference) | mc_step max (cycles, µs) |")
+    names = [s for s in args.scenarios.split(",") if s]
+    step_fn = next((fn for fn in (read_step(args.run_dir, n)[0] for n in names) if fn), "mc_step")
+    out.append("| Scenario | Result | Late steps | Reactions (reference) | %s max (cycles, µs) |" % step_fn)
     out.append("|---|---|---|---|---|")
     worst = None  # (cycles, scenario)
-    for name in [s for s in args.scenarios.split(",") if s]:
+    for name in names:
         path = os.path.join(args.run_dir, name + ".txt")
         if not os.path.exists(path):
             out.append("| `%s` | not run | | | |" % name)
             problems.append("%s: not run" % name)
             continue
         r = read_scenario(path)
-        cycles = read_mc_step(os.path.join(args.run_dir, name + ".mc_step.txt"))
+        cycles = read_step(args.run_dir, name)[1]
         if cycles is not None and (worst is None or cycles > worst[0]):
             worst = (cycles, name)
         mc_step = "%d, %s" % (cycles, fmt_us(cycles)) if cycles is not None else "not read"
@@ -205,14 +216,14 @@ def main(argv):
         out.append("| `%s` | %s | %s | %s | %s |" % (name, result, r["late"], ", ".join(reactions), mc_step))
     out.append("")
     if worst is None:
-        out.append("worst observed mc_step: not read")
+        out.append("worst observed %s: not read" % step_fn)
     else:
-        out.append("worst observed mc_step: %d cycles (%s µs, %.2f %% of the %d ms period), in `%s`" % (
-            worst[0], fmt_us(worst[0]), 100.0 * worst[0] / (CPU_HZ * STEP_MS / 1000.0), STEP_MS, worst[1]))
+        out.append("worst observed %s: %d cycles (%s µs, %.2f %% of the %d ms period), in `%s`" % (
+            step_fn, worst[0], fmt_us(worst[0]), 100.0 * worst[0] / (CPU_HZ * STEP_MS / 1000.0), STEP_MS, worst[1]))
     out.append("")
-    out.append("mc_step max: the demo's `mc_step_cycles_max` (DWT cycle counter at %d MHz), read with OpenOCD "
+    out.append("%s max: the firmware's `%s_cycles_max` (DWT cycle counter at %d MHz), read with OpenOCD "
                "after the scenario without halting the core. It is the worst observed time, not a proven bound, "
-               "and it is not a criterion of BENCH OK." % (CPU_HZ // 1_000_000))
+               "and it is not a criterion of BENCH OK." % (step_fn, step_fn, CPU_HZ // 1_000_000))
     out.append("")
 
     out.append("## Verdict")
