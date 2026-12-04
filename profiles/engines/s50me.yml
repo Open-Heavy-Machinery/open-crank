@@ -139,3 +139,106 @@ plant:
     value: 2
     provenance: Estimate
     note: Time constant of the lube-oil pressure.
+
+ecs:
+  firing_rpm:
+    value: 20
+    provenance: Estimate
+    note: >-
+      Start air off and fuel on above this speed. MAN gives an ME engine's minimum running speed as
+      about 15–20 % of L1 speed (199 06 11): 19–25 rpm here, taking 127 rpm as L1. Below the 27.8 rpm
+      start air reaches on the heavy propeller curve.
+  max_start_s:
+    value: 10
+    provenance: Estimate
+    note: A start that has not fired in 10 s is abandoned and blocked until the order returns to stop.
+  start_fuel_pct:
+    value: 25
+    provenance: Estimate
+    note: Fuel index the governor starts from when the engine fires.
+  start_air_min_bar:
+    value: 15
+    provenance: Derived
+    note: The plant's `receiver_min_bar`, below which start air gives no torque.
+  reverse_rpm:
+    value: 15
+    provenance: Estimate
+    note: >-
+      Below this speed, with the order reversed, start air in the new direction brakes the shaft and
+      turns it the other way. No figure read.
+  stopped_rpm:
+    value: 0.5
+    provenance: Choice
+    note: The shaft counts as stopped below this speed.
+  min_order_rpm:
+    value: 25
+    provenance: Estimate
+    note: Lowest running setpoint ("dead slow"), above the firing speed and at the top of MAN's 15–20 % of L1.
+  max_ahead_rpm:
+    value: 127
+    provenance: Derived
+    note: The rated speed (ClassNK register).
+  max_astern_rpm:
+    value: 100
+    provenance: Estimate
+    note: Astern speeds are lower than ahead on most ships; about 80 % of the rated speed is assumed. No figure read.
+  ramp_rpm_per_s:
+    value: 2
+    provenance: Estimate
+    note: >-
+      Load programme: the setpoint rises or falls 2 rpm a second, about a minute from dead slow to full.
+      A real load programme is slower near full load; this one is linear. No figure read.
+  barred_low_rpm:
+    value: 50
+    provenance: Estimate
+    note: >-
+      A barred speed range, never held: a real one comes from the shafting's torsional vibration
+      calculation, which was not found. 50–60 rpm is a placeholder that makes the behaviour testable.
+  barred_high_rpm:
+    value: 60
+    provenance: Estimate
+    note: See above.
+  kp_pct_per_rpm:
+    value: 1.0
+    provenance: Estimate
+    note: Governor proportional gain, tuned on the plant and the heavy propeller curve (tests/test_engine_ecs.c).
+  ki_pct_per_rpm_s:
+    value: 0.5
+    provenance: Estimate
+    note: Governor integral gain, tuned with the entry above.
+  blowers_on_below_pct:
+    value: 25
+    provenance: Estimate
+    note: >-
+      Blowers on below this fuel index while running. MAN's thresholds are in the project guide's
+      Chapter 14, which was not read.
+  blowers_off_above_pct:
+    value: 35
+    provenance: Estimate
+    note: Blowers off above this fuel index; the gap keeps them from cycling.
+  overspeed_rpm:
+    value: 138
+    provenance: Estimate
+    note: >-
+      Shutdown above this speed, about 9 % above the rated speed and above the 105 % that MAN allows for
+      continuous running (199 06 11). The engine's real setting was not read.
+  lube_oil_min_kpa:
+    value: 150
+    provenance: Estimate
+    note: Shutdown below this lube-oil pressure while running; 60 % of the plant's 250 kPa. No figure read.
+  coolant_slowdown_c:
+    value: 95
+    provenance: Estimate
+    note: Slowdown above this jacket-water temperature, 5 °C above the plant's 90 °C at full load. No figure read.
+  coolant_reset_c:
+    value: 90
+    provenance: Estimate
+    note: The slowdown ends below this temperature.
+  slowdown_rpm:
+    value: 80
+    provenance: Estimate
+    note: Highest setpoint during a slowdown, about 63 % of the rated speed. No figure read.
+  order_timeout_ms:
+    value: 500
+    provenance: Choice
+    note: Five periods of OC_ME_TELEGRAPH (100 ms); an order older than this counts as lost.

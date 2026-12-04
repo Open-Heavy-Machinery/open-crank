@@ -20,6 +20,7 @@ c:
     - opencrank/loads/hydraulic_pump.h
     - opencrank/plants/two_stroke.h
     - opencrank/loads/propeller.h
+    - opencrank/engine_ecs.h
     - opencrank/j1939_81.h
     - opencrank/runtime/bench.h
 kinds:
@@ -126,6 +127,32 @@ kinds:
           coolant_tau_s: {type: real, unit: s, min: 0}
           oil_nominal_kpa: {type: real, unit: kPa, min: 0}
           oil_tau_s: {type: real, unit: s, min: 0}
+      ecs:
+        title: The simulated engine control system (sim/engine_ecs/src/engine_ecs.c)
+        c: {type: EngineEcsParams, name: "ENGINE_ECS_{NAME}"}
+        fields:
+          firing_rpm: {type: real, unit: rpm, min: 0}
+          max_start_s: {type: real, unit: s, min: 0}
+          start_fuel_pct: {type: real, unit: "%", min: 0, max: 100}
+          start_air_min_bar: {type: real, unit: bar, min: 0}
+          reverse_rpm: {type: real, unit: rpm, min: 0}
+          stopped_rpm: {type: real, unit: rpm, min: 0}
+          min_order_rpm: {type: real, unit: rpm, min: 0}
+          max_ahead_rpm: {type: real, unit: rpm, min: 0}
+          max_astern_rpm: {type: real, unit: rpm, min: 0}
+          ramp_rpm_per_s: {type: real, unit: rpm/s, min: 0}
+          barred_low_rpm: {type: real, unit: rpm, min: 0}
+          barred_high_rpm: {type: real, unit: rpm, min: 0}
+          kp_pct_per_rpm: {type: real, unit: "%/rpm", min: 0}
+          ki_pct_per_rpm_s: {type: real, unit: "%/(rpm·s)", min: 0}
+          blowers_on_below_pct: {type: real, unit: "%", min: 0, max: 100}
+          blowers_off_above_pct: {type: real, unit: "%", min: 0, max: 100}
+          overspeed_rpm: {type: real, unit: rpm, min: 0}
+          lube_oil_min_kpa: {type: real, unit: kPa, min: 0}
+          coolant_slowdown_c: {type: real, unit: °C}
+          coolant_reset_c: {type: real, unit: °C}
+          slowdown_rpm: {type: real, unit: rpm, min: 0}
+          order_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
   propeller:
     sections:
       propeller:

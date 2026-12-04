@@ -12,6 +12,8 @@ set(OC_TESTS
     test_l2_loop
     test_hydraulic_pump
     test_two_stroke
+    test_engine_ecs
+    test_oc_me_msgs
     test_propeller
     test_engine_ecu
     test_bench

@@ -138,6 +138,60 @@ In FAULT, the controller reports its fault as DM1 within 1.1 s: red stop lamp on
 
 Checked by: criterion F1 in the nine scenarios that end in FAULT and F2 in the five with a fault reset, through the observables `dm1_red_stop` and `dm1_spn`; unit tests `test_own_dm1` (lamps, SPN, period, the frame budget of `mc_step`) and `test_accept_dm1` (the observables).
 
+## The vessel's engine control system (v0.6)
+
+Since v0.6 the requirements below cover the **simulated engine control system** of the two-stroke engine `s50me` (`sim/engine_ecs`, [parameters.md](parameters.md), "Its engine control system"), not the controller under test: they say what the engine does to protect itself, and what a propulsion controller can rely on. They are open-crank's design for a representative engine, not a classification society's rules or MAN's. The reference propulsion controller's own requirements come with it (v0.6, step 3), and the machine `vessel`'s scenarios check these on the bus (step 4).
+
+**The safe state at sea is not the crane's.** Cutting the fuel stops the ship's propulsion, and losing propulsion near a quay or in traffic can be the dangerous choice. So the engine shuts itself down only when running on would destroy it (overspeed, no lube oil); for everything else it slows down, or holds what it was told.
+
+### SR-15: Overspeed shuts the engine down
+
+When the shaft turns faster than `overspeed_rpm` (138 rpm, either direction) in any state that moves it, the control system cuts the fuel and enters SHUTDOWN (cause: overspeed). It stays there, whatever the order, until the shaft has stopped and a reset arrives (a new press: one held down before the stop does not count).
+
+**Why.** A propeller that comes out of the water in a heavy sea unloads the engine at once, and the governor alone cannot always catch it. Above its design speed the engine's running gear is at risk.
+
+Checked by: unit tests `test_overspeed_shutdown` (the propeller out of the water at full ahead) and `test_reset_needs_a_new_press_after_stopping`.
+
+### SR-16: Low lube-oil pressure shuts the engine down
+
+When the lube-oil pressure falls below `lube_oil_min_kpa` (150 kPa) while the engine runs, the control system cuts the fuel and enters SHUTDOWN (cause: lube oil), latched as SR-15.
+
+**Why.** Without oil the bearings are destroyed in seconds; no order is worth that.
+
+Checked by: unit test `test_lube_oil_shutdown`.
+
+### SR-17: High jacket-water temperature slows the engine down
+
+Above `coolant_slowdown_c` (95 °C) the control system limits its setpoint to `slowdown_rpm` (80 rpm) and reports a slowdown (cause: coolant); the engine keeps running. The limit ends below `coolant_reset_c` (90 °C).
+
+**Why.** Hot jacket water calls for less load, not for no propulsion: a slowdown lets the engine cool and the ship keep steerage.
+
+Checked by: unit test `test_slowdown_on_high_coolant`.
+
+### SR-18: Lost orders: hold the last order, and alarm
+
+When no valid OC_ME_TELEGRAPH has arrived for more than `order_timeout_ms` (500 ms), the control system keeps the last valid order and reports the remote control lost; it does not stop the engine. Local control (the engine room) can take over at any time, and then its order is the one in force. The alarm ends when valid orders arrive again.
+
+**Why.** On a ship, stopping the engine because a cable or a controller failed can be more dangerous than holding the speed the bridge last asked for. The engine room takes over until the bridge's control is back. This is open-crank's choice for this machine, stated here so that a propulsion controller can be tested against it.
+
+Checked by: unit test `test_lost_orders_hold_the_last_order`.
+
+### SR-19: A corrupted order is not obeyed
+
+An OC_ME_TELEGRAPH whose checksum (byte 7, the algorithm of TSC1's SPN 4207 over bytes 0-6, the counter and the identifier) does not match is ignored, as if it had not arrived.
+
+**Why.** The TSC1 lesson of v0.3.1: a speed request changed on the bus must be refused, not obeyed ([bus-interface.md](bus-interface.md)).
+
+Checked by: unit test `test_corrupted_telegraph_detected` (the check itself). The bench that applies it is built with the machine `vessel` (v0.6, step 4).
+
+### SR-20: No fuel against the direction of rotation; reversing through stop
+
+The control system gives fuel only while the shaft turns in the direction of the order it is running to. To reverse, it cuts the fuel, waits until the shaft is below `reverse_rpm` (15 rpm), and only then starts on air in the new direction (the start air brakes the shaft first).
+
+**Why.** Fuel injected against the rotation would fight the propeller and the shaft's momentum and load the running gear the wrong way. A direct-drive engine with a fixed-pitch propeller reverses by stopping and starting again.
+
+Checked by: unit test `test_reversal_never_fuels_against_rotation` (no step with fuel against the rotation, none while stopping) and the plant's `test_no_fuel_torque_against_rotation`.
+
 ## What is not specified yet
 
 - **Stall**: the controller enters FAULT below `stall_rpm` (unit test `test_overspeed_and_stall`), but no scenario drives the engine into a stall under control, so there is no acceptance criterion and no requirement for it.

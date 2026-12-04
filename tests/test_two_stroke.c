@@ -71,6 +71,7 @@ static void test_no_start_below_minimum_pressure(void) {
 }
 
 /* Fuel only acts in the direction the engine turns: fired astern while turning ahead, no torque. */
+/* SR-20 */
 static void test_no_fuel_torque_against_rotation(void) {
     TwoStrokeState s;
     two_stroke_init(&s, P);

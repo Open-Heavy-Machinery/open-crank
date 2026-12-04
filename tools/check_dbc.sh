@@ -47,6 +47,9 @@ mutate "not marked as J1939" 's/BA_ "ProtocolType" "J1939";//'
 mutate "Address Claimed's manufacturer code one bit off" 's/SG_ ManufacturerCode : 21|11@1+/SG_ ManufacturerCode : 22|11@1+/'
 mutate "Address Claimed's arbitrary-address bit in the reserved bit" 's/SG_ ArbitraryAddressCapable : 63|1@1+/SG_ ArbitraryAddressCapable : 48|1@1+/'
 mutate "the Request's PGN one byte short" 's/SG_ RequestedPGN : 0|24@1+/SG_ RequestedPGN : 0|16@1+/'
+mutate "OC_ME_TELEGRAPH's speed order without its offset" 's/SG_ SpeedOrder : 0|16@1+ (0.01,-320)/SG_ SpeedOrder : 0|16@1+ (0.01,0)/'
+mutate "OC_ME_STATUS's shutdown flag in the slowdown's bits" 's/SG_ Shutdown : 40|2@1+/SG_ Shutdown : 42|2@1+/'
+mutate "OC_ME_BRIDGE's lever with the wrong scale" 's/SG_ LeverOrder : 0|16@1+ (0.01,-320)/SG_ LeverOrder : 0|16@1+ (0.1,-320)/'
 
 echo
 [[ $problems -eq 0 ]] && echo "DBC mutations: all killed" || { echo "DBC mutations: $problems problems"; exit 1; }

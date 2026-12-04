@@ -440,7 +440,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 
 The main engine of the RO-RO ship SHUREI II (RKK Line, IMO 9801990), a **Mitsui-MAN B&W 9S50ME-C** built by Mitsui under MAN's licence: modelled on it, **not calibrated against it**, and not affiliated with RKK Line, Mitsui E&S or MAN Energy Solutions. A two-stroke plant of its own, `sim/plants/s50me/src/two_stroke.c`, built beside the four-stroke one on purpose (ROADMAP v0.6): signed speed, air start from a receiver, auxiliary blowers. Level 1 only.
 
-Sources read: the ClassNK Register of Ships' entry for the SHUREI II (class no. 173234): one two-stroke, single-acting engine of nine cylinders, bore × stroke 500.0 × 2,000.0 mm, 13,470 kW at 127.0 rpm, built by Mitsui Engineering & Shipbuilding's Tamano Works. MAN's (Everllence's) project guide sections 199 07 85-8.4 "ME Engine description, General" (2025-06-23) and 199 06 11-0.1 "Engine layout and load diagram" (2025-06-16), and Service Letter SL2021-715/PRP (August 2021). The engine's Mark, its inertia, its friction, its blower thresholds and its receiver size were in none of them: those are estimates, with their reasons.
+Sources read: the ClassNK Register of Ships' entry for the SHUREI II (class no. 173234): one two-stroke, single-acting engine of nine cylinders, bore × stroke 500.0 × 2,000.0 mm, 13,470 kW at 127.0 rpm, built by Mitsui Engineering & Shipbuilding's Tamano Works. MAN's (Everllence's) project guide sections 199 07 85-8.4 "ME Engine description, General" (2025-06-23) and 199 06 11-0.1 "Engine layout and load diagram" (2025-06-16), and Service Letter SL2021-715/PRP (August 2021). The engine's inertia, its friction, its blower thresholds and its receiver size were in none of them: those are estimates, with their reasons. Nor was its Mark; the model does not need it, so none is given.
 
 <!-- profile:s50me.plant -->
 | Parameter | Value | Provenance | Notes |
@@ -469,9 +469,40 @@ Sources read: the ClassNK Register of Ships' entry for the SHUREI II (class no. 
 | `oil_tau_s` | 2 s | Estimate | Time constant of the lube-oil pressure. |
 <!-- /profile -->
 
+### Its engine control system (`profiles/engines/s50me.yml`, section `ecs`; `sim/engine_ecs/`, v0.6)
+
+The ME-style counterpart of the engine ECU: starts on air, fires, governs, reverses, runs the blowers, and shuts down or slows down the engine ([safety.md](safety.md), SR-15 to SR-20). Its numbers are estimates, except those taken from the plant or the register.
+
+<!-- profile:s50me.ecs -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `firing_rpm` | 20 rpm | Estimate | Start air off and fuel on above this speed. MAN gives an ME engine's minimum running speed as about 15–20 % of L1 speed (199 06 11): 19–25 rpm here, taking 127 rpm as L1. Below the 27.8 rpm start air reaches on the heavy propeller curve. |
+| `max_start_s` | 10 s | Estimate | A start that has not fired in 10 s is abandoned and blocked until the order returns to stop. |
+| `start_fuel_pct` | 25 % | Estimate | Fuel index the governor starts from when the engine fires. |
+| `start_air_min_bar` | 15 bar | Derived | The plant's `receiver_min_bar`, below which start air gives no torque. |
+| `reverse_rpm` | 15 rpm | Estimate | Below this speed, with the order reversed, start air in the new direction brakes the shaft and turns it the other way. No figure read. |
+| `stopped_rpm` | 0.5 rpm | Choice | The shaft counts as stopped below this speed. |
+| `min_order_rpm` | 25 rpm | Estimate | Lowest running setpoint ("dead slow"), above the firing speed and at the top of MAN's 15–20 % of L1. |
+| `max_ahead_rpm` | 127 rpm | Derived | The rated speed (ClassNK register). |
+| `max_astern_rpm` | 100 rpm | Estimate | Astern speeds are lower than ahead on most ships; about 80 % of the rated speed is assumed. No figure read. |
+| `ramp_rpm_per_s` | 2 rpm/s | Estimate | Load programme: the setpoint rises or falls 2 rpm a second, about a minute from dead slow to full. A real load programme is slower near full load; this one is linear. No figure read. |
+| `barred_low_rpm` | 50 rpm | Estimate | A barred speed range, never held: a real one comes from the shafting's torsional vibration calculation, which was not found. 50–60 rpm is a placeholder that makes the behaviour testable. |
+| `barred_high_rpm` | 60 rpm | Estimate | See above. |
+| `kp_pct_per_rpm` | 1 %/rpm | Estimate | Governor proportional gain, tuned on the plant and the heavy propeller curve (tests/test_engine_ecs.c). |
+| `ki_pct_per_rpm_s` | 0.5 %/(rpm·s) | Estimate | Governor integral gain, tuned with the entry above. |
+| `blowers_on_below_pct` | 25 % | Estimate | Blowers on below this fuel index while running. MAN's thresholds are in the project guide's Chapter 14, which was not read. |
+| `blowers_off_above_pct` | 35 % | Estimate | Blowers off above this fuel index; the gap keeps them from cycling. |
+| `overspeed_rpm` | 138 rpm | Estimate | Shutdown above this speed, about 9 % above the rated speed and above the 105 % that MAN allows for continuous running (199 06 11). The engine's real setting was not read. |
+| `lube_oil_min_kpa` | 150 kPa | Estimate | Shutdown below this lube-oil pressure while running; 60 % of the plant's 250 kPa. No figure read. |
+| `coolant_slowdown_c` | 95 °C | Estimate | Slowdown above this jacket-water temperature, 5 °C above the plant's 90 °C at full load. No figure read. |
+| `coolant_reset_c` | 90 °C | Estimate | The slowdown ends below this temperature. |
+| `slowdown_rpm` | 80 rpm | Estimate | Highest setpoint during a slowdown, about 63 % of the rated speed. No figure read. |
+| `order_timeout_ms` | 500 ms | Choice | Five periods of OC_ME_TELEGRAPH (100 ms); an order older than this counts as lost. |
+<!-- /profile -->
+
 ## Propeller `fpp` (`profiles/loads/fpp.yml`, v0.6) *(planned: not yet on a machine)*
 
-A fixed-pitch propeller on the direct drive, `sim/loads/src/propeller.c`: torque as the square of speed (the propeller law, MAN 199 06 11), opposing motion, with a heavy-running factor and an emergence fraction from the scenario. **There is no ship speed:** the hull's momentum is not modelled. Whether the SHUREI II's propeller is fixed-pitch is not settled by any source read; the model assumes it.
+A fixed-pitch propeller on the direct drive, `sim/loads/src/propeller.c`: torque as the square of speed (the propeller law, MAN 199 06 11), opposing motion, with a heavy-running factor and an emergence fraction from the scenario. **There is no ship speed:** the hull's momentum is not modelled. No public source gives the SHUREI II's propeller, its type included: a fixed-pitch propeller matched to the engine's rated point is an **Estimate**, and the model's, not the ship's.
 
 <!-- profile:fpp.propeller -->
 | Parameter | Value | Provenance | Notes |

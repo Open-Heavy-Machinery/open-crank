@@ -224,6 +224,55 @@ Engine A's NAME is the lower in `twin_conflict_a_wins`, so it keeps `0x00`. In `
 
 No primary source read here says whether the two engines share a segment: the one manufacturer document found could not be fetched. The bench models one segment either way, because that is what exercises J1939-81.
 
+## The two-stroke engine's control interface (v0.6) *(planned: the machine `vessel` that uses it comes in v0.6 step 4)*
+
+**Not part of J1939, and not MAN's or Mitsui's.** A real ME engine's control system is not controlled over J1939, and its own interface is proprietary. For the two-stroke engine `s50me` open-crank defines its own three messages, "ME-style" only in what they carry: an order from the bridge's remote control (the device under test), the engine's status, and the bridge lever. They use J1939's 29-bit framing in the Proprietary B range, broadcast, so the CAN bridge, the DBC and open-rig read them like the rest; the codec is `portable/j1939` (`opencrank/oc_me_msgs.h`).
+
+| Node | Address | Sends |
+|---|---|---|
+| Remote control (device under test) | `0x27` | OC_ME_TELEGRAPH |
+| Engine control system (simulated) | `0x00` | OC_ME_STATUS |
+| Bench (the bridge lever) | `0xFC` | OC_ME_BRIDGE |
+
+Speeds are **signed** (ahead > 0, astern < 0): two bytes, little-endian, 0.01 rpm/bit, offset −320 rpm, so `0x0000` is −320 rpm, `0x7D00` is 0 rpm and `0xFAFF` is +322.55 rpm; above `0xFAFF`, not available. Two-bit flags are `00` off, `01` on.
+
+### OC_ME_TELEGRAPH, the remote control's order (open-crank, PGN 65328 / `0xFF30`, `0x0CFF3027`), every 100 ms
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0-1 | Speed order: > 0 ahead, < 0 astern, 0 stop | signed speed, as above |
+| 2, bits 0-1 | Fault reset | `00` no, `01` yes |
+| 7, bits 0-3 | Message counter: the sender adds 1 per frame, 15 wraps to 0 | |
+| 7, bits 4-7 | Checksum: the algorithm of TSC1's SPN 4207 (J1939-71) over bytes 0-6, the counter and the four bytes of the identifier | |
+
+The engine control system ignores an order whose checksum does not match, as if it had not arrived ([safety.md](safety.md), SR-19). A non-zero order from stop starts the engine in its direction; 0 stops it; the opposite sign reverses it through stop (SR-20). Orders older than 500 ms count as lost: the engine **holds the last valid order** and reports the remote control lost (SR-18).
+
+### OC_ME_STATUS, the engine's status (open-crank, PGN 65329 / `0xFF31`, `0x0CFF3100`), every 100 ms
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0-1 | Engine speed | signed speed, as above |
+| 2 | Fuel index | 0.4 %/bit (0–100 %) |
+| 3 | Starting-air receiver pressure | 0.2 bar/bit (0–50 bar) |
+| 4, bits 0-3 | State: `0` off, `1` ready, `2` starting (on air), `3` running, `4` stopping (fuel cut, to stop or reverse), `5` shutdown | |
+| 4, bits 4-5 | Local control: the engine room has taken control | flag |
+| 4, bits 6-7 | Auxiliary blowers running | flag |
+| 5, bits 0-1 | Shutdown active (SR-15, SR-16) | flag |
+| 5, bits 2-3 | Slowdown active (SR-17) | flag |
+| 5, bits 4-5 | Remote control lost: no valid order for 500 ms (SR-18) | flag |
+| 5, bits 6-7 | Start blocked: a start failed or had no air; cleared by a stop order | flag |
+| 6, bits 0-3 | Shutdown cause: `0` none, `1` overspeed, `2` lube-oil pressure | |
+| 6, bits 4-7 | Slowdown cause: `0` none, `1` jacket-water temperature | |
+
+### OC_ME_BRIDGE, the bridge lever (open-crank, PGN 65330 / `0xFF32`, `0x18FF32FC`, from the bench), every 100 ms
+
+Stands in for the lever's own wiring to the remote control.
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0-1 | The lever's speed order | signed speed, as above |
+| 2, bits 0-1 | Fault-reset button | `00` released, `01` pressed |
+
 ## How the simulated engine behaves
 
 - **Starting** is the operator's job (scenario signals `key_on`, `start`); the engine ECU cranks, fuels above 100 rpm and hands over to its governor above 500 rpm.
