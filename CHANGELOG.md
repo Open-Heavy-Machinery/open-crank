@@ -2,6 +2,18 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
+## Unreleased
+
+### Changed
+
+- **CI is faster; it checks the same things.**
+  - **The vcan job is four jobs**, each with its own `vcan0`. `tools/accept_vcan.sh` takes `OC_ACCEPT_SHARD=<i>/<n>` and deals the scenarios to the shards by length, longest first. The suite runs in real time, about 1220 s of scenarios, so each shard gets about 300 s.
+  - **The mutation job is four jobs**, and `tools/mutation_check.sh` takes `OC_MUTATION_SHARD=<i>/<n>`.
+  - **`tools/mutation_check.sh` runs `ctest` once per mutation, in parallel.** Before, it ran in serial, then again to name the tests that failed. Locally, the 124 mutations take 109 s instead of 496 s, and the output is the same line for line.
+  - The host and sanitizer jobs run `ctest -j`.
+- **`tools/mutation_check.sh` requires each pattern to match exactly once** in its file, and reports one that matches more often as `AMBIGUOUS`. The pattern of "plant: combustion torque on a stationary shaft" matched twice in `plant.c`. It now includes the next line, and the mutation is the same as before.
+- **The tests that killed a mutation now include those that crashed** (a segfault, a timeout), not only those reported as `Failed`. Tests that did not run because their fixture failed are still left out.
+
 ## v0.6.0: A marine two-stroke, and the plant interface (2026-12-04)
 
 A second, radically different engine, and the plant interface extracted from what both engines share. `s50me` is modelled on the main engine of the RO-RO ship SHUREI II, a Mitsui-MAN B&W 9S50ME-C, from the ClassNK register and MAN's public project-guide sections; it reverses, starts on air from a receiver, has auxiliary blowers and drives a fixed-pitch propeller. Its ME-style engine control system takes open-crank's own `OC_ME_*` messages, not J1939, and holds the last order with an alarm when the orders stop. The device under test is the bridge's remote control: the reference propulsion controller passes the machine `vessel`'s criteria in memory, on `vcan` and on the board ([docs/measurements/2026-12-04-vessel-board/](docs/measurements/2026-12-04-vessel-board/)). The bench now runs any engine through `opencrank/runtime/engine.h`, and ARCHITECTURE lists what the second plant forced to change in the core, and why. All four exit criteria of v0.6 are met. Every earlier machine is unchanged: every trace of `single`, `twin`, `mixed`, the two conflict machines and Level 2 is byte-identical to `v0.5.0`'s (D19).

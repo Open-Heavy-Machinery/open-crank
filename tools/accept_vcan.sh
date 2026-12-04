@@ -21,6 +21,12 @@
 #
 # Needs a CAN interface; set one up as the README says.
 #
+# OC_ACCEPT_SHARD=<i>/<n> runs only shard i of n (counted from 1), so that n
+# jobs, each with its own bus, can share the suite (CI runs four). The
+# scenarios are dealt by their length (the last time_s of the scenario),
+# longest first, each to the shard with the least time so far; within a shard
+# they run in the usual order.
+#
 # Usage: tools/accept_vcan.sh <build dir> [interface]
 # Exit:  0 every scenario passes; 1 some scenario fails; 3 some scenario is
 #        INVALID twice in a row (late steps) and none fails.
@@ -47,6 +53,39 @@ done
 if [[ ${#criteria[@]} -eq 0 ]]; then
     echo "no scenarios/*.accept.csv found" >&2
     exit 2
+fi
+
+if [[ -n ${OC_ACCEPT_SHARD:-} ]]; then
+    if [[ ! $OC_ACCEPT_SHARD =~ ^([0-9]+)/([0-9]+)$ ]] || ((BASH_REMATCH[1] < 1 || BASH_REMATCH[1] > BASH_REMATCH[2])); then
+        echo "OC_ACCEPT_SHARD must be <i>/<n> with 1 <= i <= n, not '$OC_ACCEPT_SHARD'" >&2
+        exit 2
+    fi
+    mapfile -t criteria < <(python3 - "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${criteria[@]}" <<'EOF'
+import sys
+i, n, crits = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
+def length(crit):
+    last = 0.0
+    for line in open(crit[: -len(".accept.csv")] + ".csv"):
+        cell = line.split(",", 1)[0].strip()
+        try:
+            last = float(cell)
+        except ValueError:
+            pass  # comments and the header
+    return last
+load = [0.0] * n
+shard = {}
+for c in sorted(crits, key=lambda c: (-length(c), c)):
+    k = load.index(min(load))
+    shard[c] = k
+    load[k] += length(c)
+print("\n".join(c for c in crits if shard[c] == i - 1))
+print(f"shard {i}/{n}: {sum(1 for c in crits if shard[c] == i - 1)} of {len(crits)} scenarios, {load[i - 1]:.0f} s", file=sys.stderr)
+EOF
+    )
+    if [[ ${#criteria[@]} -eq 0 || -z ${criteria[0]} ]]; then
+        echo "shard $OC_ACCEPT_SHARD has no scenarios" >&2
+        exit 2
+    fi
 fi
 
 summary=()

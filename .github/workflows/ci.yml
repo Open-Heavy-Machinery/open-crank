@@ -34,7 +34,7 @@ jobs:
       - name: Build
         run: cmake --build build -j
       - name: Unit and closed-loop tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)"
       - name: Trace of the hoist scenario
         if: matrix.compiler == 'gcc' && matrix.build_type == 'Release'
         run: ./build/open-crank-run scenarios/hoist_step.csv --trace hoist_step_trace.csv
@@ -88,7 +88,7 @@ jobs:
       - name: Build
         run: cmake --build build -j
       - name: Tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)"
 
   portable-cortex-m4f:
     name: portable/ on Cortex-M4F
@@ -185,8 +185,13 @@ jobs:
           path: build/misra-report.txt
 
   mutation:
-    name: mutation sanity (tests can fail)
+    name: mutation sanity (tests can fail, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # Four jobs share the mutations (tools/mutation_check.sh, OC_MUTATION_SHARD).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -194,10 +199,14 @@ jobs:
       - name: The profile compiler's Python (open-tick tools/profile/install.sh)
         run: external/open-tick/tools/profile/install.sh
       - name: Break each safety-relevant behaviour; the tests must catch it
+        env:
+          OC_MUTATION_SHARD: ${{ matrix.shard }}/4
         run: tools/mutation_check.sh
       - name: Break each controller behaviour; the acceptance suite must catch it
+        if: matrix.shard == 1
         run: tools/accept_mutants.sh
       - name: Every safety requirement is checked by a criterion or a test (docs/safety.md)
+        if: matrix.shard == 1
         run: python3 tools/check_requirements.py
 
   dbc:
@@ -277,8 +286,15 @@ jobs:
         run: tools/wireviz.sh --check
 
   vcan-demo:
-    name: vcan demo, as the README describes
+    name: vcan demo, as the README describes (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # Four jobs, each with its own vcan0, share the acceptance suite, which
+    # runs in real time (tools/accept_vcan.sh, OC_ACCEPT_SHARD); the first
+    # also runs the demo and the frame log.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -303,13 +319,15 @@ jobs:
           cmake -S . -B build
           cmake --build build -j
       - name: Controller and engine as two processes on vcan0
-        if: steps.vcan.outputs.available == 'yes'
+        if: steps.vcan.outputs.available == 'yes' && matrix.shard == 1
         run: tools/vcan_demo_check.sh build vcan0
       - name: Acceptance suite on vcan0
         if: steps.vcan.outputs.available == 'yes'
+        env:
+          OC_ACCEPT_SHARD: ${{ matrix.shard }}/4
         run: tools/accept_vcan.sh build vcan0
       - name: Frame log with kernel times on vcan0 (open-crank-accept --frames)
-        if: steps.vcan.outputs.available == 'yes'
+        if: steps.vcan.outputs.available == 'yes' && matrix.shard == 1
         run: tools/frames_vcan_check.sh build vcan0
       - name: Report that the demo was not run
         if: steps.vcan.outputs.available != 'yes'
