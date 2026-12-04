@@ -19,6 +19,7 @@ set(OC_TESTS
     test_engine_ecu
     test_bench
     test_two_engines
+    test_four_engines
     test_vessel
     test_scenario
     test_closed_loop

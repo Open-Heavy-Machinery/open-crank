@@ -65,6 +65,28 @@ static const OtkTraceColumn ENGINE2_COLUMNS[] = {
 };
 #define N_ENGINE2 (sizeof(ENGINE2_COLUMNS) / sizeof(ENGINE2_COLUMNS[0]))
 
+/* Engines C and D's (v0.7), after engine B's and mc_engine_sa, so that a
+ * two-engine trace keeps its columns. The same six as engine B's. */
+#define N_ENGINE_N 6U
+static const OtkTraceColumn ENGINE_N_COLUMNS[OC_BENCH_MAX_ENGINES - 2U][N_ENGINE_N] = {
+    {
+        { "engine3.rpm", OTK_COL_REAL, 2 },
+        { "engine3.fuel_pct", OTK_COL_REAL, 2 },
+        { "engine3.ecu_state", OTK_COL_TEXT, 0 },
+        { "engine3.sa", OTK_COL_UINT, 0 },
+        { "engine3.coolant_c", OTK_COL_REAL, 2 },
+        { "engine3.oil_kpa", OTK_COL_REAL, 1 },
+    },
+    {
+        { "engine4.rpm", OTK_COL_REAL, 2 },
+        { "engine4.fuel_pct", OTK_COL_REAL, 2 },
+        { "engine4.ecu_state", OTK_COL_TEXT, 0 },
+        { "engine4.sa", OTK_COL_UINT, 0 },
+        { "engine4.coolant_c", OTK_COL_REAL, 2 },
+        { "engine4.oil_kpa", OTK_COL_REAL, 1 },
+    },
+};
+
 const char *oc_me_state_name(OcMeState s) {
     switch (s) {
     case OC_ME_STATE_OFF:
@@ -193,14 +215,37 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
     if (cfg->n_engines < 2U) {
         return oc_trace_open(t, fp);
     }
-    static OtkTraceColumn all[N_COLUMNS + N_ENGINE2];
+    static OtkTraceColumn all[N_COLUMNS + N_ENGINE2 + ((OC_BENCH_MAX_ENGINES - 2U) * N_ENGINE_N)];
+    size_t n = 0U;
     for (size_t i = 0U; i < N_COLUMNS; i++) {
-        all[i] = COLUMNS[i];
+        all[n++] = COLUMNS[i];
     }
     for (size_t i = 0U; i < N_ENGINE2; i++) {
-        all[N_COLUMNS + i] = ENGINE2_COLUMNS[i];
+        all[n++] = ENGINE2_COLUMNS[i];
     }
-    return otk_trace_init(t, fp, all, N_COLUMNS + N_ENGINE2);
+    const size_t engines = (cfg->n_engines > OC_BENCH_MAX_ENGINES) ? OC_BENCH_MAX_ENGINES : cfg->n_engines;
+    for (size_t k = 2U; k < engines; k++) {
+        for (size_t i = 0U; i < N_ENGINE_N; i++) {
+            all[n++] = ENGINE_N_COLUMNS[k - 2U][i];
+        }
+    }
+    return otk_trace_init(t, fp, all, n);
+}
+
+/* The six columns of engine i after engine A (engineN.rpm … engineN.oil_kpa). */
+static void engine_columns(OtkTrace *t, const OcBench *b, size_t i) {
+    const OcFourStrokeSim *e = &b->engine[i].four;
+    otk_trace_real(t, e->plant.rpm);
+    otk_trace_real(t, e->plant.fuel_pct);
+    otk_trace_text(t, oc_ecu_state_name(e->ecu.state));
+    const uint8_t sa = oc_bench_engine_address(b, i);
+    if (sa == J1939_ADDR_NULL) {
+        otk_trace_empty(t); /* holds no address: key off, or lost its claim */
+    } else {
+        otk_trace_uint(t, sa);
+    }
+    otk_trace_real(t, e->plant.coolant_temp_c);
+    otk_trace_real(t, e->plant.oil_pressure_kpa);
 }
 
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
@@ -244,23 +289,15 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
         otk_trace_empty(t);
     }
     if (b->n_engines >= 2U) {
-        const OcFourStrokeSim *e2 = &b->engine[1].four;
-        otk_trace_real(t, e2->plant.rpm);
-        otk_trace_real(t, e2->plant.fuel_pct);
-        otk_trace_text(t, oc_ecu_state_name(e2->ecu.state));
-        const uint8_t sa = oc_bench_engine_address(b, 1U);
-        if (sa == J1939_ADDR_NULL) {
-            otk_trace_empty(t); /* holds no address: key off, or lost its claim */
-        } else {
-            otk_trace_uint(t, sa);
-        }
-        otk_trace_real(t, e2->plant.coolant_temp_c);
-        otk_trace_real(t, e2->plant.oil_pressure_kpa);
+        engine_columns(t, b, 1U);
         if (mc != NULL && mc->engine_sa != J1939_ADDR_NULL) {
             otk_trace_uint(t, mc->engine_sa);
         } else {
             otk_trace_empty(t); /* the controller has no engine: unbound, or in another process */
         }
+    }
+    for (size_t i = 2U; i < b->n_engines; i++) {
+        engine_columns(t, b, i);
     }
     (void)otk_trace_end_row(t);
 }

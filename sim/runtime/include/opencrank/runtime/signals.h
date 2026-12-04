@@ -13,6 +13,10 @@
 #include <opentick/link.h>
 #include <opentick/signals.h>
 
+/** @brief The most engines a machine has (bench.h's OC_BENCH_MAX_ENGINES). Engine A
+ *         answers to the unprefixed signals; engine N (2..4) to engineN.*. */
+#define OC_SIG_MAX_ENGINES 4U
+
 /** @brief Every signal a scenario can set. Names are listed in signals.c. */
 typedef enum {
     OC_SIG_KEY_ON = 0,             /**< key_on: key switch, 0/1 */
@@ -50,9 +54,32 @@ typedef enum {
     OC_SIG_FAULT_LUBE_OIL_PUMPS,          /**< fault.lube_oil_pumps: the main lube-oil pumps stop, 0/1 */
     OC_SIG_FAULT_COOLANT_C,               /**< fault.coolant_c: the jacket-water sensor reads this [°C]; 0 = no fault */
     OC_SIG_FAULT_START_AIR_LOST,          /**< fault.start_air_lost: the starting-air receiver is vented, 0/1 */
+    /* Engines C and D (v0.7, machines of up to four engines): engine B's signals, prefixed engine3. and engine4. */
+    OC_SIG_LINK_ENGINE3,                  /**< fault.link.engine3.*: engine C -> controller */
+    OC_SIG_ENGINE3_KEY_ON = OC_SIG_LINK_ENGINE3 + (int)OTK_LINK_SIGNAL_COUNT, /**< engine3.key_on */
+    OC_SIG_ENGINE3_START,                 /**< engine3.start */
+    OC_SIG_ENGINE3_FAULT_ENGINE_TX_LOST,  /**< engine3.fault.engine_tx_lost */
+    OC_SIG_ENGINE3_FAULT_ENGINE_DTC_RED,  /**< engine3.fault.engine_dtc_red */
+    OC_SIG_ENGINE3_FAULT_ENGINE_DTC_AMBER,/**< engine3.fault.engine_dtc_amber */
+    OC_SIG_LINK_ENGINE4,                  /**< fault.link.engine4.*: engine D -> controller */
+    OC_SIG_ENGINE4_KEY_ON = OC_SIG_LINK_ENGINE4 + (int)OTK_LINK_SIGNAL_COUNT, /**< engine4.key_on */
+    OC_SIG_ENGINE4_START,                 /**< engine4.start */
+    OC_SIG_ENGINE4_FAULT_ENGINE_TX_LOST,  /**< engine4.fault.engine_tx_lost */
+    OC_SIG_ENGINE4_FAULT_ENGINE_DTC_RED,  /**< engine4.fault.engine_dtc_red */
+    OC_SIG_ENGINE4_FAULT_ENGINE_DTC_AMBER,/**< engine4.fault.engine_dtc_amber */
     OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
+
+/** @brief The signals of one engine after engine A (engineN.*). */
+typedef struct {
+    bool key_on;
+    bool start;
+    bool fault_engine_tx_lost;
+    bool fault_engine_dtc_red;
+    bool fault_engine_dtc_amber;
+    OtkLinkFaults link;  /**< fault.link.engineN.*: what that engine sends to the controller */
+} OcEngineSignals;
 
 /** @brief Current values of the signals. */
 typedef struct {
@@ -75,13 +102,10 @@ typedef struct {
     OtkLinkFaults link_mc;       /**< fault.link.mc.*: what the controller sends to the machine */
     OtkLinkFaults link_engine;   /**< fault.link.engine.*: what the engine sends to the controller */
 
-    /* Engine B (two-engine machines); a one-engine machine ignores them. */
-    bool engine2_key_on;
-    bool engine2_start;
-    bool engine2_fault_engine_tx_lost;
-    bool engine2_fault_engine_dtc_red;
-    bool engine2_fault_engine_dtc_amber;
-    OtkLinkFaults link_engine2;  /**< fault.link.engine2.*: what engine B sends to the controller */
+    /* Engines B to D, by their index in the bench: engine[1] is engine2.*, engine[3] engine4.*.
+     * engine[0] is unused: engine A answers to the unprefixed signals above, so that every
+     * scenario written before v0.5 runs unchanged. A machine ignores its missing engines'. */
+    OcEngineSignals engine[OC_SIG_MAX_ENGINES];
 
     bool test_mc_address_claim;  /**< test.mc_address_claim */
 

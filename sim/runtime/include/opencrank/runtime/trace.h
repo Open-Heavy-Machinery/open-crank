@@ -25,7 +25,8 @@ bool oc_trace_open(OtkTrace *t, FILE *fp);
  *        B's columns (engine2.rpm, engine2.fuel_pct, engine2.ecu_state,
  *        engine2.sa, engine2.coolant_c, engine2.oil_kpa) and mc_engine_sa,
  *        the address of the controller's engine (empty while it has none),
- *        after the others.
+ *        after the others. A third and a fourth engine (v0.7) add the same
+ *        six columns each, prefixed engine3. and engine4., after those.
  */
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 
@@ -42,7 +43,7 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 /** @brief A vessel's row; @p pc may be NULL. */
 void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc);
 
-/** @param mc may be NULL. Writes engine B's columns when the bench has two engines, and a vessel's row (with no controller) for the vessel. */
+/** @param mc may be NULL. Writes engine B's columns (and C's and D's) when the bench has them, and a vessel's row (with no controller) for the vessel. */
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc);
 
 const char *oc_ecu_state_name(EngineEcuState s);

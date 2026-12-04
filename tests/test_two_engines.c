@@ -49,7 +49,7 @@ static OcBench g_b; /* large: keep it off the stack */
 
 static void key_on_both(OcBench *b) {
     b->sig.key_on = true;
-    b->sig.engine2_key_on = true;
+    b->sig.engine[1].key_on = true;
 }
 
 /* At key-on each engine claims its address, and sends nothing else for 250 ms. */
@@ -108,10 +108,10 @@ static void test_conflict_a_wins(void) {
     CHECK(count(&tx, J1939_PGN_EEC1, 0x00U) == 1U); /* only engine A's EEC1 at 0x00 */
     CHECK(oc_bench_engine_address(b, 1U) == J1939_ADDR_NULL);
     /* key-off and on again: B claims again, and loses again */
-    b->sig.engine2_key_on = false;
+    b->sig.engine[1].key_on = false;
     step(b, &tx);
     CHECK(b->engine[1].four.claim == OC_CLAIM_NONE);
-    b->sig.engine2_key_on = true;
+    b->sig.engine[1].key_on = true;
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, 0x00U) == 1U); /* B claims */
     step(b, &tx);

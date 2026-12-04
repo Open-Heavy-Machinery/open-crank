@@ -32,7 +32,8 @@ void engine_ecu_request(EngineEcu *e, const EngineEcuRequest *req) {
     e->request_t_ms = e->t_ms;
 }
 
-/* Selects the governor setpoint: a fresh external speed request, or low idle. */
+/* Selects the governor setpoint: a fresh external speed request, or the
+ * fallback speed (low idle for every engine before v0.7). */
 static void select_setpoint(EngineEcu *e, const EngineEcuParams *p) {
     const uint32_t age_ms = e->t_ms - e->request_t_ms; /* wrap-safe */
     const bool fresh = e->request_seen && !e->ignore_requests && age_ms <= p->request_timeout_ms;
@@ -43,7 +44,7 @@ static void select_setpoint(EngineEcu *e, const EngineEcuParams *p) {
         e->controlling_address = e->request.source_address;
     } else {
         e->source = ECU_SPEED_SOURCE_LOW_IDLE;
-        e->target_rpm = p->low_idle_rpm;
+        e->target_rpm = clamp(p->fallback_rpm, p->low_idle_rpm, p->high_idle_rpm);
         e->controlling_address = p->source_address;
     }
 }

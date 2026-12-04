@@ -41,7 +41,61 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_FAULT_LUBE_OIL_PUMPS] = "fault.lube_oil_pumps",
     [OC_SIG_FAULT_COOLANT_C] = "fault.coolant_c",
     [OC_SIG_FAULT_START_AIR_LOST] = "fault.start_air_lost",
+    [OC_SIG_LINK_ENGINE3] = OTK_LINK_SIGNAL_NAMES("engine3"),
+    [OC_SIG_ENGINE3_KEY_ON] = "engine3.key_on",
+    [OC_SIG_ENGINE3_START] = "engine3.start",
+    [OC_SIG_ENGINE3_FAULT_ENGINE_TX_LOST] = "engine3.fault.engine_tx_lost",
+    [OC_SIG_ENGINE3_FAULT_ENGINE_DTC_RED] = "engine3.fault.engine_dtc_red",
+    [OC_SIG_ENGINE3_FAULT_ENGINE_DTC_AMBER] = "engine3.fault.engine_dtc_amber",
+    [OC_SIG_LINK_ENGINE4] = OTK_LINK_SIGNAL_NAMES("engine4"),
+    [OC_SIG_ENGINE4_KEY_ON] = "engine4.key_on",
+    [OC_SIG_ENGINE4_START] = "engine4.start",
+    [OC_SIG_ENGINE4_FAULT_ENGINE_TX_LOST] = "engine4.fault.engine_tx_lost",
+    [OC_SIG_ENGINE4_FAULT_ENGINE_DTC_RED] = "engine4.fault.engine_dtc_red",
+    [OC_SIG_ENGINE4_FAULT_ENGINE_DTC_AMBER] = "engine4.fault.engine_dtc_amber",
 };
+
+/* Engines B to D: the first of each one's link signals and of its five own
+ * signals (key_on, start, fault.engine_tx_lost, fault.engine_dtc_red,
+ * fault.engine_dtc_amber, in that order), by bench index. Index 0 is engine A's,
+ * handled by name below. */
+static const OcSignalId ENGINE_LINK[OC_SIG_MAX_ENGINES] = {
+    OC_SIG_LINK_ENGINE, OC_SIG_LINK_ENGINE2, OC_SIG_LINK_ENGINE3, OC_SIG_LINK_ENGINE4
+};
+static const OcSignalId ENGINE_FIRST[OC_SIG_MAX_ENGINES] = {
+    OC_SIG_KEY_ON, OC_SIG_ENGINE2_KEY_ON, OC_SIG_ENGINE3_KEY_ON, OC_SIG_ENGINE4_KEY_ON
+};
+#define ENGINE_OWN_SIGNALS 5
+
+/* Sets one of engines B to D's own signals; false if id is none of them. */
+static bool set_engine_signal(OcSignals *s, OcSignalId id, bool on) {
+    for (size_t i = 1U; i < OC_SIG_MAX_ENGINES; i++) {
+        const int k = (int)id - (int)ENGINE_FIRST[i];
+        if (k < 0 || k >= ENGINE_OWN_SIGNALS) {
+            continue;
+        }
+        OcEngineSignals *e = &s->engine[i];
+        switch (k) {
+        case 0:
+            e->key_on = on;
+            break;
+        case 1:
+            e->start = on;
+            break;
+        case 2:
+            e->fault_engine_tx_lost = on;
+            break;
+        case 3:
+            e->fault_engine_dtc_red = on;
+            break;
+        default:
+            e->fault_engine_dtc_amber = on;
+            break;
+        }
+        return true;
+    }
+    return false;
+}
 
 const OtkSignalTable OC_SIGNAL_TABLE = { NAMES, OC_SIG_END };
 
@@ -64,9 +118,16 @@ const char *oc_signal_name(OcSignalId id) {
 void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
     const bool on = value != 0.0;
     if (otk_link_signal(&s->link_mc, (OtkSignalId)OC_SIG_LINK_MC, (OtkSignalId)id, value) ||
-        otk_link_signal(&s->link_engine, (OtkSignalId)OC_SIG_LINK_ENGINE, (OtkSignalId)id, value) ||
-        otk_link_signal(&s->link_engine2, (OtkSignalId)OC_SIG_LINK_ENGINE2, (OtkSignalId)id, value)) {
+        otk_link_signal(&s->link_engine, (OtkSignalId)ENGINE_LINK[0], (OtkSignalId)id, value)) {
         return; /* fault.link.*: applied to the links by the bench each step */
+    }
+    for (size_t i = 1U; i < OC_SIG_MAX_ENGINES; i++) {
+        if (otk_link_signal(&s->engine[i].link, (OtkSignalId)ENGINE_LINK[i], (OtkSignalId)id, value)) {
+            return;
+        }
+    }
+    if (set_engine_signal(s, id, on)) {
+        return;
     }
     switch (id) {
     case OC_SIG_KEY_ON:
@@ -110,21 +171,6 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
         break;
     case OC_SIG_FAULT_CRANK_TEETH_LOST:
         s->fault_crank_teeth_lost = value;
-        break;
-    case OC_SIG_ENGINE2_KEY_ON:
-        s->engine2_key_on = on;
-        break;
-    case OC_SIG_ENGINE2_START:
-        s->engine2_start = on;
-        break;
-    case OC_SIG_ENGINE2_FAULT_ENGINE_TX_LOST:
-        s->engine2_fault_engine_tx_lost = on;
-        break;
-    case OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED:
-        s->engine2_fault_engine_dtc_red = on;
-        break;
-    case OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER:
-        s->engine2_fault_engine_dtc_amber = on;
         break;
     case OC_SIG_TEST_MC_ADDRESS_CLAIM:
         s->test_mc_address_claim = on;

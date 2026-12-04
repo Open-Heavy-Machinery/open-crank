@@ -21,7 +21,7 @@
 #define DTC_SPN_COOLANT_TEMP 110U  /* SPN 110, engine coolant temperature */
 #define DTC_FMI_HIGH_MODERATE 16U  /* FMI 16, above normal, moderately severe: amber lamp */
 
-/* The signals one engine answers to: engine A the unprefixed ones, engine B engine2.*. */
+/* The signals one engine answers to: engine A the unprefixed ones, engine N (2..4) engineN.*. */
 typedef struct {
     bool key_on;
     bool start;
@@ -37,8 +37,9 @@ static EngineSig engine_sig(const OcSignals *s, size_t i) {
         e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red,
                          s->fault_engine_dtc_amber, s->fault_ecu_ignores_tsc1 };
     } else {
-        e = (EngineSig){ s->engine2_key_on, s->engine2_start, s->engine2_fault_engine_tx_lost,
-                         s->engine2_fault_engine_dtc_red, s->engine2_fault_engine_dtc_amber, false };
+        const OcEngineSignals *n = &s->engine[(i < OC_SIG_MAX_ENGINES) ? i : (OC_SIG_MAX_ENGINES - 1U)];
+        e = (EngineSig){ n->key_on, n->start, n->fault_engine_tx_lost, n->fault_engine_dtc_red,
+                         n->fault_engine_dtc_amber, false };
     }
     return e;
 }

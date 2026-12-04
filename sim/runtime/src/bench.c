@@ -19,7 +19,12 @@
  * watchdog. Every other device under test ignores it. */
 #define OC_TEST_HANG_ID 0x18FF2DFCUL
 
-#define OC_BENCH_LINK_ENGINE2_SEED 3U /* engine B's link; engine A's is OC_BENCH_LINK_ENGINE_SEED */
+/* Each engine's link seed: engine A's is OC_BENCH_LINK_ENGINE_SEED, engine B's 3
+ * (v0.5), engines C and D's 4 and 5 (v0.7). One seed per link, so that a fault
+ * on one link draws its own random numbers. */
+static const uint32_t ENGINE_LINK_SEED[OC_BENCH_MAX_ENGINES] = { OC_BENCH_LINK_ENGINE_SEED, 3U, 4U, 5U };
+
+_Static_assert(OC_BENCH_MAX_ENGINES == OC_SIG_MAX_ENGINES, "one set of signals per engine");
 
 void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
     memset(b, 0, sizeof(*b));
@@ -38,7 +43,7 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
     }
     otk_link_init(&b->mc_link, OTK_CAN_QUEUE_MAX, OC_BENCH_LINK_MC_SEED);
     for (size_t i = 0U; i < b->n_engines; i++) {
-        otk_link_init(&b->engine[i].link, OTK_CAN_QUEUE_MAX, (i == 0U) ? OC_BENCH_LINK_ENGINE_SEED : OC_BENCH_LINK_ENGINE2_SEED);
+        otk_link_init(&b->engine[i].link, OTK_CAN_QUEUE_MAX, ENGINE_LINK_SEED[i]);
     }
 }
 
@@ -86,7 +91,7 @@ static void apply_due_events(OcBench *b) {
     otk_player_advance(&b->player, otk_ns_from_ms(b->t_ms));
     otk_link_set_faults(&b->mc_link, &b->sig.link_mc);
     for (size_t i = 0U; i < b->n_engines; i++) {
-        otk_link_set_faults(&b->engine[i].link, (i == 0U) ? &b->sig.link_engine : &b->sig.link_engine2);
+        otk_link_set_faults(&b->engine[i].link, (i == 0U) ? &b->sig.link_engine : &b->sig.engine[i].link);
     }
 }
 

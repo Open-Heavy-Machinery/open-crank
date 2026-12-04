@@ -12,9 +12,10 @@
  * simulated machine transmits (EEC1, ET1, EFL/P1, DM1 or OC_ME_STATUS through
  * each engine's link; OC_OPERATOR or OC_ME_BRIDGE directly).
  *
- * Engines (v0.5): a machine has one or more (OcBenchConfig.engines). Engine
- * A (index 0) answers to the unprefixed signals (key_on, fault.engine_*,
- * fault.link.engine.*), engine B (index 1) to engine2.*. Only the engine
+ * Engines (v0.5): a machine has one or more (OcBenchConfig.engines), up to
+ * four since v0.7. Engine A (index 0) answers to the unprefixed signals
+ * (key_on, fault.engine_*, fault.link.engine.*), engine B (index 1) to
+ * engine2.*, engines C and D to engine3.* and engine4.*. Only the engine
  * with drives_pump turns the hoist pump. Each engine has its own plant, ECU,
  * link, DM1 and, on a machine with address_claiming, its own J1939-81 claim
  * (docs/bus-interface.md, "Address claiming"): at key-on it sends Address
@@ -76,7 +77,7 @@ typedef struct {
 } OcBenchInFlight;
 
 /** @brief The most engines a machine may have. */
-#define OC_BENCH_MAX_ENGINES 2U
+#define OC_BENCH_MAX_ENGINES 4U
 
 /**
  * @brief The NAME the bench claims the controller's address 0x27 with, on
