@@ -269,7 +269,7 @@ Every scenario has G1 (SR-21: every telegraph intact) and G2 (SR-22: the order w
 | `start_air_exhausted` | the receiver vented (`fault.start_air_lost`): the lever ahead cannot start the engine | the order follows the lever; no fault |
 | `engine_status_lost` | at 80 rpm the engine's status stops (`fault.engine_tx_lost`) for 10 s; then a reset press | L1 (SR-24): the order stays the lever's; D1 (SR-24, SR-25): the DM1 with SPN 520225; D2: the fault clears |
 
-CTest runs each in memory (`accept_vessel_<name>`) and twice with `open-crank-run` (`deterministic_vessel_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 110 s each). On the board: v0.6 step 6.
+CTest runs each in memory (`accept_vessel_<name>`) and twice with `open-crank-run` (`deterministic_vessel_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 110 s each). On the board, `tools/board/bench.sh --machine vessel` runs them against `oc-stm32g4-propulsion`: nine of nine PASS on 2026-12-04 ([measurements](measurements/2026-12-04-vessel-board/README.md)).
 
 ## Level 2: the engine ECU (v0.4)
 

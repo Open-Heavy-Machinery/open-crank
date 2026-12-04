@@ -1,0 +1,9 @@
+date=2026-12-04 21:18:49 +0900
+commit=470a1a9
+firmware=oc-stm32g4-propulsion.elf ba7a11b3b76b8d93…
+machine=vessel
+toolchain=arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119
+openocd=Open On-Chip Debugger 0.11.0
+stlink=usb-STMicroelectronics_STLINK-V3_<serial>-if02
+adapter=usb-Openlight_Labs_CANable2_b158aa7_github.com_normaldotcom_canable2.git_<serial>-if00
+iface=can0

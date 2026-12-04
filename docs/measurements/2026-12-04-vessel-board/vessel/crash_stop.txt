@@ -1,0 +1,7 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/crash_stop.csv, criteria scenarios/vessel/crash_stop.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 110.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 110.00 s]
+PASS  L1  the order follows the lever ahead  [2.30 s .. 44.99 s]  reaction: 110 ms after lever_rpm=80
+PASS  L2  the order follows the lever astern within 300 ms  [45.30 s .. 110.00 s]  reaction: 110 ms after lever_rpm=-70
+PASS  F1  no fault of its own: reversing is the engine's job  [0.00 s .. 110.00 s]
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps
