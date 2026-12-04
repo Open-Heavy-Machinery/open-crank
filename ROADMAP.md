@@ -16,7 +16,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.3.3** (done) | The controller's DM1; the Level 2 harness | 1 |
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
 | **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
-| **v0.6** | Marine 2-stroke plant | 1 |
+| **v0.6** | Marine 2-stroke plant, and the plant interface extracted | 1 |
 | **v0.7** | Electrical plant and power management | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | 3D machines (separate repos) | — |
@@ -307,12 +307,26 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 **Goal.** Prove the architecture generalises by adding a radically different engine, then extract the plant interface from what both plants actually share.
 
-**In scope.** `9s50me`: 2-stroke marine engine with a propeller-law load and a Level 1 control interface of its own, ME-style (not J1939, which is not how that engine is controlled). The plant plug-in interface is extracted here, not before.
+**The engine.** `9s50me` is modelled on the main engine of the RO-RO ship SHUREI II (RKK Line, IMO 9801990): a Mitsui-MAN B&W 9S50ME-C, built by Mitsui under MAN's licence. Its entry in the ClassNK Register of Ships (class no. 173234) gives one two-stroke, single-acting engine of nine cylinders, bore × stroke 500 × 2,000 mm, 13,470 kW at 127 rpm, built by Mitsui Engineering & Shipbuilding's Tamano Works. Everything the register does not give comes from MAN's public project guide sections for ME engines, cited by document, or is an Estimate with its reasoning ([docs/parameters.md](docs/parameters.md)). Two things no source read so far settles: the engine's Mark, and whether the ship's propeller is fixed-pitch. The model uses a fixed-pitch propeller on a reversing engine; if the ship has a controllable-pitch one, that part is the engine class's, not the ship's.
+
+**In scope**
+
+- **The plant** (Level 1 only), mean-value like `d936la6`: signed speed (the engine reverses), starting on compressed air from a receiver that each start draws down, and auxiliary blowers in the air path at low load.
+- **A fixed-pitch propeller** as the load: torque ∝ n·|n|, with a heavy-running factor and propeller emergence driven by the scenario. **No ship speed:** a crash stop does not see the hull's momentum (a stated limit).
+- **An ME-style engine control system** (`sim/engine_ecs`), the counterpart of `sim/engine_ecu`: start on air, governor and load programme, reversing, auxiliary blowers, shutdowns (overspeed, low lube-oil pressure) and a slowdown (high coolant temperature). When the remote control's orders stop, the engine **holds the last valid order and raises an alarm**, and local control can take over: on a ship, cutting propulsion on a communication fault can be the dangerous choice. This is the project's design, not a rule quoted from a class society.
+- **Its own control interface,** not J1939, which is not how this engine is controlled: open-crank's own messages (`OC_ME_*`) on CAN, with 29-bit identifiers in J1939's format, documented as open-crank's and not MAN's or Mitsui's; the order carries a message counter and a checksum.
+- **A reference propulsion controller** in `portable/` (the bridge's remote control): it follows the bridge lever, starts, reverses, and reacts to a shutdown or a lost engine; it runs on the reference board.
+- **The machine `vessel`:** one `9s50me` and the propeller, as profiles, with its scenarios in `scenarios/vessel/` and safety requirements numbered after SR-14.
+- **The plant interface is extracted here, not before:** first the two-stroke is built beside `d936la6`; then the interface both share is taken from the real difference, and `d936la6` moves onto it with every trace byte-identical (D19).
+
+**Not in scope:** Level 2 for the two-stroke (an ME engine has no camshaft: each of its nine cylinders has electronically timed injection and exhaust-valve actuation, more timed channels than the bridge's six captures); ship speed and hull dynamics; a controllable-pitch propeller; a shaft generator (v0.7).
 
 **Exit criteria**
 
-1. Both plants run on the same runtime and the same scenario runner.
-2. A written list of what the second plant forced to change in the core, and why.
+1. Both plants run on the same runtime and the same scenario runner: `vessel` in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged.
+2. A written list of what the second plant forced to change in the core, and why; the plant interface extracted, and `d936la6` on it.
+3. Tests for the new physics and the new safety requirements: reversing, air start and its receiver, the auxiliary blowers, the propeller law and each of `vessel`'s safety requirements, each with a mutation that the tests kill.
+4. The reference propulsion controller passes `vessel`'s criteria on the board.
 
 ---
 
