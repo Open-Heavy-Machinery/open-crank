@@ -148,6 +148,15 @@ With no function active the pump destrokes to a small standby displacement and h
 
 **Why a separate module.** Nothing in the core may assume a particular load. Keeping loads outside the plant is how the 2-stroke marine engine will reuse the same core with a propeller instead of a pump.
 
+### 4.2b Electrical plant (`sim/elec`, v0.7)
+
+The main switchboard of the machine `power`: one bus fed by up to four generator sets, each through its breaker, and the loads on it (`opencrank/elec.h`). Mean-value and active power only: the voltage regulators are taken as ideal, so there is no voltage and no reactive power ([ROADMAP](ROADMAP.md) v0.7, not in scope).
+- **Coupling.** Each closed generator is held to the bus by a linearised synchronising power and a damping power, `P_i = P_s·(θ_i − θ_b) + P_d·(ω_i − ω_b)/ω_n`. The bus speed is the mean of the closed sets' speeds, and the bus angle is the one at which their powers add up to the load. So a set alone carries the whole load, and several share it as their governors' droop decides. The power becomes a torque on each set's engine through the generator's efficiency.
+- **Integration.** The angles move first, from the speeds before the step; the powers follow from the new angles; then the engines' physics moves their speeds. That is a symplectic Euler step: with the profile `msb`, two sets swing at 3.2 Hz, and at 10 ms the undamped swing neither grows nor decays (`tests/test_elec.c`).
+- **Breakers.** An order to close is checked at once. Onto a live bus it needs the slip and the phase angle within the synchronism window; onto a dead bus it needs the set near rated frequency, with no other set already closing. A refused order is reported (`REFUSED`); an accepted one closes after the breaker's closing time.
+- **Protections.** Reverse power opens a breaker after its delay. A set more than 90 electrical degrees from the bus has slipped a pole, which the linear model cannot represent, so its breaker opens at once (`POLE_SLIP`): a limit of the model, not a protection relay. Overload is reported, not acted on: shedding is the PMS's.
+- **Load.** Essential and non-essential, each at rated frequency, scaled by the frequency (`load_freq_factor`); `shed` drops the non-essential part.
+
 ### 4.3 Simulated engine ECU (`sim/engine_ecu`)
 
 The engine-side brain:
@@ -254,6 +263,7 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 - **The pump:** only the engine marked `drives_pump` turns it.
 - **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
 - **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
+- **`power`** (v0.7) has four four-stroke engines (`aux4s`), each driving a generator of the switchboard `msb` (`OcBenchConfig.elec`, §4.2b), no pump and no operator panel. Until the PMS arrives (v0.7 step 4) the in-memory loop runs no device under test on it (`loop.c`): the scenario closes the breakers and sets the load, and the engines hold their fallback speed.
 - **`vessel`** (v0.6) has one engine of the other kind: `OcBenchConfig.vessel` names a two-stroke engine with its control system (`OC_ENGINE_TWO_STROKE`, `sim/runtime/src/engine_two_stroke.c`) and the propeller on its shaft; the bench sends the bridge lever.
 
 **The plant interface** (v0.6, `opencrank/runtime/engine.h`). What the bench needs from any engine, extracted from the code that ran `d936la6` and `s50me` side by side (v0.6 steps 1–4), with every trace, report, verdict file and frame log of every machine byte-identical before and after (D19):
@@ -269,6 +279,27 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 | `oc_engine_name()`, `oc_engine_address()` | names itself for reports, gives its source address | | |
 
 The bench keeps the machine: the scenario's signals, the links and their faults, the loads (`machine_loads()` in `bench.c`: the pump on the engine that `drives_pump`, a propeller on a shaft, `fault.overrun_torque_nm` on engine A), the panels and time. A step is, for every engine: control, then the machine's loads at its speed, then physics, then its frames (the order both plants already used). The dispatch is a tag and a union (D20).
+
+**The load port** (v0.7, `opencrank/runtime/load.h`). The contract every load of a machine meets, written down from the two loads v0.6 already had and the electrical plant v0.7 adds. With the pump and the propeller moved behind it, every trace of every earlier machine is byte-identical (D19: 40 scenarios compared against `main` at `4235c73`).
+- **When.** Once a step, after the engines' control units and before their physics (the step order above).
+- **What it reads.** The engines' signed speeds as they were before the step, and the scenario's signals (`OcLoadView`).
+- **What it does.** It advances its own state by the bench's step and writes the torque it puts on each engine it turns. An engine is turned by at most one load, so a load *assigns* its engines' torques and leaves the others alone. Assigning keeps each torque exactly as the code before the port computed it, the sign of a zero included (`tests/test_elec.c` checks that no machine puts two loads on one engine).
+- **What it never does.** No I/O, no clock, no allocation; the same inputs give the same torques.
+- **Orders from the device under test** reach a load through its own calls, as TSC1 reaches an engine: `oc_load_pump_command()` (OC_PUMP_CMD) and `oc_load_elec_breaker()` (the PMS's breaker orders, v0.7 step 3 *(planned)*). The switchboard's own controls in a scenario (`elec.genN.close`, `elec.shed`) give an order on each change.
+- **The loads.** Three kinds, a tag and a union as the plant interface's (D20), stepped in a fixed order: the pump, on the engine that `drives_pump`; a propeller, on each engine that has one; the electrical plant, on every engine of the machine, one generator each.
+
+| Kind | Engines | Reads | Its own state |
+|---|---|---|---|
+| `OC_LOAD_PUMP` | the one that `drives_pump` | its speed, `hoist_load_bar`, the controller's command | displacement, pressure |
+| `OC_LOAD_PROPELLER` | its shaft's | its speed, `prop.heavy_factor`, `prop.emergence` | none |
+| `OC_LOAD_ELEC` | all, one generator each | their speeds, `elec.*` | angles, breakers, timers |
+
+**What an external physics engine would need from the port** *(planned, after v1.0)*. MuJoCo, or any co-simulator, would sit behind the port as one more kind: it reads the speeds before the step and returns a torque per engine it turns, as the three loads do. What the port does not give it yet:
+1. **A step that is not the bench's.** A co-simulator with its own step needs sub-stepping or a rate it is told, with the bench's step as the exchange interval.
+2. **Signals of its own.** Its inputs (joint targets, contact parameters) would need their own scenario names, as `elec.*` has.
+3. **State in the trace.** Its outputs would need trace columns, chosen by the machine as the electrical plant's are.
+4. **Determinism to prove.** Two runs of a scenario must stay byte-identical (criterion 1 of every release), which a co-simulator must give or the port must check.
+5. **Torque from the speeds alone** is what the port passes: anything that needs the engine's angle or acceleration (a crank-angle-resolved load) would need the view widened.
 
 **What the second plant forced to change in the core, and why** (v0.6's exit criterion 2). Read from the diff of open-crank #64–#67 against `950290c` and of this extraction; open-tick did not change.
 1. **The bench's engine became an interface** (`engine.h`): the four-stroke's frames, TSC1 checks and J1939-81 claim moved out of `bench.c` unchanged. *Why:* the two-stroke has another control unit and another protocol, so the bench had grown a second path for it (`OcBenchConfig.vessel` in every function).
@@ -308,7 +339,7 @@ Why one bench with N engines rather than two benches: the engines share the bus,
 
 The bench keeps its millisecond time and passes it to the player in nanoseconds (open-tick's timebase). Moving this code changed no behaviour: CI compares the trace of every scenario, byte for byte, against the base branch of each pull request (D19).
 
-**In-memory loop** (`loop.c`). The bench and the reference controller in one process, joined by an in-memory bus: two of open-tick's CAN queues, holding 32 frames each. Every frame goes through the real encoders and decoders; only the socket is missing. Frames from the bench reach the controller in the same step; frames from the controller reach the bench at the start of the next one.
+**In-memory loop** (`loop.c`). The bench and the reference controller in one process, joined by an in-memory bus: two of open-tick's CAN queues, holding 32 frames each. Every frame goes through the real encoders and decoders; only the socket is missing. Frames from the bench reach the controller in the same step; frames from the controller reach the bench at the start of the next one. On `power` (v0.7) no controller runs yet: the bench's frames are logged and dropped every step.
 
 **J1939 ↔ open-tick frames** (`sim/can_otk`). `J1939Frame` lives in `portable/` and never sees open-tick, so the conversion to `OtkCanFrame` and back happens here. Frames J1939 does not use (11-bit identifiers, CAN FD) are dropped on the way in. It is a library of its own so that `open-crank-mc`, which plays the device under test, can use open-tick's CAN bridge without linking the simulator.
 
@@ -341,13 +372,16 @@ time_s,signal,value
 | `local_control`, `local_order_rpm`, `local_reset` | `vessel`: the engine room takes control, its order, its reset button |
 | `prop.heavy_factor`, `prop.emergence` | `vessel`: the propeller's heavy running (0 = its heavy curve) and the fraction out of the water |
 | `fault.lube_oil_pumps`, `fault.coolant_c`, `fault.start_air_lost` | `vessel`: the lube-oil pumps stop; the jacket-water sensor reads this; the starting-air receiver is vented |
+| `engine3.*`, `engine4.*` | engines C and D (v0.7): engine B's signals (`key_on`, `start`, `fault.engine_tx_lost`, `fault.engine_dtc_red`, `fault.engine_dtc_amber`) and links (`fault.link.engine3.*`, `fault.link.engine4.*`) |
+| `elec.essential_kw`, `elec.nonessential_kw`, `elec.shed` | the machine `power` (v0.7): the switchboard's load at rated frequency, and the non-essential part shed |
+| `elec.gen1.close` … `elec.gen4.close` | `power`: a hand on the switchboard; on each change, an order to close (1) or open (0) that generator's breaker |
 | `end` | end of the scenario |
 
 The parser is open-tick's; times are rounded to the nearest nanosecond, and `end` is reserved by open-tick. Unknown signals, bad numbers, decreasing times and events after `end` are errors with a line number: a typo must fail loudly, not run a different test.
 
 **Why data, not code.** The hoist profile used to be hard-coded in `main.c`. The same scenario must run in CI tests, in the SIL demo, in Renode and on hardware; if it is code, each of those gets its own copy and they diverge. The files in `scenarios/` are the ones the closed-loop tests load. CSV is trivial to read from C and from Python.
 
-**Trace** (`trace.c`). One CSV row per step: inputs, plant, ECU, pump and, when the controller runs in the same process, its state. The 26 columns are declared in a table and written through open-tick's trace writer, which reports a value of the wrong kind or a missing column instead of shifting the columns.
+**Trace** (`trace.c`). One CSV row per step: inputs, plant, ECU, pump and, when the controller runs in the same process, its state. A machine with more engines adds each one's columns; `power` (v0.7) then adds the bus's (`bus_hz`, `load_kw`, `blackout`, `overload`, `shed`) and three per generator (`genN.kw`, `genN.breaker`, `genN.event`). The 26 columns of `single` are declared in a table and written through open-tick's trace writer, which reports a value of the wrong kind or a missing column instead of shifting the columns.
 
 ### 4.7 Platforms (`platforms/*`)
 

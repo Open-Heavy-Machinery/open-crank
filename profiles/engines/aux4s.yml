@@ -1,0 +1,166 @@
+# The aux4s engine (profiles/schema.yml; v0.7): the four-stroke diesel of one
+# generator set of the machine power. No public source read names the SHUREI
+# II's generator engines (ROADMAP v0.7): this is the d936la6 scaled to the
+# generator's rating, an estimate, not a model of any real engine. Shown in
+# docs/parameters.md.
+otk-profile: 1
+kind: engine
+name: aux4s
+description: "A generator set's four-stroke diesel, about 1,000 kW at 1800 rpm: the d936la6 scaled to a 1,155 kVA generator. Representative; not any real engine."
+
+plant:
+  name:
+    value: aux4s (generator-set diesel, the d936la6 scaled)
+    provenance: Choice
+    note: The plant's name in reports.
+  inertia_kgm2:
+    value: 65
+    provenance: Derived
+    note: >-
+      Engine and generator together, from an inertia constant H = 1.0 s on the generator's 1,155 kVA
+      (J = 2·H·S/ω², ω = 188.5 rad/s at 1800 rpm: 65.0 kg·m²). H = 1.0 s is an Estimate, at the low
+      end of the range usually quoted for high-speed generator sets; it was not read in a source.
+  full_load_brake:
+    points:
+      - x: 600
+        y: 4085
+        provenance: Derived
+        note: &scaled >-
+          The d936la6's curve × 4.30, the ratio that puts 5,160 Nm at 1900 rpm: the generator's
+          973 kW of shaft power at 1800 rpm (1,155 kVA × 0.8 / 0.95, the msb profile). At 1800 rpm the
+          curve gives 5,418 Nm, 1,021 kW, a 5 % margin over the generator's rating.
+      - {x: 1000, y: 5504, provenance: Derived, note: *scaled}
+      - {x: 1350, y: 6235, provenance: Derived, note: *scaled}
+      - {x: 1600, y: 5934, provenance: Derived, note: *scaled}
+      - {x: 1900, y: 5160, provenance: Derived, note: *scaled}
+      - {x: 2100, y: 4687, provenance: Derived, note: *scaled}
+  reference_torque_nm:
+    value: 6880
+    provenance: Derived
+    note: The d936la6's 1600 Nm × 4.30.
+  friction_c0_nm:
+    value: 193.5
+    provenance: Derived
+    note: The d936la6's 45 Nm × 4.30.
+  friction_c1_nm_per_rpm:
+    value: 0.258
+    provenance: Derived
+    note: The d936la6's 0.06 Nm/rpm × 4.30; 658 Nm at 1800 rpm with the entry above, 12 % of full load.
+  boost_floor_frac:
+    value: 0.45
+    provenance: Estimate
+    note: As the d936la6's.
+  boost_tau_s:
+    value: 1.2
+    provenance: Estimate
+    note: As the d936la6's.
+  starter_stall_torque_nm:
+    value: 1290
+    provenance: Derived
+    note: The d936la6's 300 Nm × 4.30.
+  starter_no_load_rpm:
+    value: 250
+    provenance: Estimate
+    note: As the d936la6's.
+  coolant_initial_c:
+    value: 20
+    provenance: Choice
+    note: Ambient at start.
+  coolant_warm_c:
+    value: 75
+    provenance: Inherited
+    note: As the d936la6's placeholder thermal model.
+  coolant_gain_c_per_pct:
+    value: 0.25
+    provenance: Inherited
+    note: As the d936la6's.
+  coolant_tau_s:
+    value: 100
+    provenance: Inherited
+    note: As the d936la6's.
+  oil_min_rpm:
+    value: 50
+    provenance: Inherited
+    note: As the d936la6's placeholder oil model.
+  oil_base_kpa:
+    value: 120
+    provenance: Inherited
+    note: As the d936la6's.
+  oil_kpa_per_rpm:
+    value: 0.22
+    provenance: Inherited
+    note: As the d936la6's.
+  oil_max_kpa:
+    value: 550
+    provenance: Inherited
+    note: As the d936la6's.
+  oil_tau_s:
+    value: 0.5
+    provenance: Inherited
+    note: As the d936la6's.
+
+ecu:
+  low_idle_rpm:
+    value: 750
+    provenance: Estimate
+    note: As the d936la6's. A generator set runs at its rated speed (fallback_rpm); this only bounds the requests.
+  high_idle_rpm:
+    value: 1900
+    provenance: Estimate
+    note: >-
+      Highest accepted speed request, 5.6 % above rated: room for a PMS to raise a set's speed reference
+      against its 4 % droop at full load.
+  overspeed_trip_rpm:
+    value: 2070
+    provenance: Estimate
+    note: 115 % of the rated 1800 rpm; not read in a source.
+  fuel_enable_rpm:
+    value: 100
+    provenance: Estimate
+    note: As the d936la6's.
+  running_rpm:
+    value: 500
+    provenance: Estimate
+    note: As the d936la6's.
+  stall_rpm:
+    value: 300
+    provenance: Estimate
+    note: As the d936la6's.
+  start_fuel_pct:
+    value: 30
+    provenance: Estimate
+    note: As the d936la6's.
+  max_crank_s:
+    value: 15
+    provenance: Estimate
+    note: As the d936la6's.
+  kp_pct_per_rpm:
+    value: 0.817
+    provenance: Derived
+    note: >-
+      The d936la6's 0.10 scaled for the same closed-loop bandwidth: × 35.1 for the inertia (65 / 1.85),
+      ÷ 4.30 for the torque per % fuel.
+  ki_pct_per_rpm_s:
+    value: 2.45
+    provenance: Derived
+    note: The d936la6's 0.30, scaled as the entry above.
+  droop_pct:
+    value: 4
+    provenance: Choice
+    note: >-
+      Speed droop from no fuel to full fuel, so that sets in parallel share the load (Cummins, "Basics of
+      Paralleling": load sharing by droop). 4 % is a common setting; not read as a number in that source.
+  request_timeout_ms:
+    value: 200
+    provenance: Choice
+    note: "20 missed TSC1 periods of 10 ms, as the d936la6's; the PMS sends every 20 ms, so 10 missed."
+  fallback_rpm:
+    value: 1800
+    provenance: Choice
+    note: >-
+      Without a fresh speed request the set holds its rated speed, 60 Hz with four poles (msb profile), so
+      that the bus does not collapse when the PMS falls silent (ROADMAP v0.7).
+  source_address:
+    value: 0x00
+    provenance: J1939
+    note: "Preferred address of Engine #1. The machine power gives each set its own (profiles/machines/power.yml)."

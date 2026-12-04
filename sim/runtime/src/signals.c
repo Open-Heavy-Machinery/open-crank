@@ -53,6 +53,13 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_ENGINE4_FAULT_ENGINE_TX_LOST] = "engine4.fault.engine_tx_lost",
     [OC_SIG_ENGINE4_FAULT_ENGINE_DTC_RED] = "engine4.fault.engine_dtc_red",
     [OC_SIG_ENGINE4_FAULT_ENGINE_DTC_AMBER] = "engine4.fault.engine_dtc_amber",
+    [OC_SIG_ELEC_ESSENTIAL_KW] = "elec.essential_kw",
+    [OC_SIG_ELEC_NONESSENTIAL_KW] = "elec.nonessential_kw",
+    [OC_SIG_ELEC_SHED] = "elec.shed",
+    [OC_SIG_ELEC_GEN1_CLOSE] = "elec.gen1.close",
+    [OC_SIG_ELEC_GEN2_CLOSE] = "elec.gen2.close",
+    [OC_SIG_ELEC_GEN3_CLOSE] = "elec.gen3.close",
+    [OC_SIG_ELEC_GEN4_CLOSE] = "elec.gen4.close",
 };
 
 /* Engines B to D: the first of each one's link signals and of its five own
@@ -204,6 +211,21 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
         break;
     case OC_SIG_FAULT_START_AIR_LOST:
         s->fault_start_air_lost = on;
+        break;
+    case OC_SIG_ELEC_ESSENTIAL_KW:
+        s->elec_essential_kw = value;
+        break;
+    case OC_SIG_ELEC_NONESSENTIAL_KW:
+        s->elec_nonessential_kw = value;
+        break;
+    case OC_SIG_ELEC_SHED:
+        s->elec_shed = on;
+        break;
+    case OC_SIG_ELEC_GEN1_CLOSE:
+    case OC_SIG_ELEC_GEN2_CLOSE:
+    case OC_SIG_ELEC_GEN3_CLOSE:
+    case OC_SIG_ELEC_GEN4_CLOSE:
+        s->elec_close[(int)id - (int)OC_SIG_ELEC_GEN1_CLOSE] = on;
         break;
     case OC_SIG_END:
     case OC_SIG_COUNT:

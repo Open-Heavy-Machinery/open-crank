@@ -182,8 +182,8 @@ mutate "vessel: fault.lube_oil_pumps not applied" $VESSEL \
     "        v->cmd.lube_oil_pumps = false;" "        (void)0;"
 mutate "vessel: fault.coolant_c not read" $VESSEL \
     ".coolant_c = (sig->fault_coolant_c != 0.0) ? sig->fault_coolant_c : v->plant.coolant_temp_c," ".coolant_c = v->plant.coolant_temp_c,"
-mutate "vessel: the propeller never comes out of the water" $VBENCH \
-    "                                          b->sig.prop_emergence);" "                                          0.0);"
+mutate "vessel: the propeller never comes out of the water" sim/runtime/src/load.c \
+    "heavy_factor(p, v->sig), v->sig->prop_emergence);" "heavy_factor(p, v->sig), 0.0);"
 mutate "vessel: fault.engine_tx_lost ignored" $VESSEL \
     "if (!sig->key_on || sig->fault_engine_tx_lost || period == 0U" "if (!sig->key_on || period == 0U"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
@@ -380,6 +380,66 @@ mutate "bench: every engine after A takes engine B's link faults" $VBENCH \
     "(i == 0U) ? &b->sig.link_engine : &b->sig.engine[i].link" "(i == 0U) ? &b->sig.link_engine : &b->sig.engine[1].link"
 mutate "engine ECU: no fallback speed, always low idle" $ECU \
     "        e->target_rpm = clamp(p->fallback_rpm, p->low_idle_rpm, p->high_idle_rpm);" "        e->target_rpm = p->low_idle_rpm;"
+
+# The electrical plant (v0.7): sim/elec behind the load port, caught by
+# tests/test_elec.c.
+ELEC=sim/elec/src/elec.c
+mutate "elec: no angles, so no synchronising power" $ELEC \
+    "        s->theta_rad[i] = wrap(s->theta_rad[i] + (s->speed_pu[i] - 1.0) * w_rated * dt);" \
+    "        s->theta_rad[i] = wrap(s->theta_rad[i]);"
+mutate "elec: angles from the speeds of the step before (not symplectic)" $ELEC \
+    "        s->speed_pu[i] = in->rpm[i] / p->rated_rpm;
+        s->theta_rad[i] = wrap(s->theta_rad[i] + (s->speed_pu[i] - 1.0) * w_rated * dt);" \
+    "        s->theta_rad[i] = wrap(s->theta_rad[i] + (s->speed_pu[i] - 1.0) * w_rated * dt);
+        s->speed_pu[i] = in->rpm[i] / p->rated_rpm;"
+mutate "elec: no damping power" $ELEC \
+    "            s->gen_kw[i] = ps * delta + pd * (s->speed_pu[i] - s->bus_speed_pu);" \
+    "            s->gen_kw[i] = ps * delta;"
+mutate "elec: a breaker closes at once" $ELEC \
+    "            if (s->closing_ms[i] >= p->breaker_close_ms) {" "            if (true) {"
+mutate "elec: the synchronism check ignores the slip" $ELEC \
+    "        ok = (fabs(slip_hz) <= p->sync_max_slip_hz) && (fabs(angle_deg) <= p->sync_max_angle_deg);" \
+    "        ok = fabs(angle_deg) <= p->sync_max_angle_deg;"
+mutate "elec: the synchronism check ignores the angle" $ELEC \
+    "        ok = (fabs(slip_hz) <= p->sync_max_slip_hz) && (fabs(angle_deg) <= p->sync_max_angle_deg);" \
+    "        ok = fabs(slip_hz) <= p->sync_max_slip_hz;"
+mutate "elec: onto a dead bus at any speed" $ELEC \
+    "        ok = !any_closing(s) && (fabs(s->speed_pu[i] - 1.0) * 100.0 <= p->dead_bus_max_dev_pct);" \
+    "        ok = !any_closing(s);"
+mutate "elec: two sets onto a dead bus at once" $ELEC \
+    "        ok = !any_closing(s) && (fabs(s->speed_pu[i] - 1.0) * 100.0 <= p->dead_bus_max_dev_pct);" \
+    "        ok = fabs(s->speed_pu[i] - 1.0) * 100.0 <= p->dead_bus_max_dev_pct;"
+mutate "elec: reverse power trips at once" $ELEC \
+    "            if (s->reverse_ms[i] >= p->reverse_power_ms) {" "            if (true) {"
+mutate "elec: no reverse-power trip" $ELEC \
+    "        if (s->breaker[i] == ELEC_BREAKER_CLOSED && s->gen_kw[i] < reverse_kw) {" \
+    "        if (false) {"
+mutate "elec: no pole-slip trip" $ELEC \
+    "            if (fabs(delta) > ELEC_POLE_SLIP_RAD && slipped == n) {" "            if (false) {"
+mutate "elec: the shaft power ignores the generator's efficiency" $ELEC \
+    "((kw >= 0.0) ? (kw / p->efficiency) : (kw * p->efficiency))" "kw"
+mutate "elec: the load does not follow the frequency" $ELEC \
+    "    double load = at_rated * (1.0 + p->load_freq_factor * (s->bus_speed_pu - 1.0));" \
+    "    double load = at_rated;"
+mutate "elec: shedding sheds nothing" $ELEC \
+    "    const double at_rated = in->essential_kw + (s->shed ? 0.0 : in->nonessential_kw);" \
+    "    const double at_rated = in->essential_kw + in->nonessential_kw;"
+mutate "elec: no overload reported" $ELEC \
+    "    s->overload = load > (double)m * rated_kw;" "    s->overload = false;"
+mutate "elec: no torque floor at low speed" $ELEC \
+    "        if (w < min_w) {
+            w = min_w;
+        }" "        if (w < 0.0) {
+            w = min_w;
+        }"
+mutate "load port: the switchboard's close signals are ignored" sim/runtime/src/load.c \
+    "            elec_order_breaker(&e->state, e->params, i, sig->elec_close[i]);" "            /* mutated */"
+mutate "load port: the generators load no engine" sim/runtime/src/load.c \
+    "            torque[i] = e->state.torque_nm[i];" "            torque[i] = 0.0;"
+mutate "loop: power runs the machine controller" sim/runtime/src/loop.c \
+    "    l->mc_period_ms = (cfg->elec != NULL) ? 0U : 10U;" "    l->mc_period_ms = 10U;"
+mutate "loop: with no controller the frames to it pile up" sim/runtime/src/loop.c \
+    "    } else if (l->mc_period_ms == 0U) {" "    } else if (false) {"
 
 # J1939-81 in the reference controller (portable/machine_ctrl, v0.5): one per
 # claiming rule, caught by tests/test_mc_claim.c, tests/test_two_engines.c or

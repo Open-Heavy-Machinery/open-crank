@@ -2,7 +2,7 @@
 
 Every number that shapes the simulated behaviour is listed here with where it came from. The plant is **representative of its class, not calibrated against any real engine**. If you have a better source for a value, open an issue and cite it.
 
-**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), and since v0.6 the two-stroke engine [`s50me`](../profiles/engines/s50me.yml), the propeller [`fpp`](../profiles/loads/fpp.yml) and the machine [`vessel`](../profiles/machines/vessel.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
+**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), and since v0.6 the two-stroke engine [`s50me`](../profiles/engines/s50me.yml), the propeller [`fpp`](../profiles/loads/fpp.yml) and the machine [`vessel`](../profiles/machines/vessel.yml), and since v0.7 the generator-set engine [`aux4s`](../profiles/engines/aux4s.yml), the switchboard [`msb`](../profiles/loads/msb.yml) and the machine [`power`](../profiles/machines/power.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
 
 ```sh
 "$(external/open-tick/tools/profile/install.sh)" -I external/open-tick/tools/profile/otk_profile.py doc \
@@ -207,6 +207,7 @@ The machine of every scenario before v0.5: one engine, which does not claim its 
 | `engines[0].drives_pump` | true | Choice | Engine A turns the hoist pump. |
 | `address_claiming` | false | Choice | No J1939-81: the engine transmits from key-on, as every scenario before v0.5 expects. |
 | `pump` | `hoist` | Choice |  |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -309,6 +310,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -353,6 +355,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -399,6 +402,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -445,6 +449,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -544,6 +549,153 @@ One `s50me` on the propeller `fpp`, with its engine control system; the device u
 | `step_ms` | 10 ms | Choice | The physics step, as the other machines'. Checked for the slow engine in step 4 of v0.6: at 127 rpm a 10 ms step is 7.6° of crank angle, and the control system's tests and the machine's scenarios settle within their tolerances at it; the mean-value model needs no finer step. |
 | `status_period_ms` | 100 ms | Choice | OC_ME_STATUS's period in docs/bus-interface.md. |
 | `bridge_period_ms` | 100 ms | Choice | OC_ME_BRIDGE's period in docs/bus-interface.md. |
+<!-- /profile -->
+
+## Engine `aux4s` (`profiles/engines/aux4s.yml`, v0.7)
+
+The four-stroke diesel of one generator set of the machine `power`. No public source read names the SHUREI II's generator engines: this is the `d936la6` scaled to the generator's rating (torque × 4.30, inertia from an inertia constant, the governor's gains for the same bandwidth), an **Estimate**, not a model of any real engine. Its ECU holds the rated speed without a speed request (`fallback_rpm`) and shares load by droop.
+
+<!-- profile:aux4s.plant -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `name` | "aux4s (generator-set diesel, the d936la6 scaled)" | Choice | The plant's name in reports. |
+| `inertia_kgm2` | 65 kg·m² | Derived | Engine and generator together, from an inertia constant H = 1.0 s on the generator's 1,155 kVA (J = 2·H·S/ω², ω = 188.5 rad/s at 1800 rpm: 65.0 kg·m²). H = 1.0 s is an Estimate, at the low end of the range usually quoted for high-speed generator sets; it was not read in a source. |
+| `full_load_brake` (rpm → Nm) | 600 → 4085, 1000 → 5504, 1350 → 6235, 1600 → 5934, 1900 → 5160, 2100 → 4687 | Derived | The d936la6's curve × 4.30, the ratio that puts 5,160 Nm at 1900 rpm: the generator's 973 kW of shaft power at 1800 rpm (1,155 kVA × 0.8 / 0.95, the msb profile). At 1800 rpm the curve gives 5,418 Nm, 1,021 kW, a 5 % margin over the generator's rating. |
+| `reference_torque_nm` | 6880 Nm | Derived | The d936la6's 1600 Nm × 4.30. |
+| `friction_c0_nm` | 193.5 Nm | Derived | The d936la6's 45 Nm × 4.30. |
+| `friction_c1_nm_per_rpm` | 0.258 Nm/rpm | Derived | The d936la6's 0.06 Nm/rpm × 4.30; 658 Nm at 1800 rpm with the entry above, 12 % of full load. |
+| `boost_floor_frac` | 0.45 | Estimate | As the d936la6's. |
+| `boost_tau_s` | 1.2 s | Estimate | As the d936la6's. |
+| `starter_stall_torque_nm` | 1290 Nm | Derived | The d936la6's 300 Nm × 4.30. |
+| `starter_no_load_rpm` | 250 rpm | Estimate | As the d936la6's. |
+| `coolant_initial_c` | 20 °C | Choice | Ambient at start. |
+| `coolant_warm_c` | 75 °C | Inherited | As the d936la6's placeholder thermal model. |
+| `coolant_gain_c_per_pct` | 0.25 °C/% | Inherited | As the d936la6's. |
+| `coolant_tau_s` | 100 s | Inherited | As the d936la6's. |
+| `oil_min_rpm` | 50 rpm | Inherited | As the d936la6's placeholder oil model. |
+| `oil_base_kpa` | 120 kPa | Inherited | As the d936la6's. |
+| `oil_kpa_per_rpm` | 0.22 kPa/rpm | Inherited | As the d936la6's. |
+| `oil_max_kpa` | 550 kPa | Inherited | As the d936la6's. |
+| `oil_tau_s` | 0.5 s | Inherited | As the d936la6's. |
+<!-- /profile -->
+
+### Its simulated engine ECU (`profiles/engines/aux4s.yml`, section `ecu`)
+
+<!-- profile:aux4s.ecu -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `low_idle_rpm` | 750 rpm | Estimate | As the d936la6's. A generator set runs at its rated speed (fallback_rpm); this only bounds the requests. |
+| `high_idle_rpm` | 1900 rpm | Estimate | Highest accepted speed request, 5.6 % above rated: room for a PMS to raise a set's speed reference against its 4 % droop at full load. |
+| `overspeed_trip_rpm` | 2070 rpm | Estimate | 115 % of the rated 1800 rpm; not read in a source. |
+| `fuel_enable_rpm` | 100 rpm | Estimate | As the d936la6's. |
+| `running_rpm` | 500 rpm | Estimate | As the d936la6's. |
+| `stall_rpm` | 300 rpm | Estimate | As the d936la6's. |
+| `start_fuel_pct` | 30 % | Estimate | As the d936la6's. |
+| `max_crank_s` | 15 s | Estimate | As the d936la6's. |
+| `kp_pct_per_rpm` | 0.817 %/rpm | Derived | The d936la6's 0.10 scaled for the same closed-loop bandwidth: × 35.1 for the inertia (65 / 1.85), ÷ 4.30 for the torque per % fuel. |
+| `ki_pct_per_rpm_s` | 2.45 %/(rpm·s) | Derived | The d936la6's 0.30, scaled as the entry above. |
+| `droop_pct` | 4 % | Choice | Speed droop from no fuel to full fuel, so that sets in parallel share the load (Cummins, "Basics of Paralleling": load sharing by droop). 4 % is a common setting; not read as a number in that source. |
+| `request_timeout_ms` | 200 ms | Choice | 20 missed TSC1 periods of 10 ms, as the d936la6's; the PMS sends every 20 ms, so 10 missed. |
+| `fallback_rpm` | 1800 rpm | Choice | Without a fresh speed request the set holds its rated speed, 60 Hz with four poles (msb profile), so that the bus does not collapse when the PMS falls silent (ROADMAP v0.7). |
+| `source_address` | 0x00 | J1939 | Preferred address of Engine #1. The machine power gives each set its own (profiles/machines/power.yml). |
+<!-- /profile -->
+
+## Switchboard `msb` (`profiles/loads/msb.yml`, v0.7)
+
+The main switchboard and its four generators, `sim/elec/src/elec.c`: one bus, active power only (the voltage regulators are taken as ideal: no voltage, no reactive power), each closed generator held to the bus by a linearised synchronising power and a damping power, a breaker per generator behind a synchronism check, reverse-power and pole-slip trips, overload reported. Only the generators' total, 4,620 kVA, is read from a source (the ClassNK register); every other figure is an **Estimate** or a **Choice**, with its reasoning.
+
+<!-- profile:msb.switchboard -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `rated_kva` | 1155 kVA | Derived | 4,620 kVA / 4. The ClassNK Register of Ships (SHUREI II, class no. 173234) gives "4 AC generators 4,620 kVA", read by the maintainer as the total (the register refuses automated fetches). |
+| `power_factor` | 0.8 | Estimate | The usual rated power factor of a ship's generator; not read for these sets. Rated active power 924 kW. |
+| `efficiency` | 0.95 | Estimate | A generator of about 1 MW; not read in a source. 973 kW of shaft power at the rated 924 kW. |
+| `rated_hz` | 60 Hz | Estimate | A ship built in Japan in 2017 (Saiki Heavy Industries, the register); the bus frequency was not read. |
+| `rated_rpm` | 1800 rpm | Choice | Four poles at 60 Hz, the speed of a high-speed generator set. The engine profile aux4s matches it. |
+| `sync_pu_per_rad` | 2.5 pu/rad | Estimate | Synchronising power, per unit of rated kW per electrical radian: about E'·V/X'd with a transient reactance near 0.4 pu, on the kW base. Not read in a source. A set slips a pole (90°) only at about 3.9 times its rated kW, far beyond what its engine gives. Two sets swing against each other at 19.9 rad/s (3.2 Hz) with the aux4s's inertia, 0.2 rad a 10 ms step. |
+| `damping_pu` | 8.7 pu | Choice | Damping power, per unit of rated kW per unit of speed difference: the damper windings, lumped. Not read in a source. With the entry above, two sets' swing as bare inertias has ζ ≈ 0.09; the governors add to it. tests/test_elec.c checks that a swing dies out within 5 s. |
+| `breaker_close_ms` | 100 ms | Estimate | From an accepted close order to the main contacts closed; a typical air circuit breaker is faster. Not read in a source. |
+| `sync_max_slip_hz` | 0.1 Hz | Estimate | The synchronism check's window. Cummins ("Basics of Paralleling") names the check's conditions but gives no numbers; 0.1 Hz, 10° are common settings, not read in a source. |
+| `sync_max_angle_deg` | 10 ° | Estimate | See above. |
+| `dead_bus_max_dev_pct` | 5 % | Estimate | A close onto a dead bus needs the set within 5 % of rated frequency (Cummins's "first start" permission, without a number). |
+| `reverse_power_pct` | 8 % | Estimate | Reverse power above 8 % of rated kW for the time below opens the breaker; a common setting for diesel sets, not read in a source. |
+| `reverse_power_ms` | 3000 ms | Estimate | See above. |
+| `load_freq_factor` | 1 | Estimate | The load's relative change per relative change of frequency: 1 % less frequency, 1 % less load, as a mix of motors and resistive loads gives roughly. Not read in a source. |
+<!-- /profile -->
+
+## Machine `power` (`profiles/machines/power.yml`, `OC_BENCH_POWER`, v0.7)
+
+Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Until the PMS arrives (v0.7 step 4) the in-memory loop runs no device under test on it: the scenario closes and opens the breakers (`elec.genN.close`) and sets the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`), and the sets hold their fallback speed.
+
+<!-- profile:power.bench -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `engines[0].plant` | `aux4s` | Choice | Generator set 1: engine and generator 1 of the switchboard msb. |
+| `engines[0].ecu` | `aux4s` | Choice |  |
+| `engines[0].level2` | none | Choice |  |
+| `engines[0].address` | 0x00 | J1939 | Preferred address of Engine #1. |
+| `engines[0].name.identity_number` | 1 | Choice | Unique among the nodes of a machine. |
+| `engines[0].name.manufacturer_code` | 2047 | Choice | As every machine (single.yml). |
+| `engines[0].name.ecu_instance` | 0 | Choice |  |
+| `engines[0].name.function_instance` | 0 | Choice | Tells the four sets apart: set 1 is 0, set 4 is 3. |
+| `engines[0].name.function` | 0 | J1939 | Engine (function 0; AgIsoStack++ Function::Engine). |
+| `engines[0].name.vehicle_system` | 0 | Choice | Unverified: no public source read sets it (docs/bus-interface.md). |
+| `engines[0].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[0].name.industry_group` | 4 | J1939 | Marine (AgIsoStack++ IndustryGroup::Marine). |
+| `engines[0].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[0].drives_pump` | false | Choice | No hoist pump: the load is the generator (elec). |
+| `engines[1].plant` | `aux4s` | Choice | Generator set 2: engine and generator 2 of the switchboard msb. |
+| `engines[1].ecu` | `aux4s` | Choice |  |
+| `engines[1].level2` | none | Choice |  |
+| `engines[1].address` | 0x01 | Choice | The address after the previous set. Unverified as a J1939 preferred address. |
+| `engines[1].name.identity_number` | 2 | Choice |  |
+| `engines[1].name.manufacturer_code` | 2047 | Choice |  |
+| `engines[1].name.ecu_instance` | 0 | Choice |  |
+| `engines[1].name.function_instance` | 1 | Choice |  |
+| `engines[1].name.function` | 0 | J1939 |  |
+| `engines[1].name.vehicle_system` | 0 | Choice |  |
+| `engines[1].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[1].name.industry_group` | 4 | J1939 |  |
+| `engines[1].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[1].drives_pump` | false | Choice |  |
+| `engines[2].plant` | `aux4s` | Choice | Generator set 3: engine and generator 3 of the switchboard msb. |
+| `engines[2].ecu` | `aux4s` | Choice |  |
+| `engines[2].level2` | none | Choice |  |
+| `engines[2].address` | 0x02 | Choice | The address after the previous set. Unverified as a J1939 preferred address. |
+| `engines[2].name.identity_number` | 3 | Choice |  |
+| `engines[2].name.manufacturer_code` | 2047 | Choice |  |
+| `engines[2].name.ecu_instance` | 0 | Choice |  |
+| `engines[2].name.function_instance` | 2 | Choice |  |
+| `engines[2].name.function` | 0 | J1939 |  |
+| `engines[2].name.vehicle_system` | 0 | Choice |  |
+| `engines[2].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[2].name.industry_group` | 4 | J1939 |  |
+| `engines[2].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[2].drives_pump` | false | Choice |  |
+| `engines[3].plant` | `aux4s` | Choice | Generator set 4: engine and generator 4 of the switchboard msb. |
+| `engines[3].ecu` | `aux4s` | Choice |  |
+| `engines[3].level2` | none | Choice |  |
+| `engines[3].address` | 0x03 | Choice | The address after the previous set. Unverified as a J1939 preferred address. |
+| `engines[3].name.identity_number` | 4 | Choice |  |
+| `engines[3].name.manufacturer_code` | 2047 | Choice |  |
+| `engines[3].name.ecu_instance` | 0 | Choice |  |
+| `engines[3].name.function_instance` | 3 | Choice |  |
+| `engines[3].name.function` | 0 | J1939 |  |
+| `engines[3].name.vehicle_system` | 0 | Choice |  |
+| `engines[3].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[3].name.industry_group` | 4 | J1939 |  |
+| `engines[3].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[3].drives_pump` | false | Choice |  |
+| `address_claiming` | true | Choice | Every engine claims its address at key-on, as on the two-engine machines (docs/bus-interface.md, Address claiming). |
+| `pump` | none | Choice | No hoist pump. |
+| `elec` | `msb` | Choice | The main switchboard; generator N is engine N's. |
+| `step_ms` | 10 ms | Choice | Physics step, as every machine's. tests/test_elec.c checks the synchronising coupling is stable at it. |
+| `pump_cmd_timeout_ms` | 200 ms | Choice | Unused (no pump); kept at every machine's value. |
+| `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
+| `eflp1_period_ms` | 500 ms | J1939 |  |
+| `et1_period_ms` | 1000 ms | J1939 |  |
+| `operator_period_ms` | 0 ms | Choice | No operator panel (0 is never sent). |
+| `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). |
 <!-- /profile -->
 
 ## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)

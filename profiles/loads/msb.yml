@@ -1,0 +1,80 @@
+# The msb switchboard (profiles/schema.yml, kind switchboard; v0.7): the main
+# switchboard of the machine power and its four generators, all of one type.
+# The ClassNK register gives the SHUREI II "4 AC generators 4,620 kVA"; every
+# other figure is an Estimate or a Choice, given with its reasoning. Shown in
+# docs/parameters.md.
+otk-profile: 1
+kind: switchboard
+name: msb
+description: "One main bus and four 1,155 kVA generators, 60 Hz, active power only: the SHUREI II's generating capacity, every other figure estimated."
+
+switchboard:
+  rated_kva:
+    value: 1155
+    provenance: Derived
+    note: >-
+      4,620 kVA / 4. The ClassNK Register of Ships (SHUREI II, class no. 173234) gives "4 AC generators
+      4,620 kVA", read by the maintainer as the total (the register refuses automated fetches).
+  power_factor:
+    value: 0.8
+    provenance: Estimate
+    note: The usual rated power factor of a ship's generator; not read for these sets. Rated active power 924 kW.
+  efficiency:
+    value: 0.95
+    provenance: Estimate
+    note: A generator of about 1 MW; not read in a source. 973 kW of shaft power at the rated 924 kW.
+  rated_hz:
+    value: 60
+    provenance: Estimate
+    note: A ship built in Japan in 2017 (Saiki Heavy Industries, the register); the bus frequency was not read.
+  rated_rpm:
+    value: 1800
+    provenance: Choice
+    note: Four poles at 60 Hz, the speed of a high-speed generator set. The engine profile aux4s matches it.
+  sync_pu_per_rad:
+    value: 2.5
+    provenance: Estimate
+    note: >-
+      Synchronising power, per unit of rated kW per electrical radian: about E'·V/X'd with a transient
+      reactance near 0.4 pu, on the kW base. Not read in a source. A set slips a pole (90°) only at
+      about 3.9 times its rated kW, far beyond what its engine gives. Two sets swing against each other
+      at 19.9 rad/s (3.2 Hz) with the aux4s's inertia, 0.2 rad a 10 ms step.
+  damping_pu:
+    value: 8.7
+    provenance: Choice
+    note: >-
+      Damping power, per unit of rated kW per unit of speed difference: the damper windings, lumped. Not
+      read in a source. With the entry above, two sets' swing as bare inertias has ζ ≈ 0.09; the
+      governors add to it. tests/test_elec.c checks that a swing dies out within 5 s.
+  breaker_close_ms:
+    value: 100
+    provenance: Estimate
+    note: From an accepted close order to the main contacts closed; a typical air circuit breaker is faster. Not read in a source.
+  sync_max_slip_hz:
+    value: 0.1
+    provenance: Estimate
+    note: >-
+      The synchronism check's window. Cummins ("Basics of Paralleling") names the check's conditions but gives
+      no numbers; 0.1 Hz, 10° are common settings, not read in a source.
+  sync_max_angle_deg:
+    value: 10
+    provenance: Estimate
+    note: See above.
+  dead_bus_max_dev_pct:
+    value: 5
+    provenance: Estimate
+    note: A close onto a dead bus needs the set within 5 % of rated frequency (Cummins's "first start" permission, without a number).
+  reverse_power_pct:
+    value: 8
+    provenance: Estimate
+    note: Reverse power above 8 % of rated kW for the time below opens the breaker; a common setting for diesel sets, not read in a source.
+  reverse_power_ms:
+    value: 3000
+    provenance: Estimate
+    note: See above.
+  load_freq_factor:
+    value: 1.0
+    provenance: Estimate
+    note: >-
+      The load's relative change per relative change of frequency: 1 % less frequency, 1 % less load, as a
+      mix of motors and resistive loads gives roughly. Not read in a source.

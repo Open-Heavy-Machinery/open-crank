@@ -67,6 +67,14 @@ typedef enum {
     OC_SIG_ENGINE4_FAULT_ENGINE_TX_LOST,  /**< engine4.fault.engine_tx_lost */
     OC_SIG_ENGINE4_FAULT_ENGINE_DTC_RED,  /**< engine4.fault.engine_dtc_red */
     OC_SIG_ENGINE4_FAULT_ENGINE_DTC_AMBER,/**< engine4.fault.engine_dtc_amber */
+    /* The electrical plant (v0.7, machines with a switchboard); the other machines ignore them. */
+    OC_SIG_ELEC_ESSENTIAL_KW,             /**< elec.essential_kw: essential load at rated frequency [kW] */
+    OC_SIG_ELEC_NONESSENTIAL_KW,          /**< elec.nonessential_kw: non-essential load at rated frequency [kW] */
+    OC_SIG_ELEC_SHED,                     /**< elec.shed: the switchboard's own shed control, an order on each change, 0/1 */
+    OC_SIG_ELEC_GEN1_CLOSE,               /**< elec.gen1.close: the switchboard's own breaker control, an order on each change, 0/1 */
+    OC_SIG_ELEC_GEN2_CLOSE,               /**< elec.gen2.close */
+    OC_SIG_ELEC_GEN3_CLOSE,               /**< elec.gen3.close */
+    OC_SIG_ELEC_GEN4_CLOSE,               /**< elec.gen4.close */
     OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
@@ -106,6 +114,12 @@ typedef struct {
      * engine[0] is unused: engine A answers to the unprefixed signals above, so that every
      * scenario written before v0.5 runs unchanged. A machine ignores its missing engines'. */
     OcEngineSignals engine[OC_SIG_MAX_ENGINES];
+
+    /* The electrical plant (v0.7). */
+    double elec_essential_kw;
+    double elec_nonessential_kw;
+    bool elec_shed;
+    bool elec_close[OC_SIG_MAX_ENGINES]; /**< elec.gen1.close … elec.gen4.close: generator N is engine N's */
 
     bool test_mc_address_claim;  /**< test.mc_address_claim */
 

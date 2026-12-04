@@ -27,6 +27,10 @@ bool oc_trace_open(OtkTrace *t, FILE *fp);
  *        the address of the controller's engine (empty while it has none),
  *        after the others. A third and a fourth engine (v0.7) add the same
  *        six columns each, prefixed engine3. and engine4., after those.
+ *        A machine with an electrical plant (v0.7, the machine power) then
+ *        adds bus_hz, load_kw, blackout, overload and shed, and for each
+ *        generator genN.kw, genN.breaker and genN.event; its controller
+ *        columns (mc_*) are empty: it has no controller in memory yet.
  */
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 
@@ -47,6 +51,12 @@ void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc);
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc);
 
 const char *oc_ecu_state_name(EngineEcuState s);
+
+/** @brief OPEN, CLOSING or CLOSED. */
+const char *oc_elec_breaker_name(ElecBreaker s);
+
+/** @brief NONE, REFUSED, REVERSE_POWER or POLE_SLIP. */
+const char *oc_elec_event_name(ElecEvent e);
 
 /** @brief Names for the vessel's columns. */
 const char *oc_me_state_name(OcMeState s);
