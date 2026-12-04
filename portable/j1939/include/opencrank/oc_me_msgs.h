@@ -90,15 +90,15 @@ typedef struct {
     float fuel_index_pct;
     bool receiver_valid;
     float receiver_bar;
-    uint8_t state;           /**< OcMeState */
+    OcMeState state;
     bool local_control;
     bool blowers;
     bool shutdown;
     bool slowdown;
     bool remote_lost;
     bool start_blocked;
-    uint8_t shutdown_cause;  /**< OcMeShutdownCause */
-    uint8_t slowdown_cause;  /**< OcMeSlowdownCause */
+    OcMeShutdownCause shutdown_cause;
+    OcMeSlowdownCause slowdown_cause;
 } OcMeStatus;
 
 /** @brief The bridge lever. Bytes 0-1: the lever's speed order. Byte 2 bits 0-1: fault-reset button. */

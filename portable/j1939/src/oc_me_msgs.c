@@ -18,6 +18,55 @@ static bool me_flag_on(uint8_t byte, uint8_t shift) {
     return ((uint8_t)(byte >> shift) & 0x03U) == 0x01U;
 }
 
+/* Raw fields to their enumerations; anything not defined reads as "not available" or none. */
+static OcMeState me_state(uint8_t raw) {
+    OcMeState s;
+    switch (raw) {
+    case 0U:
+        s = OC_ME_STATE_OFF;
+        break;
+    case 1U:
+        s = OC_ME_STATE_READY;
+        break;
+    case 2U:
+        s = OC_ME_STATE_STARTING;
+        break;
+    case 3U:
+        s = OC_ME_STATE_RUNNING;
+        break;
+    case 4U:
+        s = OC_ME_STATE_STOPPING;
+        break;
+    case 5U:
+        s = OC_ME_STATE_SHUTDOWN;
+        break;
+    default:
+        s = OC_ME_STATE_NA;
+        break;
+    }
+    return s;
+}
+
+static OcMeShutdownCause me_shutdown_cause(uint8_t raw) {
+    OcMeShutdownCause c;
+    switch (raw) {
+    case 1U:
+        c = OC_ME_SHUTDOWN_OVERSPEED;
+        break;
+    case 2U:
+        c = OC_ME_SHUTDOWN_LUBE_OIL;
+        break;
+    default:
+        c = OC_ME_SHUTDOWN_NONE;
+        break;
+    }
+    return c;
+}
+
+static OcMeSlowdownCause me_slowdown_cause(uint8_t raw) {
+    return (raw == 1U) ? OC_ME_SLOWDOWN_COOLANT : OC_ME_SLOWDOWN_NONE;
+}
+
 void oc_encode_me_telegraph(const OcMeTelegraph *m, uint8_t src, J1939Frame *f) {
     j1939_frame_init(f, j1939_make_id(J1939_PRIORITY_CONTROL, OC_PGN_ME_TELEGRAPH, J1939_ADDR_GLOBAL, src));
     if (m->order_valid) {
@@ -58,10 +107,10 @@ void oc_encode_me_status(const OcMeStatus *m, uint8_t src, J1939Frame *f) {
     if (m->receiver_valid) {
         f->data[3] = j1939_to_u8(m->receiver_bar, 0.2f, 0.0f);
     }
-    f->data[4] = (uint8_t)((m->state & 0x0FU) | me_flag(m->local_control, 4U) | me_flag(m->blowers, 6U));
+    f->data[4] = (uint8_t)(((uint8_t)m->state & 0x0FU) | me_flag(m->local_control, 4U) | me_flag(m->blowers, 6U));
     f->data[5] = (uint8_t)(me_flag(m->shutdown, 0U) | me_flag(m->slowdown, 2U) | me_flag(m->remote_lost, 4U) |
                            me_flag(m->start_blocked, 6U));
-    f->data[6] = (uint8_t)((m->shutdown_cause & 0x0FU) | (uint8_t)((m->slowdown_cause & 0x0FU) << 4));
+    f->data[6] = (uint8_t)(((uint8_t)m->shutdown_cause & 0x0FU) | (uint8_t)(((uint8_t)m->slowdown_cause & 0x0FU) << 4));
 }
 
 bool oc_decode_me_status(const J1939Frame *f, OcMeStatus *m) {
@@ -71,15 +120,15 @@ bool oc_decode_me_status(const J1939Frame *f, OcMeStatus *m) {
                                         &m->speed_rpm);
         m->fuel_valid = j1939_from_u8(f->data[2], 0.4f, 0.0f, &m->fuel_index_pct);
         m->receiver_valid = j1939_from_u8(f->data[3], 0.2f, 0.0f, &m->receiver_bar);
-        m->state = (uint8_t)(f->data[4] & 0x0FU);
+        m->state = me_state((uint8_t)(f->data[4] & 0x0FU));
         m->local_control = me_flag_on(f->data[4], 4U);
         m->blowers = me_flag_on(f->data[4], 6U);
         m->shutdown = me_flag_on(f->data[5], 0U);
         m->slowdown = me_flag_on(f->data[5], 2U);
         m->remote_lost = me_flag_on(f->data[5], 4U);
         m->start_blocked = me_flag_on(f->data[5], 6U);
-        m->shutdown_cause = (uint8_t)(f->data[6] & 0x0FU);
-        m->slowdown_cause = (uint8_t)(f->data[6] >> 4);
+        m->shutdown_cause = me_shutdown_cause((uint8_t)(f->data[6] & 0x0FU));
+        m->slowdown_cause = me_slowdown_cause((uint8_t)(f->data[6] >> 4));
     }
     return ours;
 }
