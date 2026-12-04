@@ -65,11 +65,131 @@ static const OtkTraceColumn ENGINE2_COLUMNS[] = {
 };
 #define N_ENGINE2 (sizeof(ENGINE2_COLUMNS) / sizeof(ENGINE2_COLUMNS[0]))
 
+const char *oc_me_state_name(OcMeState s) {
+    switch (s) {
+    case OC_ME_STATE_OFF:
+        return "OFF";
+    case OC_ME_STATE_READY:
+        return "READY";
+    case OC_ME_STATE_STARTING:
+        return "STARTING";
+    case OC_ME_STATE_RUNNING:
+        return "RUNNING";
+    case OC_ME_STATE_STOPPING:
+        return "STOPPING";
+    case OC_ME_STATE_SHUTDOWN:
+        return "SHUTDOWN";
+    default:
+        return "?";
+    }
+}
+
+const char *oc_pc_state_name(PcState s) {
+    switch (s) {
+    case PC_STATE_STANDBY:
+        return "STANDBY";
+    case PC_STATE_CONTROL:
+        return "CONTROL";
+    case PC_STATE_FAULT:
+        return "FAULT";
+    default:
+        return "?";
+    }
+}
+
+const char *oc_pc_fault_name(PcFault f) {
+    switch (f) {
+    case PC_FAULT_NONE:
+        return "NONE";
+    case PC_FAULT_ENGINE_STATUS_LOST:
+        return "ENGINE_STATUS_LOST";
+    case PC_FAULT_ENGINE_SHUTDOWN:
+        return "ENGINE_SHUTDOWN";
+    case PC_FAULT_LEVER_LOST:
+        return "LEVER_LOST";
+    default:
+        return "?";
+    }
+}
+
+static const OtkTraceColumn VESSEL_COLUMNS[] = {
+    { "t_s", OTK_COL_REAL, 3 },
+    { "key_on", OTK_COL_INT, 0 },
+    { "lever_rpm", OTK_COL_REAL, 2 },
+    { "rpm", OTK_COL_REAL, 3 },
+    { "fuel_index_pct", OTK_COL_REAL, 2 },
+    { "air_frac", OTK_COL_REAL, 4 },
+    { "boost_frac", OTK_COL_REAL, 4 },
+    { "receiver_bar", OTK_COL_REAL, 3 },
+    { "start_air", OTK_COL_INT, 0 },
+    { "blowers", OTK_COL_INT, 0 },
+    { "indicated_nm", OTK_COL_REAL, 0 },
+    { "brake_nm", OTK_COL_REAL, 0 },
+    { "load_nm", OTK_COL_REAL, 0 },
+    { "ecs_state", OTK_COL_TEXT, 0 },
+    { "ecs_direction", OTK_COL_INT, 0 },
+    { "ecs_order_rpm", OTK_COL_REAL, 2 },
+    { "ecs_setpoint_rpm", OTK_COL_REAL, 2 },
+    { "shutdown_cause", OTK_COL_INT, 0 },
+    { "slowdown", OTK_COL_INT, 0 },
+    { "remote_lost", OTK_COL_INT, 0 },
+    { "local_control", OTK_COL_INT, 0 },
+    { "start_blocked", OTK_COL_INT, 0 },
+    { "coolant_c", OTK_COL_REAL, 2 },
+    { "oil_kpa", OTK_COL_REAL, 1 },
+    { "pc_state", OTK_COL_TEXT, 0 },
+    { "pc_fault", OTK_COL_TEXT, 0 },
+    { "pc_order_rpm", OTK_COL_REAL, 2 },
+};
+#define N_VESSEL (sizeof(VESSEL_COLUMNS) / sizeof(VESSEL_COLUMNS[0]))
+
+void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc) {
+    const TwoStrokeState *p = &b->vessel.plant;
+    const EngineEcs *e = &b->vessel.ecs;
+    otk_trace_real(t, oc_bench_time_s(b));
+    otk_trace_int(t, (int)b->sig.key_on);
+    otk_trace_real(t, b->sig.lever_rpm);
+    otk_trace_real(t, p->rpm);
+    otk_trace_real(t, p->fuel_index_pct);
+    otk_trace_real(t, p->air_frac);
+    otk_trace_real(t, p->boost_frac);
+    otk_trace_real(t, p->receiver_bar);
+    otk_trace_int(t, (int)b->vessel.cmd.start_air);
+    otk_trace_int(t, (int)b->vessel.cmd.blowers);
+    otk_trace_real(t, p->indicated_torque_nm);
+    otk_trace_real(t, p->brake_torque_nm);
+    otk_trace_real(t, b->vessel.load_torque_nm);
+    otk_trace_text(t, oc_me_state_name(e->state));
+    otk_trace_int(t, e->direction);
+    otk_trace_real(t, e->order_rpm);
+    otk_trace_real(t, e->setpoint_rpm);
+    otk_trace_int(t, (int)e->shutdown_cause);
+    otk_trace_int(t, (int)e->slowdown);
+    otk_trace_int(t, (int)e->remote_lost);
+    otk_trace_int(t, (int)e->local_control);
+    otk_trace_int(t, (int)e->start_blocked);
+    otk_trace_real(t, p->coolant_temp_c);
+    otk_trace_real(t, p->oil_pressure_kpa);
+    if (pc != NULL) {
+        otk_trace_text(t, oc_pc_state_name(pc->state));
+        otk_trace_text(t, oc_pc_fault_name(pc->fault));
+        otk_trace_real(t, (double)pc->order_rpm);
+    } else {
+        otk_trace_empty(t);
+        otk_trace_empty(t);
+        otk_trace_empty(t);
+    }
+    (void)otk_trace_end_row(t);
+}
+
 bool oc_trace_open(OtkTrace *t, FILE *fp) {
     return otk_trace_init(t, fp, COLUMNS, N_COLUMNS);
 }
 
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
+    if (cfg->vessel != NULL) {
+        return otk_trace_init(t, fp, VESSEL_COLUMNS, N_VESSEL);
+    }
     if (cfg->n_engines < 2U) {
         return oc_trace_open(t, fp);
     }
@@ -84,6 +204,10 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
 }
 
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
+    if (b->cfg->vessel != NULL) {
+        oc_trace_row_vessel(t, b, NULL);
+        return;
+    }
     const PlantState *p = &b->engine[0].plant;
     const EngineEcu *e = &b->engine[0].ecu;
     otk_trace_real(t, oc_bench_time_s(b));

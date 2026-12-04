@@ -1,0 +1,8 @@
+# At full ahead the propeller comes out of the water in a heavy sea: the engine races and shuts itself down on
+# overspeed (SR-15); the propulsion controller orders stop and reports the shutdown (SR-23, SR-25). Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,127
+75.0,prop.emergence,1
+80.0,prop.emergence,0
+100.0,end,0

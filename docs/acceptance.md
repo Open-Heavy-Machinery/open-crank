@@ -28,6 +28,9 @@ The oracle reads eight observables from the DUT's frames. Only frames whose sour
 | `dm1_red_stop` | 1 if the DUT's own DM1 (single frame) has its red stop lamp on; 0 otherwise | 3000 ms | 0 |
 | `dm1_spn` | the SPN of the first active DTC of the DUT's own DM1; a gap when it has none | 3000 ms | gap |
 | `tsc1_dest` | the destination address of the DUT's last TSC1, whatever engine it is for (since v0.5) | 200 ms | gap: no TSC1 |
+| `me_order_rpm` | the speed order of the DUT's last OC_ME_TELEGRAPH, signed (the vessel, since v0.6) | 500 ms | gap |
+| `me_intact` | 1 if that telegraph's checksum is right and its counter is the previous one's + 1, else 0 | 500 ms | 1 |
+| `me_reset` | 1 if that telegraph carries the reset, else 0 | 500 ms | 0 |
 
 The two DM1 observables hold for 3000 ms, three periods of a DM1 sent once a second: the 200 ms of the others would make them flicker between frames. A DUT that never sends DM1 reads as "no lamp, no code" (SR-14).
 
@@ -245,6 +248,28 @@ The machines `twin` (two `d936la6`), `mixed` (a `d936la6` and a `d9508a7`; no Le
 **On the board** (2026-12-03, `tools/board/bench.sh --machine <machine>`, firmware `oc-stm32g4-demo-claim`): every scenario of `twin`, `twin_conflict_a_wins` and `twin_conflict_b_wins` passed every criterion with 0 late steps ([docs/measurements/2026-12-03-claim-board/](measurements/2026-12-03-claim-board/)).
 
 CTest runs every scenario of every machine in memory (`accept_<machine>_<name>`), and twice with `open-crank-run` (`deterministic_<machine>_<name>`: the trace and the frame log byte for byte). `tools/accept_vcan.sh` runs them on `vcan` too. `open-crank-l2-run --machine` refuses a machine whose engine has no Level 2 section, and one with two engines.
+
+## The vessel (v0.6)
+
+The machine `vessel` is one two-stroke engine `s50me` on a fixed-pitch propeller ([parameters.md](parameters.md)); its device under test is the bridge's remote control, and the reference one is the propulsion controller (`portable/propulsion_ctrl`, [safety.md](safety.md) SR-21 to SR-25). Its interface is not J1939: OC_ME_TELEGRAPH, OC_ME_STATUS and OC_ME_BRIDGE ([bus-interface.md](bus-interface.md)). Its scenarios are in `scenarios/vessel/`; every runner takes `--machine vessel`, `open-crank-mc --propulsion` plays the device under test on `vcan`, and `open-crank-l2-run` refuses it (Level 1 only).
+
+The criteria grade only what the device under test sends (`me_order_rpm`, `me_intact`, `me_reset`, and its own DM1). What the engine does about a fault (shutdown, slowdown, holding a lost order, a blocked start) is the engine control system's, not the device under test's: its unit tests check it (`tests/test_engine_ecs.c`, `tests/test_vessel.c`), and each scenario's trace shows it (`ecs_state`, `shutdown_cause`, `slowdown`, `remote_lost`, `start_blocked`).
+
+Every scenario has G1 (SR-21: every telegraph intact) and G2 (SR-22: the order within 127 rpm ahead and 100 rpm astern).
+
+| Scenario | What happens | What it checks |
+|---|---|---|
+| `start_ahead` | the lever is left at 60 ahead at power-up, goes to stop at 3 s and to 80 ahead at 5 s; the engine starts on air | S1 (SR-23): the order is stop until the lever has been at stop; L1: then it follows the lever; no fault (F1) |
+| `crash_stop` | 80 ahead, then at 45 s 70 astern: the engine cuts fuel, brakes and reverses on start air | the order follows the lever both ways; no fault. No ship speed: the hull's momentum is not modelled |
+| `heavy_running` | at 100 rpm the propeller runs 30 % heavier than its heavy curve (`prop.heavy_factor` 1.5) | the order follows the lever; no fault |
+| `propeller_emergence` | full ahead; at 75 s the propeller comes out of the water (`prop.emergence` 1): the engine races to its overspeed shutdown | E1 (SR-23): stop within 5 s while the lever stays at full ahead; E2 (SR-25): the controller's DM1 with SPN 520226 (engine shutdown) |
+| `lube_oil_shutdown` | at 60 rpm the lube-oil pumps stop (`fault.lube_oil_pumps`): shutdown. The lever to stop at 70 s, the reset at 72 s, 50 ahead at 75 s | U1, U2: stop, no reset with the lever ahead, the DM1; R1: after the reset with the lever at stop the fault is gone, still stop; R2: then the order follows the lever |
+| `slowdown` | at 120 rpm the jacket water reads 97 °C (`fault.coolant_c`): the engine slows itself to 80 rpm | the order stays the lever's; no fault: a slowdown is the engine's |
+| `remote_orders_lost` | at 80 rpm the controller's frames stop reaching the engine (`fault.mc_tx_lost`): the engine holds 80 and alarms; at 65 s the engine room takes control at 40 | the controller keeps sending the lever's order; no fault (it still sees the engine) |
+| `start_air_exhausted` | the receiver vented (`fault.start_air_lost`): the lever ahead cannot start the engine | the order follows the lever; no fault |
+| `engine_status_lost` | at 80 rpm the engine's status stops (`fault.engine_tx_lost`) for 10 s; then a reset press | L1 (SR-24): the order stays the lever's; D1 (SR-24, SR-25): the DM1 with SPN 520225; D2: the fault clears |
+
+CTest runs each in memory (`accept_vessel_<name>`) and twice with `open-crank-run` (`deterministic_vessel_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 110 s each). On the board: v0.6 step 6.
 
 ## Level 2: the engine ECU (v0.4)
 

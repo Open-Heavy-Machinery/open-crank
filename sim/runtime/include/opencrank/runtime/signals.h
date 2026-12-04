@@ -39,6 +39,17 @@ typedef enum {
     OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED,  /**< engine2.fault.engine_dtc_red */
     OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER,/**< engine2.fault.engine_dtc_amber */
     OC_SIG_TEST_MC_ADDRESS_CLAIM,         /**< test.mc_address_claim: another node claims 0x27 with a lower NAME, on 0 -> 1 (v0.5) */
+    /* The machine vessel (v0.6); the other machines ignore them. */
+    OC_SIG_LEVER_RPM,                     /**< lever_rpm: the bridge lever's order [rpm], signed: > 0 ahead, < 0 astern */
+    OC_SIG_BRIDGE_RESET,                  /**< bridge_reset: the bridge's fault-reset button, 0/1 */
+    OC_SIG_LOCAL_CONTROL,                 /**< local_control: the engine room takes control, 0/1 */
+    OC_SIG_LOCAL_ORDER_RPM,               /**< local_order_rpm: its order [rpm], signed */
+    OC_SIG_LOCAL_RESET,                   /**< local_reset: the engine room's reset button, 0/1 */
+    OC_SIG_PROP_HEAVY_FACTOR,             /**< prop.heavy_factor: heavy running (weather, fouling); 0 = the heavy (layout) curve, 1 = the light curve */
+    OC_SIG_PROP_EMERGENCE,                /**< prop.emergence: fraction of the propeller out of the water, 0..1 */
+    OC_SIG_FAULT_LUBE_OIL_PUMPS,          /**< fault.lube_oil_pumps: the main lube-oil pumps stop, 0/1 */
+    OC_SIG_FAULT_COOLANT_C,               /**< fault.coolant_c: the jacket-water sensor reads this [°C]; 0 = no fault */
+    OC_SIG_FAULT_START_AIR_LOST,          /**< fault.start_air_lost: the starting-air receiver is vented, 0/1 */
     OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
@@ -73,6 +84,18 @@ typedef struct {
     OtkLinkFaults link_engine2;  /**< fault.link.engine2.*: what engine B sends to the controller */
 
     bool test_mc_address_claim;  /**< test.mc_address_claim */
+
+    /* The machine vessel (v0.6). */
+    double lever_rpm;
+    bool bridge_reset;
+    bool local_control;
+    double local_order_rpm;
+    bool local_reset;
+    double prop_heavy_factor;
+    double prop_emergence;
+    bool fault_lube_oil_pumps;
+    double fault_coolant_c;
+    bool fault_start_air_lost;
 } OcSignals;
 
 /** @brief The signals above, registered with open-tick (`end` excluded: open-tick reserves it). */

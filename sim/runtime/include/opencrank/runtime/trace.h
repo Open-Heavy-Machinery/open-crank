@@ -13,6 +13,7 @@
 #include <stdio.h>
 
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/propulsion_ctrl.h>
 #include <opencrank/runtime/bench.h>
 #include <opentick/trace.h>
 
@@ -28,9 +29,27 @@ bool oc_trace_open(OtkTrace *t, FILE *fp);
  */
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 
-/** @param mc may be NULL. Writes engine B's columns when the bench has two engines. */
+/*
+ * The machine vessel (v0.6) has columns of its own (oc_trace_open_machine()
+ * chooses them): t_s, key_on, lever_rpm, rpm, fuel_index_pct, air_frac,
+ * boost_frac, receiver_bar, start_air, blowers, indicated_nm, brake_nm,
+ * load_nm, ecs_state, ecs_direction, ecs_order_rpm, ecs_setpoint_rpm,
+ * shutdown_cause, slowdown, remote_lost, local_control, start_blocked,
+ * coolant_c, oil_kpa, then the propulsion controller's pc_state, pc_fault and
+ * pc_order_rpm (empty when it runs in another process).
+ */
+
+/** @brief A vessel's row; @p pc may be NULL. */
+void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc);
+
+/** @param mc may be NULL. Writes engine B's columns when the bench has two engines, and a vessel's row (with no controller) for the vessel. */
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc);
 
 const char *oc_ecu_state_name(EngineEcuState s);
+
+/** @brief Names for the vessel's columns. */
+const char *oc_me_state_name(OcMeState s);
+const char *oc_pc_state_name(PcState s);
+const char *oc_pc_fault_name(PcFault f);
 
 #endif /* OPEN_CRANK_RUNTIME_TRACE_H */

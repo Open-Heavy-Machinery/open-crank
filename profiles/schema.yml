@@ -162,6 +162,22 @@ kinds:
           rated_power_kw: {type: real, unit: kW, min: 1}
           rated_rpm: {type: real, unit: rpm, min: 1}
           light_running_margin: {type: real, min: 0, max: 0.5}
+  # v0.6: the machine vessel, one two-stroke engine on a propeller. A kind of its
+  # own beside the machine kind (whose bench section has four-stroke engines and
+  # a pump), until the plant interface is extracted (ROADMAP v0.6).
+  vessel:
+    sections:
+      vessel:
+        title: The machine vessel (sim/runtime/src/vessel.c)
+        c: {type: OcVesselConfig, name: "OC_VESSEL_{NAME}"}
+        fields:
+          plant: {type: ref, kind: two_stroke_engine, section: plant}
+          ecs: {type: ref, kind: two_stroke_engine, section: ecs}
+          propeller: {type: ref, kind: propeller, section: propeller}
+          engine_address: {type: uint, format: hex, max: 253}
+          step_ms: {type: uint, unit: ms, min: 1, max: 1000}
+          status_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          bridge_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
   machine:
     sections:
       bench:

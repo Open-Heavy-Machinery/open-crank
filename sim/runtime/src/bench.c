@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include <opencrank/can_otk.h>
+#include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 
 /* Bench test frame, from the bench (0xFC), PGN 0xFF2D, sent every step while
@@ -61,7 +62,13 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
         plant_init(&e->plant, e->cfg->plant);
         engine_ecu_init(&e->ecu, &e->ecu_params);
     }
-    hydraulic_pump_init(&b->pump, cfg->pump);
+    if (cfg->pump != NULL) {
+        hydraulic_pump_init(&b->pump, cfg->pump);
+    }
+    if (cfg->vessel != NULL) {
+        oc_vessel_init(&b->vessel, cfg->vessel);
+        otk_link_init(&b->vessel_link, OTK_CAN_QUEUE_MAX, OC_BENCH_LINK_ENGINE_SEED);
+    }
     otk_link_init(&b->mc_link, OTK_CAN_QUEUE_MAX, OC_BENCH_LINK_MC_SEED);
     for (size_t i = 0U; i < b->n_engines; i++) {
         otk_link_init(&b->engine[i].link, OTK_CAN_QUEUE_MAX, (i == 0U) ? OC_BENCH_LINK_ENGINE_SEED : OC_BENCH_LINK_ENGINE2_SEED);
@@ -114,14 +121,24 @@ static void apply_due_events(OcBench *b) {
     for (size_t i = 0U; i < b->n_engines; i++) {
         otk_link_set_faults(&b->engine[i].link, (i == 0U) ? &b->sig.link_engine : &b->sig.link_engine2);
     }
+    if (b->cfg->vessel != NULL) {
+        otk_link_set_faults(&b->vessel_link, &b->sig.link_engine);
+    }
 }
 
 uint32_t oc_bench_link_overflows(const OcBench *b) {
-    uint32_t n = b->mc_link.overflows;
+    uint32_t n = b->mc_link.overflows + b->vessel_link.overflows;
     for (size_t i = 0U; i < b->n_engines; i++) {
         n += b->engine[i].link.overflows;
     }
     return n;
+}
+
+const char *oc_bench_name(const OcBench *b) {
+    if (b->cfg->vessel != NULL) {
+        return b->cfg->vessel->plant->name;
+    }
+    return b->cfg->engines[0].plant->name;
 }
 
 double oc_bench_time_s(const OcBench *b) {
@@ -216,6 +233,14 @@ static void apply_tsc1(OcBench *b, size_t i, const J1939Frame *f, const J1939Tsc
 
 /* A frame from the device under test, as the machine receives it. */
 static void apply_rx(OcBench *b, const J1939Frame *f) {
+    if (b->cfg->vessel != NULL) {
+        const uint32_t accepted = b->vessel.telegraph_accepted;
+        (void)oc_vessel_rx(&b->vessel, &b->sig, f);
+        if (b->vessel.telegraph_accepted != accepted) {
+            b->rx_frames++;
+        }
+        return; /* the vessel's engine reads nothing else */
+    }
     J1939Tsc1 tsc1;
     OcPumpCmd pump;
     const uint8_t dest = j1939_id_dest(f->id);
@@ -518,6 +543,49 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
     return n;
 }
 
+/* The vessel's frames: the engine's status through its link, and the bridge lever. */
+static size_t transmit_vessel(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t cap) {
+    const OcVesselConfig *vc = b->cfg->vessel;
+    const uint32_t t = b->t_ms;
+    const OtkNs now = otk_ns_from_ms(t);
+    size_t n = 0U;
+    J1939Frame f;
+
+    if (b->sig.key_on && !b->sig.fault_engine_tx_lost && due(t, vc->status_period_ms)) {
+        oc_vessel_status_frame(&b->vessel, vc, &f);
+        OtkCanFrame o;
+        oc_frame_to_otk(&f, &o);
+        OtkLinkInfo info;
+        if (!otk_link_push_ex(&b->vessel_link, &o, now, &info)) {
+            log_row(b, now, OTK_FRAMELOG_NO_TIME, OTK_FRAME_TO_DUT, "engine", &o, otk_frame_fault_from_link(&info));
+        }
+    }
+    OtkCanFrame o;
+    OtkLinkInfo info;
+    while (otk_link_pop_ex(&b->vessel_link, now, &o, &info)) {
+        if (info.lost != OTK_LINK_LOST_NONE) {
+            log_row(b, info.pushed, OTK_FRAMELOG_NO_TIME, OTK_FRAME_TO_DUT, "engine", &o, otk_frame_fault_from_link(&info));
+            continue;
+        }
+        if (oc_frame_from_otk(&o, &f)) {
+            const OcBenchTxInfo what = { info.pushed, "engine", otk_frame_fault_from_link(&info) };
+            n = push(tx, txi, n, cap, &f, &what);
+        }
+    }
+
+    if (due(t, vc->bridge_period_ms)) {
+        const OcMeBridge lever = {
+            .lever_valid = true,
+            .lever_rpm = (float)b->sig.lever_rpm,
+            .reset_pressed = b->sig.bridge_reset,
+        };
+        oc_encode_me_bridge(&lever, OC_ADDR_BENCH, &f);
+        const OcBenchTxInfo direct = { now, NULL, OTK_FRAME_OK };
+        n = push(tx, txi, n, cap, &f, &direct);
+    }
+    return n;
+}
+
 size_t oc_bench_step(OcBench *b, J1939Frame *tx, size_t cap) {
     return oc_bench_step_ex(b, tx, NULL, cap);
 }
@@ -531,6 +599,13 @@ size_t oc_bench_step_ex(OcBench *b, J1939Frame *tx, OcBenchTxInfo *info, size_t 
      *    frames that the mc link delivers now (delayed ones). */
     apply_due_events(b);
     deliver_mc(b);
+
+    if (cfg->vessel != NULL) {
+        oc_vessel_step(&b->vessel, cfg->vessel, &b->sig, cfg->step_ms);
+        b->load_torque_nm = b->vessel.load_torque_nm;
+        b->t_ms += cfg->step_ms;
+        return transmit_vessel(b, tx, info, cap);
+    }
 
     /* 1. Each engine ECU decides fuel and starter. */
     for (size_t i = 0U; i < b->n_engines; i++) {

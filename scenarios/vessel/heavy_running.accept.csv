@@ -1,0 +1,6 @@
+# Acceptance criteria for scenarios/vessel/heavy_running.csv (run with --machine vessel). Format: docs/acceptance.md.
+id,from,until,tolerance_ms,condition,text
+G1,1.0,end,0,me_intact == 1,SR-21: every telegraph carries a valid checksum and a counter that moves by one
+G2,1.0,end,0,me_order_rpm >= -100 && me_order_rpm <= 127,SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)
+L1,lever_rpm=100+300ms,end,0,me_order_rpm >= 99.99 && me_order_rpm <= 100.01,the order follows the lever through the heavy running
+F1,begin,end,0,dm1_red_stop == 0,no fault of its own

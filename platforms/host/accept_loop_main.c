@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     }
 
     printf("open-crank-accept-loop: [%s] in memory, scenario %s, criteria %s, reference controller 0x%02X\n",
-           g_loop.bench.cfg->engines[0].plant->name, scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
+           oc_bench_name(&g_loop.bench), scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
 
     for (;;) {
         for (size_t i = 0; i < otk_can_queue_count(&g_loop.to_bench); i++) {

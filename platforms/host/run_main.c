@@ -9,6 +9,9 @@
  *
  *     open-crank-run scenarios/hoist_step.csv --trace hoist.csv [--frames hoist.frames.csv]
  *
+ * On the machine vessel (v0.6) the controller is the reference propulsion
+ * controller, and the trace has the vessel's columns (trace.h).
+ *
  * With --frames, every frame of the in-memory bus goes into an open-tick frame
  * log (open-tick docs/frame-log-format.md), written by the same run as the
  * trace. The frames are those of open-crank-accept-loop for the same scenario:
@@ -37,6 +40,14 @@ static void usage(void) {
 
 static void print_status(const OcLoop *l) {
     const OcBench *b = &l->bench;
+    if (b->cfg->vessel != NULL) {
+        const OcVesselSim *v = &b->vessel;
+        printf("[%6.2fs] rpm %7.2f | fuel index %5.1f %% | load %9.0f Nm | ECS %-8s | PC %-7s %s\n",
+               oc_bench_time_s(b), v->plant.rpm, v->plant.fuel_index_pct, v->load_torque_nm,
+               oc_me_state_name(v->ecs.state), oc_pc_state_name(l->pc.state),
+               (l->pc.state == PC_STATE_FAULT) ? oc_pc_fault_name(l->pc.fault) : "");
+        return;
+    }
     printf("[%6.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s%s | MC %-11s %s\n",
            oc_bench_time_s(b), b->engine[0].plant.rpm, b->engine[0].plant.fuel_pct, b->load_torque_nm, oc_ecu_state_name(b->engine[0].ecu.state),
            b->engine[0].ecu.overspeed_tripped ? " TRIPPED" : "", mc_state_name(l->mc.state),
@@ -115,13 +126,17 @@ int main(int argc, char **argv) {
         oc_loop_set_frame_log(&g_loop, &frames);
     }
     if (!quiet) {
-        printf("open-crank-run: %s, %s, until %.1f s\n", scenario_path, g_loop.bench.cfg->engines[0].plant->name,
+        printf("open-crank-run: %s, %s, until %.1f s\n", scenario_path, oc_bench_name(&g_loop.bench),
                otk_ns_to_s(g_scenario.end));
     }
     while (!oc_bench_scenario_done(&g_loop.bench)) {
         oc_loop_step(&g_loop);
         if (trace != NULL) {
-            oc_trace_row(&tr, &g_loop.bench, &g_loop.mc);
+            if (g_loop.bench.cfg->vessel != NULL) {
+                oc_trace_row_vessel(&tr, &g_loop.bench, &g_loop.pc);
+            } else {
+                oc_trace_row(&tr, &g_loop.bench, &g_loop.mc);
+            }
         }
         if (!quiet && g_loop.bench.t_ms % 1000U == 0U) {
             print_status(&g_loop);

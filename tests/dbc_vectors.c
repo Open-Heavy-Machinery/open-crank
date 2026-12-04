@@ -382,5 +382,8 @@ int main(void) {
     printf("cycle,OC_PUMP_CMD,%u\n", (unsigned)loop.mc_period_ms); /* one OC_PUMP_CMD per controller step */
     printf("cycle,DM1_MC,%u\n", (unsigned)MC_DM1_PERIOD_MS);
     printf("cycle,OC_ME_TELEGRAPH,%u\n", (unsigned)PC_TELEGRAPH_PERIOD_MS); /* the propulsion controller, v0.6 */
+    const OcVesselConfig *vessel = oc_bench_machine("vessel")->vessel; /* the machine vessel's bench, v0.6 */
+    printf("cycle,OC_ME_STATUS,%u\n", (unsigned)vessel->status_period_ms);
+    printf("cycle,OC_ME_BRIDGE,%u\n", (unsigned)vessel->bridge_period_ms);
     return 0;
 }

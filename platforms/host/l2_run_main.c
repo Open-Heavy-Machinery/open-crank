@@ -164,6 +164,11 @@ static int level2_machine_ok(const char *name) {
         fprintf(stderr, "open-crank-l2-run: no machine '%s' (known: %s)\n", name, oc_bench_machine_names());
         return 2;
     }
+    if (m->vessel != NULL) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s': its engine %s has no level2 section (Level 1 only, v0.6)\n",
+                name, m->vessel->plant->name);
+        return 2;
+    }
     for (size_t i = 0U; i < m->n_engines; i++) {
         if (m->engines[i].level2 == NULL) {
             fprintf(stderr, "open-crank-l2-run: machine '%s': engine %s has no level2 section (SIL only)\n", name,

@@ -1,0 +1,41 @@
+# The machine vessel (profiles/schema.yml, kind vessel; v0.6): one s50me, the
+# SHUREI II's main engine as modelled, with its engine control system, on the
+# fixed-pitch propeller fpp. The device under test is the bridge's remote
+# control (portable/propulsion_ctrl). Level 1 only. Shown in docs/parameters.md.
+otk-profile: 1
+kind: vessel
+name: vessel
+description: One s50me on a fixed-pitch propeller; the device under test is the bridge's remote control.
+
+vessel:
+  plant:
+    value: s50me
+    provenance: Choice
+    note: The two-stroke engine (profiles/engines/s50me.yml).
+  ecs:
+    value: s50me
+    provenance: Choice
+    note: Its engine control system's calibration, in the same profile.
+  propeller:
+    value: fpp
+    provenance: Choice
+    note: The fixed-pitch propeller (profiles/loads/fpp.yml), an Estimate of the ship's.
+  engine_address:
+    value: 0x00
+    provenance: Choice
+    note: The engine control system's source address on the vessel's bus (docs/bus-interface.md).
+  step_ms:
+    value: 10
+    provenance: Choice
+    note: >-
+      The physics step, as the other machines'. Checked for the slow engine in step 4 of v0.6: at 127 rpm
+      a 10 ms step is 7.6° of crank angle, and the control system's tests and the machine's scenarios settle
+      within their tolerances at it; the mean-value model needs no finer step.
+  status_period_ms:
+    value: 100
+    provenance: Choice
+    note: OC_ME_STATUS's period in docs/bus-interface.md.
+  bridge_period_ms:
+    value: 100
+    provenance: Choice
+    note: OC_ME_BRIDGE's period in docs/bus-interface.md.

@@ -1,0 +1,10 @@
+# At 80 rpm the engine's status stops arriving: the propulsion controller reports the fault but does not cut
+# propulsion (SR-24); the status comes back and a reset press clears the fault. Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,80
+45.0,fault.engine_tx_lost,1
+55.0,fault.engine_tx_lost,0
+57.0,bridge_reset,1
+58.0,bridge_reset,0
+65.0,end,0

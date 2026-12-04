@@ -22,7 +22,12 @@
  * | `dm1_red_stop`       | 1 if the DUT's own DM1 has its red stop lamp on, else 0           | 0       |
  * | `dm1_spn`            | SPN of the first active DTC of the DUT's own DM1; a gap with none | gap     |
  * | `tsc1_dest`          | destination address of the DUT's last TSC1, whatever engine it is for (v0.5); a gap while it sends none | gap |
+ * | `me_order_rpm`       | the speed order of the DUT's last OC_ME_TELEGRAPH (v0.6, the vessel), signed; a gap if not available | gap |
+ * | `me_intact`          | 1 if that telegraph's checksum is right and its counter is the previous one's + 1, else 0 | 1 |
+ * | `me_reset`           | 1 if that telegraph carries the reset, else 0                     | 0       |
  *
+ * The OC_ME_TELEGRAPH observables hold for OC_ACCEPT_ME_STALE_MS, as the
+ * engine control system holds an order for its order_timeout_ms.
  * The DM1 observables hold for OC_ACCEPT_DM1_STALE_MS, not 200 ms: a DM1 is
  * sent once a second. Only a single-frame DM1 is read (the reference
  * controller's always is).
@@ -44,6 +49,9 @@
 /** @brief How long a decoded value holds, as the simulated engine and pump allow [ms]. */
 #define OC_ACCEPT_STALE_MS 200U
 
+/** @brief How long the DUT's OC_ME_TELEGRAPH holds: five of its 100 ms periods, the engine's order timeout [ms]. */
+#define OC_ACCEPT_ME_STALE_MS 500U
+
 /** @brief How long the DUT's DM1 holds: three of its 1000 ms periods [ms]. */
 #define OC_ACCEPT_DM1_STALE_MS 3000U
 
@@ -56,6 +64,9 @@ typedef enum {
     OC_ACCEPT_DM1_RED_STOP,
     OC_ACCEPT_DM1_SPN,
     OC_ACCEPT_TSC1_DEST,
+    OC_ACCEPT_ME_ORDER_RPM,
+    OC_ACCEPT_ME_INTACT,
+    OC_ACCEPT_ME_RESET,
     OC_ACCEPT_OBSERVABLE_COUNT
 } OcAcceptObservable;
 
@@ -68,6 +79,8 @@ typedef struct {
     uint8_t engine;       /**< address of the engine whose TSC1 counts (default 0x00) */
     bool tsc1_seen;       /**< a TSC1 from the DUT has been decoded */
     uint8_t tsc1_counter; /**< its message counter (SPN 4206) */
+    bool me_seen;         /**< an OC_ME_TELEGRAPH from the DUT has been decoded */
+    uint8_t me_counter;   /**< its message counter */
 } OcAccept;
 
 /** @brief Sets up @p a for the device under test at @p dut and fills @p table to use it; the engine is 0x00. */

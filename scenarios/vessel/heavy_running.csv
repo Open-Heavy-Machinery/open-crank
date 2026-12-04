@@ -1,0 +1,7 @@
+# At 100 rpm the propeller runs 30 % heavier than its heavy curve (weather, fouling): the engine holds the speed on more fuel.
+# Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,100
+55.0,prop.heavy_factor,1.5
+85.0,end,0

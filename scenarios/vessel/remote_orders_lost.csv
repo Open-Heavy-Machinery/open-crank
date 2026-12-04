@@ -1,0 +1,9 @@
+# At 80 rpm the remote control's telegraphs stop reaching the engine: the engine holds the last order and alarms
+# (SR-18); then the engine room takes control and runs it at 40 rpm. Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,80
+45.0,fault.mc_tx_lost,1
+65.0,local_order_rpm,40
+65.0,local_control,1
+95.0,end,0

@@ -74,6 +74,8 @@ PROP=sim/loads/src/propeller.c
 ECS=sim/engine_ecs/src/engine_ecs.c
 MECODEC=portable/j1939/src/oc_me_msgs.c
 PC=portable/propulsion_ctrl/src/propulsion_ctrl.c
+VESSEL=sim/runtime/src/vessel.c
+VBENCH=sim/runtime/src/bench.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
     "if (rpm > 0.0) {" "if (rpm >= 0.0) {"
@@ -136,6 +138,16 @@ mutate "propulsion controller: no red lamp in its DM1 (SR-25)" $PC \
     "dm1.red_stop = fault ? J1939_LAMP_ON : J1939_LAMP_OFF;" "dm1.red_stop = J1939_LAMP_OFF;"
 mutate "propulsion controller: a lost lever is not a fault (SR-24)" $PC \
     "            pc_enter_fault(c, PC_FAULT_LEVER_LOST);" "            (void)0;"
+mutate "vessel: a corrupted telegraph obeyed (SR-19)" $VESSEL \
+    "if (!sig->key_on || !oc_me_telegraph_checksum_ok(f) || !t.order_valid) {" "if (!sig->key_on || !t.order_valid) {"
+mutate "vessel: fault.lube_oil_pumps not applied" $VESSEL \
+    "        v->cmd.lube_oil_pumps = false;" "        (void)0;"
+mutate "vessel: fault.coolant_c not read" $VESSEL \
+    ".coolant_c = (sig->fault_coolant_c != 0.0) ? sig->fault_coolant_c : v->plant.coolant_temp_c," ".coolant_c = v->plant.coolant_temp_c,"
+mutate "vessel: the propeller never comes out of the water" $VESSEL \
+    "oc_vessel_heavy_factor(cfg, sig), sig->prop_emergence);" "oc_vessel_heavy_factor(cfg, sig), 0.0);"
+mutate "vessel bench: fault.engine_tx_lost ignored" $VBENCH \
+    "if (b->sig.key_on && !b->sig.fault_engine_tx_lost && due(t, vc->status_period_ms)) {" "if (b->sig.key_on && due(t, vc->status_period_ms)) {"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
     "(uint64_t)r->inc * (start_tick - j64 * OC_L2_STEP_TICKS)" "0u"
 mutate "L2 plant: the accumulator gains one tick less per step than the bridge" $L2 \

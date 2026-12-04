@@ -1,0 +1,8 @@
+# Acceptance criteria for scenarios/vessel/lube_oil_shutdown.csv (run with --machine vessel). Format: docs/acceptance.md.
+id,from,until,tolerance_ms,condition,text
+G1,1.0,end,0,me_intact == 1,SR-21: every telegraph carries a valid checksum and a counter that moves by one
+G2,1.0,end,0,me_order_rpm >= -100 && me_order_rpm <= 127,SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)
+U1,fault.lube_oil_pumps=1+2000ms,bridge_reset=1-10ms,0,me_order_rpm == 0 && me_reset == 0,SR-23: stop and no reset while the lever is still ahead
+U2,fault.lube_oil_pumps=1+3000ms,bridge_reset=1-10ms,0,dm1_red_stop == 1 && dm1_spn == 520226,SR-25: the controller reports the engine's shutdown (SPN 520224 + 2)
+R1,bridge_reset=1+2500ms,lever_rpm=50-10ms,0,dm1_red_stop == 0 && me_order_rpm == 0 && me_reset == 0,SR-23: the reset with the lever at stop cleared the engine's shutdown: the controller's fault is gone and it still orders stop
+R2,lever_rpm=50+300ms,end,0,me_order_rpm >= 49.99 && me_order_rpm <= 50.01,back in control after the reset: the order follows the lever again

@@ -140,7 +140,7 @@ Checked by: criterion F1 in the nine scenarios that end in FAULT and F2 in the f
 
 ## The vessel's engine control system (v0.6)
 
-Since v0.6 the requirements below cover the **simulated engine control system** of the two-stroke engine `s50me` (`sim/engine_ecs`, [parameters.md](parameters.md), "Its engine control system"), not the controller under test: they say what the engine does to protect itself, and what a propulsion controller can rely on. They are open-crank's design for a representative engine, not a classification society's rules or MAN's. The reference propulsion controller's own requirements follow (SR-21 to SR-25), and the machine `vessel`'s scenarios check both on the bus (step 4).
+Since v0.6 the requirements below cover the **simulated engine control system** of the two-stroke engine `s50me` (`sim/engine_ecs`, [parameters.md](parameters.md), "Its engine control system"), not the controller under test: they say what the engine does to protect itself, and what a propulsion controller can rely on. They are open-crank's design for a representative engine, not a classification society's rules or MAN's. The reference propulsion controller's own requirements follow (SR-21 to SR-25). The machine `vessel`'s scenarios grade the controller on the bus ([acceptance.md](acceptance.md), "The vessel"); what the engine does is checked by its unit tests and shown in each scenario's trace.
 
 **The safe state at sea is not the crane's.** Cutting the fuel stops the ship's propulsion, and losing propulsion near a quay or in traffic can be the dangerous choice. So the engine shuts itself down only when running on would destroy it (overspeed, no lube oil); for everything else it slows down, or holds what it was told.
 
@@ -182,7 +182,7 @@ An OC_ME_TELEGRAPH whose checksum (byte 7, the algorithm of TSC1's SPN 4207 over
 
 **Why.** The TSC1 lesson of v0.3.1: a speed request changed on the bus must be refused, not obeyed ([bus-interface.md](bus-interface.md)).
 
-Checked by: unit test `test_corrupted_telegraph_detected` (the check itself). The bench that applies it is built with the machine `vessel` (v0.6, step 4).
+Checked by: unit test `test_corrupted_telegraph_detected` (the check itself) and, on the machine `vessel`'s bench, `test_corrupted_order_not_obeyed` (a corrupted telegraph is counted and the last valid order stays).
 
 ### SR-20: No fuel against the direction of rotation; reversing through stop
 
@@ -202,7 +202,7 @@ Every OC_ME_TELEGRAPH the controller sends, one every 100 ms, carries a message 
 
 **Why.** It is what lets the engine refuse a corrupted order (SR-19).
 
-Checked by: unit test `test_telegraph_every_100_ms_with_counter_and_checksum`; the closed loop `test_closed_loop_with_the_engine` checks every telegraph the engine receives.
+Checked by: criterion G1 in every scenario of `vessel`; unit test `test_telegraph_every_100_ms_with_counter_and_checksum`; the closed loop `test_closed_loop_with_the_engine` checks every telegraph the engine receives.
 
 ### SR-22: The order stays within the engine's range
 
@@ -210,7 +210,7 @@ The order is never above `max_ahead_rpm` (127 rpm) nor below minus `max_astern_r
 
 **Why.** The engine's own limits are its last line; the controller must not ask beyond them.
 
-Checked by: unit test `test_order_within_the_engine_range`.
+Checked by: criterion G2 in every scenario of `vessel`; unit test `test_order_within_the_engine_range`.
 
 ### SR-23: No start the operator did not ask for
 
@@ -218,7 +218,7 @@ After any start of the controller (a watchdog reset included), it orders stop un
 
 **Why.** A restart, or the end of a shutdown, must not set the propeller turning on a lever left ahead: the operator moves the lever to stop first, as on a real telegraph.
 
-Checked by: unit tests `test_no_start_with_the_lever_left_ahead` and `test_engine_shutdown`; the closed loop `test_closed_loop_with_the_engine`.
+Checked by: criteria S1 (`start_ahead`), E1 (`propeller_emergence`), U1 and R1 (`lube_oil_shutdown`); unit tests `test_no_start_with_the_lever_left_ahead` and `test_engine_shutdown`; the closed loop `test_closed_loop_with_the_engine`.
 
 ### SR-24: A lost engine status or lever does not cut propulsion
 
@@ -226,7 +226,7 @@ When OC_ME_STATUS stops arriving for more than `status_timeout_ms` (500 ms), the
 
 **Why.** On a ship, a controller that cannot see the engine, or has lost its lever, must not stop the ship on its own (as the engine does not, SR-18); it alarms, and the operator decides.
 
-Checked by: unit tests `test_lost_engine_status_does_not_cut_propulsion` and `test_lost_lever_holds_its_last_position`.
+Checked by: criteria L1 and D1 (`engine_status_lost`); unit tests `test_lost_engine_status_does_not_cut_propulsion` and `test_lost_lever_holds_its_last_position`.
 
 ### SR-25: The propulsion controller reports its own fault as DM1
 
@@ -234,7 +234,7 @@ In FAULT, the controller's DM1 (every second, from `0x27`) has the red stop lamp
 
 **Why.** As SR-14 for the crane's controller: the bridge's alarm system learns of the controller's fault from its DM1.
 
-Checked by: unit tests `test_own_dm1`, `test_engine_shutdown` and `test_lost_engine_status_does_not_cut_propulsion`.
+Checked by: criteria E2 (`propeller_emergence`), U2 (`lube_oil_shutdown`) and D1 (`engine_status_lost`); unit tests `test_own_dm1`, `test_engine_shutdown` and `test_lost_engine_status_does_not_cut_propulsion`.
 
 ## What is not specified yet
 

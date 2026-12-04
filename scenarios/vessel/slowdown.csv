@@ -1,0 +1,7 @@
+# At 120 rpm the jacket water reads 97 °C: the engine slows itself down to 80 rpm (SR-17) and keeps running; the
+# propulsion controller is not at fault and keeps the lever's order. Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,120
+70.0,fault.coolant_c,97
+95.0,end,0

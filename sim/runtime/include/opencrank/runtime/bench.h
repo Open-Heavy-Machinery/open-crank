@@ -23,6 +23,12 @@
  * Address Claimed for 0x27 with OC_BENCH_TEST_CLAIM_NAME, lower than the
  * reference controller's NAME, as another node taking its address would.
  *
+ * The machine vessel (v0.6, vessel.h): a configuration with `vessel` set has
+ * no engines[] and no pump; the bench hands its frames and its steps to
+ * vessel.c, sends the engine's OC_ME_STATUS through the engine link and the
+ * bridge lever's OC_ME_BRIDGE directly. Built beside the four-stroke machines
+ * on purpose; the plant interface is extracted later (ROADMAP v0.6).
+ *
  * Time: the bench owns simulated time as an integer millisecond count and
  * never reads a clock. Whoever calls oc_bench_step() decides how fast time
  * passes: a free-running loop (tests, CI), a wall-clock-paced loop (SIL demo)
@@ -51,6 +57,7 @@
 #include <opencrank/plant.h>
 #include <opencrank/runtime/scenario.h>
 #include <opencrank/runtime/signals.h>
+#include <opencrank/runtime/vessel.h>
 #include <opencrank/j1939_diag_tx.h>
 #include <opentick/framelog.h>
 #include <opentick/link.h>
@@ -99,7 +106,8 @@ typedef struct {
 
 typedef struct {
     const OcBenchEngine *engines;   /**< engine A first */
-    size_t n_engines;               /**< 1 .. OC_BENCH_MAX_ENGINES */
+    size_t n_engines;               /**< 1 .. OC_BENCH_MAX_ENGINES; 0 for the vessel */
+    const OcVesselConfig *vessel;   /**< the machine vessel (v0.6): its engine instead of engines[]; NULL otherwise */
     bool address_claiming;          /**< the engines claim their addresses (J1939-81) */
     const HydraulicPumpParams *pump;
     uint32_t step_ms;               /**< physics step */
@@ -191,6 +199,10 @@ typedef struct {
      */
     OtkLink mc_link;
 
+    /* The machine vessel (v0.6): its engine, and the link of what it sends. */
+    OcVesselSim vessel;
+    OtkLink vessel_link;
+
     /* Frame log (optional): the bus times of the frames in the mc link. */
     OtkFrameLog *frames;
     OcBenchInFlight mc_in_flight[OTK_CAN_QUEUE_MAX];
@@ -249,6 +261,9 @@ const OcBenchConfig *oc_bench_machine(const char *name);
 
 /** @brief The machines oc_bench_machine() knows, comma-separated, for usage messages. */
 const char *oc_bench_machine_names(void);
+
+/** @brief The machine's name for reports: engine A's plant, or the vessel's. */
+const char *oc_bench_name(const OcBench *b);
 
 /** @brief Simulated time in seconds. */
 double oc_bench_time_s(const OcBench *b);
