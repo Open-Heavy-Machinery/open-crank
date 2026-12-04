@@ -96,7 +96,7 @@ static void test_conflict_a_wins(void) {
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, 0x00U) == 1U); /* A again */
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, J1939_ADDR_NULL) == 1U); /* B: Cannot Claim */
-    CHECK(b->engine[1].claim == OC_CLAIM_LOST && b->engine[0].claim == OC_CLAIM_WAITING);
+    CHECK(b->engine[1].four.claim == OC_CLAIM_LOST && b->engine[0].four.claim == OC_CLAIM_WAITING);
     size_t from_b = 0U;
     for (int i = 0; i < 300; i++) {
         step(b, &tx);
@@ -110,7 +110,7 @@ static void test_conflict_a_wins(void) {
     /* key-off and on again: B claims again, and loses again */
     b->sig.engine2_key_on = false;
     step(b, &tx);
-    CHECK(b->engine[1].claim == OC_CLAIM_NONE);
+    CHECK(b->engine[1].four.claim == OC_CLAIM_NONE);
     b->sig.engine2_key_on = true;
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, 0x00U) == 1U); /* B claims */
@@ -118,7 +118,7 @@ static void test_conflict_a_wins(void) {
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, 0x00U) == 1U); /* A, which holds 0x00, defends it */
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, J1939_ADDR_NULL) == 1U); /* B hears it and gives up */
-    CHECK(b->engine[0].claim == OC_CLAIM_CLAIMED && b->engine[1].claim == OC_CLAIM_LOST);
+    CHECK(b->engine[0].four.claim == OC_CLAIM_CLAIMED && b->engine[1].four.claim == OC_CLAIM_LOST);
 }
 
 /* A Request for Address Claimed is answered by the engines it is for. */
@@ -158,16 +158,16 @@ static void test_claim_from_elsewhere(void) {
         step(b, &tx);
     }
     J1939Frame ac;
-    j1939_encode_address_claimed(b->engine[0].name + 1U, 0x00U, &ac); /* higher: A defends */
+    j1939_encode_address_claimed(b->engine[0].four.name + 1U, 0x00U, &ac); /* higher: A defends */
     oc_bench_rx(b, &ac);
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, 0x00U) == 1U);
-    CHECK(b->engine[0].claim == OC_CLAIM_CLAIMED);
-    j1939_encode_address_claimed(b->engine[0].name - 1U, 0x00U, &ac); /* lower: A loses */
+    CHECK(b->engine[0].four.claim == OC_CLAIM_CLAIMED);
+    j1939_encode_address_claimed(b->engine[0].four.name - 1U, 0x00U, &ac); /* lower: A loses */
     oc_bench_rx(b, &ac);
     step(b, &tx);
     CHECK(count(&tx, J1939_PGN_ADDRESS_CLAIMED, J1939_ADDR_NULL) == 1U);
-    CHECK(b->engine[0].claim == OC_CLAIM_LOST);
+    CHECK(b->engine[0].four.claim == OC_CLAIM_LOST);
     const J1939Tsc1 t = { J1939_OVERRIDE_SPEED, 0U, 0U, true, 1200.0f, false, 0.0f, 1U, false };
     J1939Frame f;
     j1939_encode_tsc1(&t, 0x27U, 0x00U, &f);
@@ -202,13 +202,13 @@ static void independence(const char *machine_name, const char *path) {
         return;
     }
     oc_loop_init(&g_loop, machine(machine_name), oc_loop_mc_params(machine(machine_name)), &g_scn);
-    const double idle = g_loop.bench.engine[1].ecu_params.low_idle_rpm;
+    const double idle = g_loop.bench.engine[1].four.ecu_params.low_idle_rpm;
     double lo = 1e9, hi = 0.0;
     bool a_fault = false;
     while (!oc_bench_scenario_done(&g_loop.bench)) {
         oc_loop_step(&g_loop);
         if (g_loop.bench.t_ms >= 5000U) {
-            const double rpm = g_loop.bench.engine[1].plant.rpm;
+            const double rpm = g_loop.bench.engine[1].four.plant.rpm;
             lo = rpm < lo ? rpm : lo;
             hi = rpm > hi ? rpm : hi;
         }
@@ -218,7 +218,7 @@ static void independence(const char *machine_name, const char *path) {
            a_fault ? "yes" : "no");
     CHECK(a_fault);                       /* engine A's loss is the controller's fault */
     CHECK(lo >= idle - 10.0 && hi <= idle + 10.0); /* engine B is not */
-    CHECK(g_loop.bench.engine[1].ecu.state == ECU_STATE_RUNNING);
+    CHECK(g_loop.bench.engine[1].four.ecu.state == ECU_STATE_RUNNING);
 }
 
 static void test_engine_b_keeps_idling(void) {
@@ -291,7 +291,7 @@ static void test_engine_b_takes_address(void) {
         if (t < 10000U) {
             ran_on_a = ran_on_a || (g_loop.mc.state == MC_STATE_RUN && g_loop.mc.engine_sa == 0x00U);
         }
-        b_commanded = b_commanded || g_loop.bench.engine[1].ecu.controlling_address == MC_DEFAULT_PARAMS.source_address;
+        b_commanded = b_commanded || g_loop.bench.engine[1].four.ecu.controlling_address == MC_DEFAULT_PARAMS.source_address;
     }
     CHECK(ran_on_a);
     CHECK(!b_commanded);
@@ -313,13 +313,13 @@ static void test_mc_address_lost(void) {
     while (!oc_bench_scenario_done(&g_loop.bench)) {
         oc_loop_step(&g_loop);
         if (g_loop.bench.t_ms == 9990U) {
-            requested_before = g_loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST;
+            requested_before = g_loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST;
         }
     }
     CHECK(requested_before);
     CHECK(g_loop.mc.own_address_lost);
     CHECK(g_loop.mc.fault == MC_FAULT_OWN_ADDRESS_LOST);
-    CHECK(g_loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(g_loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     CHECK(g_loop.bench.pump_cmd_applied_pct == 0.0);
 }
 

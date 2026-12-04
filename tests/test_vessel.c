@@ -65,14 +65,14 @@ static void test_corrupted_order_not_obeyed(void) {
 
     J1939Frame f = telegraph(60.0f, 0U);
     oc_bench_rx(&bench, &f);
-    CHECK(bench.vessel.telegraph_accepted == 1U);
-    CHECK(bench.vessel.ecs.order_held_rpm == 60.0);
+    CHECK(bench.engine[0].two.telegraph_accepted == 1U);
+    CHECK(bench.engine[0].two.ecs.order_held_rpm == 60.0);
 
     f = telegraph(120.0f, 1U);
     f.data[0] ^= 0x01U; /* one bit changed on the way */
     oc_bench_rx(&bench, &f);
-    CHECK(bench.vessel.telegraph_rejected == 1U);
-    CHECK(bench.vessel.ecs.order_held_rpm == 60.0); /* still the last valid order */
+    CHECK(bench.engine[0].two.telegraph_rejected == 1U);
+    CHECK(bench.engine[0].two.ecs.order_held_rpm == 60.0); /* still the last valid order */
     CHECK(bench.rx_frames == 1U);
 }
 
@@ -81,9 +81,9 @@ static void test_unpowered_hears_nothing(void) {
     oc_bench_init(&bench, vessel());
     const J1939Frame f = telegraph(60.0f, 0U);
     oc_bench_rx(&bench, &f);
-    CHECK(bench.vessel.telegraph_accepted == 0U);
-    CHECK(bench.vessel.telegraph_rejected == 1U);
-    CHECK(!bench.vessel.ecs.order_seen);
+    CHECK(bench.engine[0].two.telegraph_accepted == 0U);
+    CHECK(bench.engine[0].two.telegraph_rejected == 1U);
+    CHECK(!bench.engine[0].two.ecs.order_seen);
 }
 
 static void test_status_and_lever_every_100_ms(void) {
@@ -116,16 +116,16 @@ static void test_engine_faults(void) {
     int status = 0;
     int bridge = 0;
     run(5000U, &status, &bridge);
-    CHECK(bench.vessel.plant.oil_pressure_kpa > 200.0);
+    CHECK(bench.engine[0].two.plant.oil_pressure_kpa > 200.0);
     bench.sig.fault_lube_oil_pumps = true;
     run(5000U, &status, &bridge);
-    CHECK(bench.vessel.plant.oil_pressure_kpa < 50.0);
+    CHECK(bench.engine[0].two.plant.oil_pressure_kpa < 50.0);
     bench.sig.fault_coolant_c = 97.0;
     run(100U, &status, &bridge);
-    CHECK(bench.vessel.ecs.slowdown);
+    CHECK(bench.engine[0].two.ecs.slowdown);
     bench.sig.fault_start_air_lost = true;
     run(100U, &status, &bridge);
-    CHECK(bench.vessel.plant.receiver_bar < 1.0);
+    CHECK(bench.engine[0].two.plant.receiver_bar < 1.0);
 }
 
 int main(void) {

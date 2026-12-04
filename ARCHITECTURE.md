@@ -205,7 +205,7 @@ Addresses: engine `0x00`, machine controller `0x27`, bench `0xFC`. The first sli
 - the Request (PGN 59904) for Address Claimed;
 - the arbitration rule: the lower NAME wins (`j1939_name_wins()`).
 
-The codec decides nothing. When a node claims, and what it does after losing, belongs to the simulated engines (`sim/runtime/src/bench.c`) and the reference controller (§4.5). Layouts and values come from public sources (the Linux kernel's J1939 stack, AgIsoStack++), cited value by value in [bus-interface.md](docs/bus-interface.md) "Address claiming", with what is still unverified.
+The codec decides nothing. When a node claims, and what it does after losing, belongs to the simulated engines (`sim/runtime/src/engine_four_stroke.c`) and the reference controller (§4.5). Layouts and values come from public sources (the Linux kernel's J1939 stack, AgIsoStack++), cited value by value in [bus-interface.md](docs/bus-interface.md) "Address claiming", with what is still unverified.
 
 ### 4.5 Machine-controller core (`portable/machine_ctrl`)
 
@@ -246,15 +246,45 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 
 ### 4.6 Runtime (`sim/runtime`)
 
-**Bench.** The simulated machine as seen from the bus: its engines (each a plant and an engine ECU), the pump, and the operator panel. `oc_bench_rx()` takes frames from the device under test; `oc_bench_step()` advances one fixed step and returns the frames the machine transmits. The bench is the same code in the tests, in `open-crank-run` and in `open-crank-sil`.
+**Bench.** The simulated machine as seen from the bus: its engines (each a plant, its control unit and its frames, behind the plant interface below), the loads they turn (the pump, a propeller), and the operator's or the bridge's panel. `oc_bench_rx()` takes frames from the device under test; `oc_bench_step()` advances one fixed step and returns the frames the machine transmits. The bench is the same code in the tests, in `open-crank-run` and in `open-crank-sil`.
 
 **Machines and engines** (v0.5). A machine (`OcBenchConfig`, a profile in `profiles/machines/`, chosen with `--machine`) has one or two engines (`OcBenchEngine`): each has its plant, ECU, address, NAME and optional Level 2 numbers.
-- **Per engine, in the bench** (`OcBenchEngineSim`): its plant, its ECU (with the machine's address for it), its link, its DM1 and BAM, its TSC1 counter, and its J1939-81 claim.
+- **Per engine, in the bench** (`OcEngine`, of kind `OC_ENGINE_FOUR_STROKE`; `sim/runtime/src/engine_four_stroke.c`): its plant, its ECU (with the machine's address for it), its link, its DM1 and BAM, its TSC1 counter, and its J1939-81 claim.
 - **Signals:** engine A answers to the signals it always had, and engine B to `engine2.*`.
 - **The pump:** only the engine marked `drives_pump` turns it.
 - **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
 - **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
-- **`vessel`** (v0.6) has no engines of this kind: `OcBenchConfig.vessel` names a two-stroke engine with its control system on a propeller, and the bench hands its frames and steps to `sim/runtime/src/vessel.c` (built beside the four-stroke machines; the plant interface is extracted from both in v0.6 step 5).
+- **`vessel`** (v0.6) has one engine of the other kind: `OcBenchConfig.vessel` names a two-stroke engine with its control system (`OC_ENGINE_TWO_STROKE`, `sim/runtime/src/engine_two_stroke.c`) and the propeller on its shaft; the bench sends the bridge lever.
+
+**The plant interface** (v0.6, `opencrank/runtime/engine.h`). What the bench needs from any engine, extracted from the code that ran `d936la6` and `s50me` side by side (v0.6 steps 1–4), with every trace, report, verdict file and frame log of every machine byte-identical before and after (D19):
+
+| Call | What the engine does | Four-stroke (`d936la6`, `d9508a7`) | Two-stroke (`s50me`) |
+|---|---|---|---|
+| `oc_engine_rx()` | takes an order from the device under test | TSC1 to its address, counter and checksum checked | OC_ME_TELEGRAPH, checksum checked (SR-19) |
+| `oc_engine_hear()` | hears network management from other nodes | J1939-81 claims | nothing |
+| `oc_engine_control()` | its control unit reads its sensors and decides | engine ECU: fuel, starter | control system: fuel index, start air, blowers; its faults |
+| `oc_engine_rpm()` | gives the speed the loads turn at | ≥ 0 | signed |
+| `oc_engine_physics()` | moves one step under the load | `plant_step()` | `two_stroke_step()` |
+| `oc_engine_transmit()` | puts the frames due into its link | EEC1, EFL/P1, ET1, DM1, claims | OC_ME_STATUS |
+| `oc_engine_name()`, `oc_engine_address()` | names itself for reports, gives its source address | | |
+
+The bench keeps the machine: the scenario's signals, the links and their faults, the loads (`machine_loads()` in `bench.c`: the pump on the engine that `drives_pump`, a propeller on a shaft, `fault.overrun_torque_nm` on engine A), the panels and time. A step is, for every engine: control, then the machine's loads at its speed, then physics, then its frames (the order both plants already used). The dispatch is a tag and a union (D20).
+
+**What the second plant forced to change in the core, and why** (v0.6's exit criterion 2). Read from the diff of open-crank #64–#67 against `950290c` and of this extraction; open-tick did not change.
+1. **The bench's engine became an interface** (`engine.h`): the four-stroke's frames, TSC1 checks and J1939-81 claim moved out of `bench.c` unchanged. *Why:* the two-stroke has another control unit and another protocol, so the bench had grown a second path for it (`OcBenchConfig.vessel` in every function).
+2. **The step order is written down:** control, loads, physics, frames. *Why:* both control units read the plant before it moves and both loads read its speed; the four-stroke did it in three loops and the vessel inline, and the interface had to say which.
+3. **Loads are the machine's, chosen per engine:** the pump on the engine that `drives_pump`, the propeller on the vessel's shaft. *Why:* the propeller takes the pump's place (§4.2 planned it). As a consequence `fault.overrun_torque_nm` now drives engine A of any machine, the vessel's included (no scenario of the vessel uses it).
+4. **Speed is signed** at the interface. *Why:* the two-stroke reverses and the propeller's torque reverses with it. The four-stroke plant still clamps its speed at 0.
+5. **The engine owns its protocol;** the bench only routes: an order frame to the engines (`oc_engine_rx()`), anything else to the pump or as network management (`oc_engine_hear()`). *Why:* the two-stroke is not controlled through J1939 ([ROADMAP](ROADMAP.md) v0.6; [bus-interface.md](docs/bus-interface.md), "The two-stroke engine's control interface"). This is the only protocol abstraction v0.6 needed (§9).
+6. **A second reference device under test** in the in-memory loop and on `vcan`: the propulsion controller for a two-stroke machine, the machine controller otherwise (`oc_bench_machine_kind()`). *Why:* the device under test speaks its engine's protocol.
+7. **A second panel:** the bridge lever (OC_ME_BRIDGE) beside the operator panel. *Why:* a ship is commanded from the bridge, not from a hand throttle and a hoist lever.
+8. **Ten scenario signals** (the vessel's rows in the table below), **a second set of trace columns** chosen by the machine's kind, and **three observables** for the oracle (`me_order_rpm`, `me_intact`, `me_reset`). *Why:* the vessel's inputs, state and orders are not the four-stroke's. The trace writer, the scenario parser and the oracle are open-tick's and did not change.
+9. **Three profile kinds** (`two_stroke_engine`, `propeller`, `vessel`) in `profiles/schema.yml`. *Why:* the existing kinds require four-stroke sections; open-tick's optional sections were enough, so open-tick did not change.
+10. **Checks that assumed one machine directory** (`check_requirements.py`, CI's `traces`) now read every machine's (#67).
+
+**Not changed by the second plant:** the four-stroke plant (`sim/core`), the engine ECU, the pump, Level 2, the J1939 codec of the existing messages, the machine controller and open-tick.
+
+**What stays per kind, on purpose:** a machine's engines are all of one kind and are configured per kind (`OcBenchConfig.engines` or `OcBenchConfig.vessel`, so the profiles did not change); the trace's columns and the runners' status lines are chosen by kind; Level 2 exists for the four-stroke only.
 
 Why one bench with N engines rather than two benches: the engines share the bus, the operator panel and the pump's machine, and the claims between them are bus traffic; two benches would need a bus between them that the in-memory loop does not have.
 
@@ -432,6 +462,7 @@ Conventions:
 | D17 | Mutation checks in CI | Manual "break it once" | Keeps proving that tests can fail as code changes |
 | D18 | Machine-independent runtime in open-tick, pinned as a git submodule | Keep it here; CMake `FetchContent`; a sibling checkout | A second application needs the same time, scenarios and bridges (the split D10 waited for). A submodule pins the exact commit, so a commit of open-crank always means the same build |
 | D19 | Traces compared byte for byte against the base branch in CI | Trust that refactors are refactors | Moving code must not move behaviour; a pull request that changes behaviour on purpose says so with the `behaviour-change` label |
+| D20 | The plant interface is a tag and a union (`OcEngine`), dispatched by one `switch` per call (`engine.c`) | A table of function pointers per kind (the first slice's hooks) with the state behind a `void *` | The bench holds its engines by value, without allocation, so it must know every kind's state to store it: a new kind changes `engine.h` whatever the dispatch. With a tag, `-Wswitch` names every call that misses the new kind, and tests and traces read each kind's state by name |
 
 ## 8. Migration map from the earlier trees
 
@@ -453,8 +484,8 @@ The migration itself is recorded in [ROADMAP.md](ROADMAP.md), section "v0.1".
 
 ## 9. Deliberately deferred
 
-- **Generic plant plugin contract.** With one plant, any abstraction would be a guess. Extract it from what the second plant needs (v0.6). The first slice's function-pointer hooks were removed for this reason.
-- **Protocol abstraction.** J1939 is the right protocol for the current plant. The 2-stroke uses a different control scheme; separate it then.
+- **Generic plant plugin contract.** With one plant, any abstraction would have been a guess, and the first slice's function-pointer hooks were removed for that reason. v0.6 extracted the interface from two plants (§4.6, D20) as a closed set of kinds: a third kind is a change to `engine.h` and `engine.c`. A contract for engines added from outside the repository stays deferred until someone needs one.
+- **Protocol abstraction.** v0.6 separated it only as far as the vessel needs: each kind of engine owns its frames, and the bench routes order frames and network management (§4.6, item 5). No general protocol layer.
 - **Level 2 signal layer.** The crank angle, the captured fuel, the in-memory loop and the hard-run runner exist (`sim/l2`, §4.1, §4.7); the analog sensors are *(planned)*.
 - **RTS/CTS transport.** After v0.3.1.
 - **Smarter reference controller** (power limiting, anti-stall). The interface allows it; the reference stays minimal until the basics are proven.

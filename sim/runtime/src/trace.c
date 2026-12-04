@@ -144,8 +144,8 @@ static const OtkTraceColumn VESSEL_COLUMNS[] = {
 #define N_VESSEL (sizeof(VESSEL_COLUMNS) / sizeof(VESSEL_COLUMNS[0]))
 
 void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc) {
-    const TwoStrokeState *p = &b->vessel.plant;
-    const EngineEcs *e = &b->vessel.ecs;
+    const TwoStrokeState *p = &b->engine[0].two.plant;
+    const EngineEcs *e = &b->engine[0].two.ecs;
     otk_trace_real(t, oc_bench_time_s(b));
     otk_trace_int(t, (int)b->sig.key_on);
     otk_trace_real(t, b->sig.lever_rpm);
@@ -154,11 +154,11 @@ void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc) {
     otk_trace_real(t, p->air_frac);
     otk_trace_real(t, p->boost_frac);
     otk_trace_real(t, p->receiver_bar);
-    otk_trace_int(t, (int)b->vessel.cmd.start_air);
-    otk_trace_int(t, (int)b->vessel.cmd.blowers);
+    otk_trace_int(t, (int)b->engine[0].two.cmd.start_air);
+    otk_trace_int(t, (int)b->engine[0].two.cmd.blowers);
     otk_trace_real(t, p->indicated_torque_nm);
     otk_trace_real(t, p->brake_torque_nm);
-    otk_trace_real(t, b->vessel.load_torque_nm);
+    otk_trace_real(t, b->engine[0].two.load_torque_nm);
     otk_trace_text(t, oc_me_state_name(e->state));
     otk_trace_int(t, e->direction);
     otk_trace_real(t, e->order_rpm);
@@ -187,7 +187,7 @@ bool oc_trace_open(OtkTrace *t, FILE *fp) {
 }
 
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
-    if (cfg->vessel != NULL) {
+    if (oc_bench_machine_kind(cfg) == OC_ENGINE_TWO_STROKE) {
         return otk_trace_init(t, fp, VESSEL_COLUMNS, N_VESSEL);
     }
     if (cfg->n_engines < 2U) {
@@ -204,12 +204,12 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
 }
 
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
-    if (b->cfg->vessel != NULL) {
+    if (oc_bench_machine_kind(b->cfg) == OC_ENGINE_TWO_STROKE) {
         oc_trace_row_vessel(t, b, NULL);
         return;
     }
-    const PlantState *p = &b->engine[0].plant;
-    const EngineEcu *e = &b->engine[0].ecu;
+    const PlantState *p = &b->engine[0].four.plant;
+    const EngineEcu *e = &b->engine[0].four.ecu;
     otk_trace_real(t, oc_bench_time_s(b));
     otk_trace_int(t, (int)b->sig.key_on);
     otk_trace_int(t, (int)b->sig.start);
@@ -244,7 +244,7 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
         otk_trace_empty(t);
     }
     if (b->n_engines >= 2U) {
-        const OcBenchEngineSim *e2 = &b->engine[1];
+        const OcFourStrokeSim *e2 = &b->engine[1].four;
         otk_trace_real(t, e2->plant.rpm);
         otk_trace_real(t, e2->plant.fuel_pct);
         otk_trace_text(t, oc_ecu_state_name(e2->ecu.state));

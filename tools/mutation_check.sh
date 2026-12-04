@@ -74,7 +74,7 @@ PROP=sim/loads/src/propeller.c
 ECS=sim/engine_ecs/src/engine_ecs.c
 MECODEC=portable/j1939/src/oc_me_msgs.c
 PC=portable/propulsion_ctrl/src/propulsion_ctrl.c
-VESSEL=sim/runtime/src/vessel.c
+VESSEL=sim/runtime/src/engine_two_stroke.c
 VBENCH=sim/runtime/src/bench.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
@@ -144,10 +144,10 @@ mutate "vessel: fault.lube_oil_pumps not applied" $VESSEL \
     "        v->cmd.lube_oil_pumps = false;" "        (void)0;"
 mutate "vessel: fault.coolant_c not read" $VESSEL \
     ".coolant_c = (sig->fault_coolant_c != 0.0) ? sig->fault_coolant_c : v->plant.coolant_temp_c," ".coolant_c = v->plant.coolant_temp_c,"
-mutate "vessel: the propeller never comes out of the water" $VESSEL \
-    "oc_vessel_heavy_factor(cfg, sig), sig->prop_emergence);" "oc_vessel_heavy_factor(cfg, sig), 0.0);"
-mutate "vessel bench: fault.engine_tx_lost ignored" $VBENCH \
-    "if (b->sig.key_on && !b->sig.fault_engine_tx_lost && due(t, vc->status_period_ms)) {" "if (b->sig.key_on && due(t, vc->status_period_ms)) {"
+mutate "vessel: the propeller never comes out of the water" $VBENCH \
+    "                                          b->sig.prop_emergence);" "                                          0.0);"
+mutate "vessel: fault.engine_tx_lost ignored" $VESSEL \
+    "if (!sig->key_on || sig->fault_engine_tx_lost || period == 0U" "if (!sig->key_on || period == 0U"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
     "(uint64_t)r->inc * (start_tick - j64 * OC_L2_STEP_TICKS)" "0u"
 mutate "L2 plant: the accumulator gains one tick less per step than the bridge" $L2 \
@@ -287,9 +287,9 @@ mutate "codec: TSC1 checksum not written" portable/j1939/src/j1939.c \
     "f->data[7] = (uint8_t)((uint8_t)(j1939_tsc1_checksum(f, counter) << 4U) | counter);" "f->data[7] = counter;"
 mutate "codec: TSC1 checksum leaves out the identifier" portable/j1939/src/j1939.c \
     "sum += (f->id >> 24U) & 0xFFU;" "sum = (uint32_t)counter & 0x0FU; for (uint32_t k = 0U; k < 7U; k++) { sum += (uint32_t)f->data[k]; }"
-mutate "bench: the engine ECU accepts a TSC1 with a wrong checksum" sim/runtime/src/bench.c \
+mutate "four-stroke: the engine ECU accepts a TSC1 with a wrong checksum" sim/runtime/src/engine_four_stroke.c \
     "if (!tsc1->checksum_valid || repeated) {" "if (repeated) {"
-mutate "bench: the engine ECU accepts a repeated TSC1 counter" sim/runtime/src/bench.c \
+mutate "four-stroke: the engine ECU accepts a repeated TSC1 counter" sim/runtime/src/engine_four_stroke.c \
     "if (!tsc1->checksum_valid || repeated) {" "if (!tsc1->checksum_valid) {"
 mutate "oracle: tsc1_intact ignores the counter" sim/accept/src/accept.c \
     "(tsc1.checksum_valid && next) ? 1.0 : 0.0" "(tsc1.checksum_valid || !next) ? 1.0 : 0.0"
@@ -311,9 +311,10 @@ mutate "J1939-81: a Request's third byte ignored" $J81 \
 mutate "J1939-81: a short Address Claimed accepted" $J81 \
     "    const bool ok = j1939_frame_is(f, J1939_PGN_ADDRESS_CLAIMED);" "    const bool ok = j1939_id_pgn(f->id) == J1939_PGN_ADDRESS_CLAIMED;"
 
-# J1939-81 in the simulated engines (sim/runtime/src/bench.c, v0.5): one per
-# claiming rule, caught by tests/test_two_engines.c or the two-engine scenarios.
-BENCH=sim/runtime/src/bench.c
+# J1939-81 in the simulated engines (sim/runtime/src/engine_four_stroke.c since
+# v0.6, bench.c in v0.5): one per claiming rule, caught by
+# tests/test_two_engines.c or the two-engine scenarios.
+BENCH=sim/runtime/src/engine_four_stroke.c
 mutate "bench: in a conflict the higher NAME keeps the address" $BENCH \
     "    if (j1939_name_wins(e->name, name)) {" "    if (!j1939_name_wins(e->name, name)) {"
 mutate "bench: the loser sends no Cannot Claim" $BENCH \
@@ -327,7 +328,7 @@ mutate "bench: a Request for Address Claimed is not answered" $BENCH \
 mutate "bench: no 250 ms wait after the claim" $BENCH \
     "(uint32_t)(t - e->claim_ms) >= OC_BENCH_CLAIM_WAIT_MS" "true"
 mutate "bench: an engine that lost its address still takes TSC1" $BENCH \
-    "    return !b->cfg->address_claiming || e->claim == OC_CLAIM_WAITING || e->claim == OC_CLAIM_CLAIMED;" "    return !b->cfg->address_claiming || e->claim != OC_CLAIM_NONE;"
+    "    return !e->machine->address_claiming || e->claim == OC_CLAIM_WAITING || e->claim == OC_CLAIM_CLAIMED;" "    return !e->machine->address_claiming || e->claim != OC_CLAIM_NONE;"
 mutate "bench: engine A shows engine B's red stop lamp" $BENCH \
     "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red," "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red || s->engine2_fault_engine_dtc_red,"
 

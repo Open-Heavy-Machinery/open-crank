@@ -160,15 +160,15 @@ int main(int argc, char **argv) {
             oc_trace_row(&tr, &bench, NULL);
         }
 
-        if (bench.t_ms % 500U == 0U && bench.cfg->vessel != NULL) {
+        if (bench.t_ms % 500U == 0U && oc_bench_machine_kind(bench.cfg) == OC_ENGINE_TWO_STROKE) {
             printf("[%7.2fs] rpm %7.2f | fuel index %5.1f %% | ECS %-8s | lever %7.2f\n", oc_bench_time_s(&bench),
-                   bench.vessel.plant.rpm, bench.vessel.plant.fuel_index_pct, oc_me_state_name(bench.vessel.ecs.state),
+                   bench.engine[0].two.plant.rpm, bench.engine[0].two.plant.fuel_index_pct, oc_me_state_name(bench.engine[0].two.ecs.state),
                    bench.sig.lever_rpm);
             fflush(stdout);
         } else if (bench.t_ms % 500U == 0U) {
             printf("[%7.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s | speed set by 0x%02X | pump %5.1f %%\n",
-                   oc_bench_time_s(&bench), bench.engine[0].plant.rpm, bench.engine[0].plant.fuel_pct, bench.load_torque_nm,
-                   oc_ecu_state_name(bench.engine[0].ecu.state), (unsigned)bench.engine[0].ecu.controlling_address,
+                   oc_bench_time_s(&bench), bench.engine[0].four.plant.rpm, bench.engine[0].four.plant.fuel_pct, bench.load_torque_nm,
+                   oc_ecu_state_name(bench.engine[0].four.ecu.state), (unsigned)bench.engine[0].four.ecu.controlling_address,
                    bench.pump_cmd_applied_pct);
             fflush(stdout);
         }

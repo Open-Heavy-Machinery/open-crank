@@ -142,7 +142,7 @@ The controller keeps one fault, so its DM1 always has at most one code and is al
 
 **Status:**
 - **The codec is built:** `portable/j1939/src/j1939_81.c`, with `opencrank/j1939_81.h` and `tests/test_j1939_81.c`. The DBC has its messages.
-- **The simulated engines claim** on the two-engine machines (`sim/runtime/src/bench.c`, `tests/test_two_engines.c`):
+- **The simulated engines claim** on the two-engine machines (`sim/runtime/src/engine_four_stroke.c`, `tests/test_two_engines.c`):
   - at key-on, each sends Address Claimed for its address and sends nothing else for 250 ms, counted from that first claim;
   - each answers a Request for Address Claimed to global or to its address, with Address Claimed again;
   - a node that claims its address with a higher NAME gets Address Claimed again;

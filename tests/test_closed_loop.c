@@ -59,7 +59,7 @@ static double now_s(void) {
 }
 
 static double rpm(void) {
-    return loop.bench.engine[0].plant.rpm;
+    return loop.bench.engine[0].four.plant.rpm;
 }
 
 /* Runs until simulated time t_s, recording into w (if given). */
@@ -87,9 +87,9 @@ static void run_to(double t_s, Window *w) {
             w->mc_fault_seen = true;
             w->first_fault = loop.mc.fault;
         }
-        if (loop.bench.engine[0].ecu.overspeed_tripped) {
+        if (loop.bench.engine[0].four.ecu.overspeed_tripped) {
             w->tripped_seen = true;
-            if (loop.bench.engine[0].plant.fuel_pct > 0.0) {
+            if (loop.bench.engine[0].four.plant.fuel_pct > 0.0) {
                 w->fuel_while_tripped = true;
             }
         }
@@ -102,14 +102,14 @@ static void test_cold_start(void) {
     run_to(0.5, &w);
     CHECK(w.max_rpm == 0.0); /* nothing moves before START */
     run_to(3.0, &w);
-    CHECK(loop.bench.engine[0].ecu.state == ECU_STATE_RUNNING);
+    CHECK(loop.bench.engine[0].four.ecu.state == ECU_STATE_RUNNING);
     CHECK(loop.mc.state == MC_STATE_RUN);
     run_to(12.0, &w);
     CHECK(!w.mc_fault_seen);
     CHECK_NEAR(rpm(), 1500.0, 5.0);
     CHECK(w.max_rpm < 1550.0);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
-    CHECK(loop.bench.engine[0].ecu.controlling_address == MC_DEFAULT_PARAMS.source_address);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(loop.bench.engine[0].four.ecu.controlling_address == MC_DEFAULT_PARAMS.source_address);
 }
 
 static void test_load_step_and_release(void) {
@@ -131,7 +131,7 @@ static void test_load_step_and_release(void) {
     run_to(25.0, &w);
     CHECK_NEAR(rpm(), 1500.0, 5.0);
     CHECK(loop.mc.state == MC_STATE_RUN);
-    CHECK(loop.bench.engine[0].ecu.state == ECU_STATE_RUNNING);
+    CHECK(loop.bench.engine[0].four.ecu.state == ECU_STATE_RUNNING);
 }
 
 /* The controller's frames stop arriving: the engine must drop the stale
@@ -141,10 +141,10 @@ static void test_speed_command_loss(void) {
     Window w;
     start(SPEED_COMMAND_LOSS);
     run_to(8.0, NULL);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
 
     run_to(8.0 + 0.25, &w);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     run_to(9.0, &w);
     CHECK(loop.mc.state == MC_STATE_FAULT);
     CHECK(loop.mc.fault == MC_FAULT_OVERRIDE_REJECTED);
@@ -170,12 +170,12 @@ static void test_speed_command_corrupt(void) {
     Window w;
     start(SPEED_COMMAND_CORRUPT);
     run_to(8.0, NULL);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_REQUEST);
-    CHECK(loop.bench.engine[0].tsc1_rejected == 0U);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK(loop.bench.engine[0].four.tsc1_rejected == 0U);
 
     run_to(14.0, &w);
     CHECK(w.max_rpm < 1600.0); /* without the checksum: about 2100, the governed ceiling */
-    CHECK(loop.bench.engine[0].tsc1_rejected > 500U); /* every TSC1 for 6 s */
+    CHECK(loop.bench.engine[0].four.tsc1_rejected > 500U); /* every TSC1 for 6 s */
     CHECK(w.mc_fault_seen && w.first_fault == MC_FAULT_OVERRIDE_REJECTED);
     CHECK_NEAR(rpm(), 750.0, 10.0);
 
@@ -199,7 +199,7 @@ static void test_engine_status_loss(void) {
     CHECK(loop.mc.fault == MC_FAULT_ENGINE_STATUS_LOST);
     run_to(8.6, &w);
     CHECK(loop.bench.pump_cmd_applied_pct == 0.0);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     run_to(14.0, &w);
     CHECK_NEAR(rpm(), 750.0, 10.0);
 }
@@ -220,8 +220,8 @@ static void test_overspeed_protection(void) {
     CHECK(w.first_fault == MC_FAULT_OVERSPEED);
     /* Latched until standstill: the engine stopped instead of returning to idle. */
     CHECK(rpm() == 0.0);
-    CHECK(loop.bench.engine[0].ecu.state == ECU_STATE_STOPPED);
-    CHECK(!loop.bench.engine[0].ecu.overspeed_tripped);
+    CHECK(loop.bench.engine[0].four.ecu.state == ECU_STATE_STOPPED);
+    CHECK(!loop.bench.engine[0].four.ecu.overspeed_tripped);
     CHECK(loop.mc.state == MC_STATE_FAULT);
 }
 
@@ -233,7 +233,7 @@ static void test_override_ignored(void) {
     run_to(10.0, &w);
     CHECK(w.mc_fault_seen);
     CHECK(w.first_fault == MC_FAULT_OVERRIDE_REJECTED);
-    CHECK(loop.bench.engine[0].ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(loop.bench.engine[0].four.ecu.source == ECU_SPEED_SOURCE_LOW_IDLE);
     CHECK_NEAR(rpm(), 750.0, 10.0);
 }
 
@@ -245,8 +245,8 @@ static void test_deterministic(void) {
     first = loop;
     start(HOIST_STEP);
     run_to(25.0, NULL);
-    CHECK(memcmp(&first.bench.engine[0].plant, &loop.bench.engine[0].plant, sizeof(loop.bench.engine[0].plant)) == 0);
-    CHECK(memcmp(&first.bench.engine[0].ecu, &loop.bench.engine[0].ecu, sizeof(loop.bench.engine[0].ecu)) == 0);
+    CHECK(memcmp(&first.bench.engine[0].four.plant, &loop.bench.engine[0].four.plant, sizeof(loop.bench.engine[0].four.plant)) == 0);
+    CHECK(memcmp(&first.bench.engine[0].four.ecu, &loop.bench.engine[0].four.ecu, sizeof(loop.bench.engine[0].four.ecu)) == 0);
     CHECK(first.mc.requested_rpm == loop.mc.requested_rpm);
 }
 

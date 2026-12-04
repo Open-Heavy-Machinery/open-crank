@@ -25,7 +25,9 @@ add_library(opencrank_sim STATIC
     runtime/src/scenario.c
     runtime/src/loop.c
     runtime/src/trace.c
-    runtime/src/vessel.c
+    runtime/src/engine.c
+    runtime/src/engine_four_stroke.c
+    runtime/src/engine_two_stroke.c
 )
 target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/core/include
