@@ -3,8 +3,8 @@
  * @file two_stroke.h
  * @brief Mean-value plant of a slow-speed, direct-drive two-stroke engine
  *        (v0.6): physics only. Built beside the four-stroke plant (plant.h)
- *        on purpose; the interface both share is extracted later
- *        (ROADMAP v0.6, ARCHITECTURE section 9).
+ *        on purpose; the interface both share was extracted from them
+ *        afterwards (opencrank/runtime/engine.h, ARCHITECTURE section 4.6).
  *
  * What it adds to the four-stroke model (ARCHITECTURE section 4.1):
  * - signed speed: the engine turns ahead (rpm > 0) or astern (rpm < 0);
