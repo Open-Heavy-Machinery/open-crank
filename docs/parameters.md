@@ -22,6 +22,7 @@ Provenance labels:
 | **Choice** | A project decision, not a property of any engine. |
 | **J1939** | Fixed by the message definition; verify against your copy of SAE J1939-71. |
 | **Measured** | Measured on the reference bench, with the measurement cited. |
+| **Published** | Read as printed in a public document cited in the note (a class register, the maker's documents). Since v0.6. |
 
 ## Plant `d936la6` (`profiles/engines/d936la6.yml`, section `plant`)
 
@@ -433,6 +434,51 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `et1_period_ms` | 1000 ms | J1939 |  |
 | `operator_period_ms` | 20 ms | Choice | Typical CAN joystick rate. |
 | `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
+<!-- /profile -->
+
+## Engine `s50me` (`profiles/engines/s50me.yml`, v0.6) *(planned: not yet on a machine)*
+
+The main engine of the RO-RO ship SHUREI II (RKK Line, IMO 9801990), a **Mitsui-MAN B&W 9S50ME-C** built by Mitsui under MAN's licence: modelled on it, **not calibrated against it**, and not affiliated with RKK Line, Mitsui E&S or MAN Energy Solutions. A two-stroke plant of its own, `sim/plants/s50me/src/two_stroke.c`, built beside the four-stroke one on purpose (ROADMAP v0.6): signed speed, air start from a receiver, auxiliary blowers. Level 1 only.
+
+Sources read: the ClassNK Register of Ships' entry for the SHUREI II (class no. 173234): one two-stroke, single-acting engine of nine cylinders, bore × stroke 500.0 × 2,000.0 mm, 13,470 kW at 127.0 rpm, built by Mitsui Engineering & Shipbuilding's Tamano Works. MAN's (Everllence's) project guide sections 199 07 85-8.4 "ME Engine description, General" (2025-06-23) and 199 06 11-0.1 "Engine layout and load diagram" (2025-06-16), and Service Letter SL2021-715/PRP (August 2021). The engine's Mark, its inertia, its friction, its blower thresholds and its receiver size were in none of them: those are estimates, with their reasons.
+
+<!-- profile:s50me.plant -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `name` | "s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)" | Choice | The plant's name in reports. |
+| `inertia_kgm2` | 150000 kg·m² | Estimate | Engine, shafting and propeller with its entrained water. No figure was found; it would come from the shafting's torsional vibration calculation. With it the rated torque alone takes the unloaded shaft from rest to 127 rpm in about 2 s (150 000 × 13.30 rad/s / 1 012 827 Nm = 1.97 s). |
+| `full_load_brake` (rpm → Nm) | 0 → 1012827 | Estimate | Rated torque held at every speed up to the rated one. MAN's load diagram bounds the engine with a torque/speed limit "limited mainly by the thermal load" (199 06 11, line 4), whose shape is not given in what was read; a flat line is assumed. |
+| `full_load_brake` (rpm → Nm) | 127 → 1012827 | Derived | The rated torque: 13,470 kW at 127.0 rpm (ClassNK register) is 13 470 000 W / (2π × 127 / 60 rad/s) = 1 012 827 Nm. |
+| `full_load_brake` (rpm → Nm) | 133.35 → 964597 | Estimate | Constant power above the rated speed, up to 105 % of it (133.35 rpm). MAN allows up to 105 % of L1 speed for continuous running (199 06 11); this engine's L1 is not known, so 105 % of its rated speed is used. 13 470 000 W / (2π × 133.35 / 60) = 964 597 Nm. |
+| `friction_c0_nm` | 20000 Nm | Estimate | Coulomb part of the mechanical losses, about 2 % of the rated torque; also the breakaway torque at standstill. No published figure was read. |
+| `friction_c1_nm_per_rpm` | 321 Nm/rpm | Estimate | With the entry above, losses of about 6 % of the rated torque at 127 rpm (20 000 + 321 × 127 = 60 767 Nm), a plausible mechanical efficiency for a crosshead engine. |
+| `boost_floor_frac` | 0.2 | Estimate | Air with neither turbocharger boost nor blowers. A two-stroke cannot scavenge itself without them, which is why MAN's engines start their blowers before the engine is started (199 07 85). |
+| `boost_tau_s` | 5 s | Estimate | Turbocharger lag, longer than d936la6's 1.2 s for a much larger turbocharger. No figure read. |
+| `blower_air_frac` | 0.5 | Estimate | Air the auxiliary blowers alone provide: enough to start and to run at low load, not enough for full load. MAN's thresholds for starting and stopping them are in the project guide's Chapter 14, which was not read. |
+| `air_start_torque_nm` | 253000 Nm | Estimate | A quarter of the rated torque at standstill. With the next entry and the heavy propeller curve it turns the engine to about 28 rpm (27.8 settled), above the 15–20 % of L1 speed (19–25 rpm here, taking 127 rpm as L1) that MAN gives as an ME engine's minimum running speed (199 06 11). |
+| `air_start_cut_rpm` | 40 rpm | Estimate | Speed at which start air no longer adds torque; see above. |
+| `receiver_max_bar` | 30 bar | Published | The "30 bar starting air pressure" of MAN B&W two-stroke engines (Service Letter SL2021-715/PRP, August 2021). |
+| `receiver_min_bar` | 15 bar | Estimate | Below this the start valves are assumed not to give enough torque. No figure read. |
+| `air_use_bar_per_s` | 0.42 bar/s | Estimate | About 12 starts of about 3 s each between full and minimum (15 bar / 36 s). Classification rules set how many consecutive starts the receivers must give a reversible engine; they were not read, and 12 is an assumption. |
+| `compressor_bar_per_s` | 0.0042 bar/s | Estimate | From minimum to full in about one hour (15 bar / 3600 s). No figure read. |
+| `coolant_initial_c` | 20 °C | Choice | Ambient at start. |
+| `coolant_warm_c` | 80 °C | Estimate | Placeholder thermal model, with the next entry; no figure read. |
+| `coolant_gain_c_per_pct` | 0.1 °C/% | Estimate | 90 °C settled at full fuel index. |
+| `coolant_tau_s` | 600 s | Estimate | A large engine's jacket water warms slowly. |
+| `oil_nominal_kpa` | 250 kPa | Estimate | Lube-oil pressure with the pumps running. The main lube-oil pumps are assumed to be electric, separate from the engine, so the pressure does not follow its speed; neither that nor a pressure was read in a source. |
+| `oil_tau_s` | 2 s | Estimate | Time constant of the lube-oil pressure. |
+<!-- /profile -->
+
+## Propeller `fpp` (`profiles/loads/fpp.yml`, v0.6) *(planned: not yet on a machine)*
+
+A fixed-pitch propeller on the direct drive, `sim/loads/src/propeller.c`: torque as the square of speed (the propeller law, MAN 199 06 11), opposing motion, with a heavy-running factor and an emergence fraction from the scenario. **There is no ship speed:** the hull's momentum is not modelled. Whether the SHUREI II's propeller is fixed-pitch is not settled by any source read; the model assumes it.
+
+<!-- profile:fpp.propeller -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `rated_power_kw` | 13470 kW | Published | The engine's rated power (ClassNK register, SHUREI II, class no. 173234), taken as the specified MCR, which lies on the heavy propeller curve (MAN 199 06 11, line 2). |
+| `rated_rpm` | 127 rpm | Published | The engine's rated speed, same source. |
+| `light_running_margin` | 0.05 | Estimate | The rpm margin between the heavy and the light propeller curves (defined in MAN 199 06 11). Its recommended range was not read in a source; 5 % is assumed. |
 <!-- /profile -->
 
 ## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)

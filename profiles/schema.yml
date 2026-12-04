@@ -11,12 +11,15 @@ provenance:
   Choice: A project decision, not a property of any engine.
   J1939: Fixed by the message definition; verify against your copy of SAE J1939-71.
   Measured: Measured on the reference bench, with the measurement cited.
+  Published: Read as printed in a public document cited in the note (a class register, the maker's documents).
 c:
   include:
     - opencrank/plant.h
     - opencrank/engine_ecu.h
     - opencrank/l2/plant_l2.h
     - opencrank/loads/hydraulic_pump.h
+    - opencrank/plants/two_stroke.h
+    - opencrank/loads/propeller.h
     - opencrank/j1939_81.h
     - opencrank/runtime/bench.h
 kinds:
@@ -91,6 +94,47 @@ kinds:
           active_threshold_pct: {type: real, unit: "%", min: 0, max: 100}
           displacement_tau_s: {type: real, unit: s, min: 0}
           pressure_tau_s: {type: real, unit: s, min: 0}
+  # v0.6: built beside the four-stroke engine on purpose (ROADMAP v0.6: build
+  # first, then extract the plant interface); a kind of its own, so that the
+  # engine kind's required sections do not change.
+  two_stroke_engine:
+    sections:
+      plant:
+        title: The two-stroke engine's physics (sim/plants/s50me/src/two_stroke.c)
+        c: {type: TwoStrokeParams, name: "PLANT2S_{NAME}"}
+        fields:
+          name: {type: string}
+          inertia_kgm2: {type: real, unit: kg·m², min: 1}
+          full_load_brake:
+            type: curve
+            x: {unit: rpm, min: 0}
+            y: {unit: Nm, min: 0}
+          friction_c0_nm: {type: real, unit: Nm, min: 0}
+          friction_c1_nm_per_rpm: {type: real, unit: Nm/rpm, min: 0}
+          boost_floor_frac: {type: real, min: 0, max: 1}
+          boost_tau_s: {type: real, unit: s, min: 0}
+          blower_air_frac: {type: real, min: 0, max: 1}
+          air_start_torque_nm: {type: real, unit: Nm, min: 0}
+          air_start_cut_rpm: {type: real, unit: rpm, min: 0}
+          receiver_max_bar: {type: real, unit: bar, min: 0}
+          receiver_min_bar: {type: real, unit: bar, min: 0}
+          air_use_bar_per_s: {type: real, unit: bar/s, min: 0}
+          compressor_bar_per_s: {type: real, unit: bar/s, min: 0}
+          coolant_initial_c: {type: real, unit: °C}
+          coolant_warm_c: {type: real, unit: °C}
+          coolant_gain_c_per_pct: {type: real, unit: °C/%}
+          coolant_tau_s: {type: real, unit: s, min: 0}
+          oil_nominal_kpa: {type: real, unit: kPa, min: 0}
+          oil_tau_s: {type: real, unit: s, min: 0}
+  propeller:
+    sections:
+      propeller:
+        title: A fixed-pitch propeller on a direct drive (sim/loads/src/propeller.c)
+        c: {type: PropellerParams, name: "PROPELLER_{NAME}"}
+        fields:
+          rated_power_kw: {type: real, unit: kW, min: 1}
+          rated_rpm: {type: real, unit: rpm, min: 1}
+          light_running_margin: {type: real, min: 0, max: 0.5}
   machine:
     sections:
       bench:

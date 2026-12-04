@@ -57,7 +57,7 @@ Honest non-goals. Revisit these, don't quietly break them.
 | ID | Plant | Type | Role |
 |---|---|---|---|
 | `d936la6` | Liebherr D936L A6-class: 6 cyl. inline, 10.5 L, ~240 kW, hydraulic pump load | 4-stroke CI | **v0.1.** Primary plant |
-| `9s50me` | Mitsui-MAN B&W 9S50ME-C, the main engine of the RO-RO ship SHUREI II: 9 cyl., 500 × 2,000 mm, 13,470 kW at 127 rpm (ClassNK Register of Ships), propeller load | 2-stroke, single-acting, uniflow-scavenged crosshead, ME electronic control | **v0.6** *(planned)*. Proves the architecture generalises |
+| `s50me` | Mitsui-MAN B&W 9S50ME-C, the main engine of the RO-RO ship SHUREI II: 9 cyl., 500 × 2,000 mm, 13,470 kW at 127 rpm (ClassNK Register of Ships), propeller load | 2-stroke, single-acting, uniflow-scavenged crosshead, ME electronic control | **v0.6** *(planned)*. Proves the architecture generalises |
 
 The jump between these two is the point of the project: a 4-stroke inline six driving a hydraulic pump and a large two-stroke crosshead engine driving a propeller share almost nothing except a crankshaft. Any abstraction that cannot carry both is the wrong abstraction, and we would rather find out with a second plant than pretend the first one is general.
 
@@ -96,7 +96,7 @@ open-crank/
 │   └── machine_ctrl/  reference Level 1 controller
 ├── sim/           zone 2: host-only simulator
 │   ├── core/        plant physics (no I/O, no clock)
-│   ├── plants/      d936la6/ (plant and its engine-ECU calibration), 9s50me/ (later)
+│   ├── plants/      d936la6/ (plant and its engine-ECU calibration), s50me/ (the two-stroke, v0.6)
 │   ├── loads/       hydraulic pump, propeller (later)
 │   ├── engine_ecu/  simulated engine ECU
 │   ├── can_otk/     J1939 frames to and from open-tick's CAN frames
@@ -231,7 +231,7 @@ CI runs every check above except the `tools/board/` scripts, which need a board 
 
 - **Apache-2.0.** The patent grant matters here; an OEM legal department should be able to read the license and not flinch.
 - **SAE J1939 is a paywalled standard.** This repo does not include the spec text. PGN and SPN layouts here are original work from public sources; verify them against your own copy of J1939-71. The two bench messages (`OC_OPERATOR`, `OC_PUMP_CMD`) are this project's own and are not part of J1939.
-- **Not affiliated with Liebherr, MAN Energy Solutions, Mitsui E&S or RKK Line (Ryukyu Kaiun).** Engine designations, and the ship whose engine `9s50me` is modelled on, are named nominatively to identify what is being modelled; the model is not that ship's engine and is not calibrated against it.
+- **Not affiliated with Liebherr, MAN Energy Solutions, Mitsui E&S or RKK Line (Ryukyu Kaiun).** Engine designations, and the ship whose engine `s50me` is modelled on, are named nominatively to identify what is being modelled; the model is not that ship's engine and is not calibrated against it.
 - **MISRA C** applies to `portable/` only. The simulator is host code and is not held to it. MISRA rule texts are copyrighted and are not included in this repo.
 
 ## Contributing
