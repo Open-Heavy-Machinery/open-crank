@@ -270,6 +270,59 @@ static void test_droop(void) {
     CHECK_NEAR(r.plant.rpm, 1500.0, 3.0);
 }
 
+/* The fallback speed (v0.7): without a fresh request a generator set's engine
+ * holds its rated speed, not low idle; a stale request returns it there; a
+ * fallback outside the governed range is clamped to it. */
+static void run_fallback(const EngineEcuParams *p, EngineEcu *e, PlantState *s, int steps, bool request_first) {
+    EngineEcuInputs in = { .key_on = true, .start = false, .rpm = 0.0 };
+    const EngineEcuRequest req = { ECU_OVERRIDE_SPEED, true, 1200.0, MC_ADDR };
+    for (int i = 0; i < steps; i++) {
+        in.start = i < 300;
+        if (request_first && i > 1000 && i < 1600) {
+            engine_ecu_request(e, &req);
+        }
+        EngineEcuOutputs out;
+        in.rpm = s->rpm;
+        engine_ecu_step(e, p, &in, DT_MS, &out);
+        PlantInputs pin = { out.fuel_pct, 0.0, out.starter_engaged };
+        plant_step(s, PP, &pin, (double)DT_MS / 1000.0);
+    }
+}
+
+static void test_fallback_speed(void) {
+    EngineEcuParams set = *EP;
+    set.fallback_rpm = 1800.0;
+    EngineEcu e;
+    PlantState s;
+
+    engine_ecu_init(&e, &set);
+    plant_init(&s, PP);
+    run_fallback(&set, &e, &s, 1500, false);
+    CHECK(e.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK(e.target_rpm == 1800.0);
+    CHECK_NEAR(s.rpm, 1800.0, 5.0);
+
+    /* A request is followed; once it is stale the engine goes back to 1800, not to low idle. */
+    engine_ecu_init(&e, &set);
+    plant_init(&s, PP);
+    run_fallback(&set, &e, &s, 1590, true);
+    CHECK(e.source == ECU_SPEED_SOURCE_REQUEST);
+    CHECK_NEAR(s.rpm, 1200.0, 5.0);
+    run_fallback(&set, &e, &s, 1000, false);
+    CHECK(e.source == ECU_SPEED_SOURCE_LOW_IDLE);
+    CHECK_NEAR(s.rpm, 1800.0, 5.0);
+
+    /* Clamped to the governed range. */
+    set.fallback_rpm = set.high_idle_rpm + 500.0;
+    engine_ecu_init(&e, &set);
+    plant_init(&s, PP);
+    run_fallback(&set, &e, &s, 200, false);
+    CHECK(e.target_rpm == set.high_idle_rpm);
+
+    /* Every profile before v0.7 falls back to low idle. */
+    CHECK(EP->fallback_rpm == EP->low_idle_rpm);
+}
+
 int main(void) {
     RUN_TEST(test_key_off_means_no_fuel);
     RUN_TEST(test_no_fuel_below_enable_speed);
@@ -283,5 +336,6 @@ int main(void) {
     RUN_TEST(test_overspeed_trip_latched_until_stop);
     RUN_TEST(test_stall_detected);
     RUN_TEST(test_droop);
+    RUN_TEST(test_fallback_speed);
     return check_report();
 }

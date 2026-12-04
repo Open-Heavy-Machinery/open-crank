@@ -12,10 +12,13 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/runtime/bench.h>
 
+/* Each engine's link, as the frame log names it: the signal prefix of fault.link.<name>.*. */
+static const char *const LINK_NAMES[OC_BENCH_MAX_ENGINES] = { "engine", "engine2", "engine3", "engine4" };
+
 void oc_engine_init_four_stroke(OcEngine *e, const OcBenchEngine *cfg, size_t index, const OcBenchConfig *machine) {
     memset(e, 0, sizeof(*e));
     e->kind = OC_ENGINE_FOUR_STROKE;
-    e->link_name = (index == 0U) ? "engine" : "engine2";
+    e->link_name = LINK_NAMES[(index < OC_BENCH_MAX_ENGINES) ? index : (OC_BENCH_MAX_ENGINES - 1U)];
     e->drives_pump = cfg->drives_pump;
     e->propeller = NULL;
     oc_four_stroke_init(&e->four, cfg, index, machine);

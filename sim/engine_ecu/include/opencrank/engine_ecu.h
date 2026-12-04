@@ -38,6 +38,8 @@ typedef struct {
     double ki_pct_per_rpm_s;      /**< governor integral gain */
     double droop_pct;             /**< speed droop at full fuel, percent of setpoint (0 = isochronous) */
     uint32_t request_timeout_ms;  /**< external speed requests older than this are ignored */
+    double fallback_rpm;          /**< setpoint without a fresh request, clamped to [low, high idle]: low idle for a
+                                       machine's engine, rated speed for a generator set (v0.7) */
     uint8_t source_address;       /**< this ECU's J1939 source address */
 } EngineEcuParams;
 
@@ -78,7 +80,7 @@ typedef enum {
 } EngineEcuState;
 
 typedef enum {
-    ECU_SPEED_SOURCE_LOW_IDLE = 0,  /**< the ECU's own idle governor */
+    ECU_SPEED_SOURCE_LOW_IDLE = 0,  /**< the ECU's own governor, at its fallback speed (low idle unless a generator set's) */
     ECU_SPEED_SOURCE_REQUEST        /**< an external speed request is in control */
 } EngineEcuSpeedSource;
 

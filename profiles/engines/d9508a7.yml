@@ -157,6 +157,10 @@ ecu:
     value: 200
     provenance: Choice
     note: As d936la6.
+  fallback_rpm:
+    value: 750
+    provenance: Choice
+    note: Low idle, the setpoint without a fresh speed request since v0.1. A generator set's engine holds its rated speed instead (v0.7).
   source_address:
     value: 0x01
     provenance: Choice

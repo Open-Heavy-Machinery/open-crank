@@ -84,12 +84,12 @@ typedef enum {
 /**
  * @brief A four-stroke engine on the bench: its physics, its ECU and what it
  *        sends. Engine A (index 0) answers to the unprefixed signals, engine
- *        B (index 1) to engine2.* (bench.h).
+ *        B (index 1) to engine2.*, C and D to engine3.* and engine4.* (bench.h).
  */
 typedef struct {
     const OcBenchEngine *cfg;
     const struct OcBenchConfig *machine; /**< its periods (EEC1, EFL/P1, ET1, DM1) and address_claiming */
-    size_t index;                 /**< 0 engine A, 1 engine B: which signals it answers to */
+    size_t index;                 /**< 0 engine A, 1 engine B, …: which signals it answers to */
     EngineEcuParams ecu_params;   /**< cfg->ecu, with this engine's address */
     uint64_t name;                /**< cfg->name, packed */
     PlantState plant;
@@ -107,7 +107,7 @@ typedef struct {
     bool claim_due;               /**< send Address Claimed at the next step (a Request, a conflict won) */
     bool cannot_claim_due;        /**< send Cannot Claim at the next step */
 
-    /* Its DM1 (fault.engine_dtc_* or engine2.fault.engine_dtc_*): what was last sent, and a BAM in progress. */
+    /* Its DM1 (fault.engine_dtc_* or engineN.fault.engine_dtc_*): what was last sent, and a BAM in progress. */
     bool dm1_sent;
     bool dm1_red;
     bool dm1_amber;
@@ -135,7 +135,7 @@ typedef struct {
 /** @brief An engine on the bench, of either kind. */
 typedef struct {
     OcEngineKind kind;
-    const char *link_name;              /**< "engine" or "engine2", for the frame log */
+    const char *link_name;              /**< "engine", "engine2", "engine3" or "engine4", for the frame log */
     OtkLink link;                       /**< what the engine sends to the device under test; the bench sets its faults */
     bool drives_pump;                   /**< the machine's hoist pump is on this engine */
     const PropellerParams *propeller;   /**< the propeller on this engine's shaft, or NULL */

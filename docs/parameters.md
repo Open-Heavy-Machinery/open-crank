@@ -70,6 +70,7 @@ Below the curve's first point the model holds it: under 600 rpm the full-load to
 | `ki_pct_per_rpm_s` | 0.3 %/(rpm·s) | Derived | See above. |
 | `droop_pct` | 0 % | Choice | Isochronous by default. Droop exists for generator-set load sharing (v0.7). |
 | `request_timeout_ms` | 200 ms | Choice | 20 missed TSC1 periods. Verify against the behaviour of the engine you target. |
+| `fallback_rpm` | 750 rpm | Choice | Low idle, the setpoint without a fresh speed request since v0.1. A generator set's engine holds its rated speed instead (v0.7). |
 | `source_address` | 0x00 | J1939 | Preferred address of Engine #1. |
 <!-- /profile -->
 
@@ -265,6 +266,7 @@ Engine B of the machine `mixed`: a 16.2 L V8, **representative of the D9508 A7 c
 | `ki_pct_per_rpm_s` | 0.223 %/(rpm·s) | Derived | d936la6's 0.30, scaled as above. |
 | `droop_pct` | 0 % | Choice | Isochronous. |
 | `request_timeout_ms` | 200 ms | Choice | As d936la6. |
+| `fallback_rpm` | 750 rpm | Choice | Low idle, the setpoint without a fresh speed request since v0.1. A generator set's engine holds its rated speed instead (v0.7). |
 | `source_address` | 0x01 | Choice | Replaced by the machine's address for the engine (profiles/machines/*.yml). |
 <!-- /profile -->
 

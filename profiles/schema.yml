@@ -68,6 +68,7 @@ kinds:
           ki_pct_per_rpm_s: {type: real, unit: "%/(rpm·s)", min: 0}
           droop_pct: {type: real, unit: "%", min: 0, max: 100}
           request_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          fallback_rpm: {type: real, unit: rpm, min: 0}
           source_address: {type: uint, format: hex, max: 253}
       level2:
         title: The Level 2 plant (sim/l2/src/plant_l2.c)
@@ -190,7 +191,7 @@ kinds:
             c_type: OcBenchEngine
             count_member: n_engines
             min_len: 1
-            max_len: 2
+            max_len: 4
             item:
               type: record
               fields:

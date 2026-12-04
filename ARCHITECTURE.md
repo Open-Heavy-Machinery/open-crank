@@ -156,7 +156,7 @@ The engine-side brain:
 - no fuel below the speed at which it can synchronise
 - low-idle governor, and a PI speed governor with anti-windup driven by external speed requests, clamped to the governed range
 - optional droop (`droop_pct`, 0 = isochronous), needed for generator-set load sharing in v0.7
-- stale requests ignored: after a timeout the engine returns to low idle on its own
+- stale requests ignored: after a timeout the engine returns on its own to its fallback speed (`fallback_rpm`, clamped to the governed range): low idle on every engine so far; a generator set's rated speed in v0.7 *(planned)*, so that a lost TSC1 does not drop the bus
 - overspeed trip, latched until the engine has stopped
 - stall detection
 - it reports who controls its speed (J1939 SPN 1483)
@@ -248,9 +248,9 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 
 **Bench.** The simulated machine as seen from the bus: its engines (each a plant, its control unit and its frames, behind the plant interface below), the loads they turn (the pump, a propeller), and the operator's or the bridge's panel. `oc_bench_rx()` takes frames from the device under test; `oc_bench_step()` advances one fixed step and returns the frames the machine transmits. The bench is the same code in the tests, in `open-crank-run` and in `open-crank-sil`.
 
-**Machines and engines** (v0.5). A machine (`OcBenchConfig`, a profile in `profiles/machines/`, chosen with `--machine`) has one or two engines (`OcBenchEngine`): each has its plant, ECU, address, NAME and optional Level 2 numbers.
+**Machines and engines** (v0.5). A machine (`OcBenchConfig`, a profile in `profiles/machines/`, chosen with `--machine`) has one to four engines (`OcBenchEngine`; up to two before v0.7): each has its plant, ECU, address, NAME and optional Level 2 numbers.
 - **Per engine, in the bench** (`OcEngine`, of kind `OC_ENGINE_FOUR_STROKE`; `sim/runtime/src/engine_four_stroke.c`): its plant, its ECU (with the machine's address for it), its link, its DM1 and BAM, its TSC1 counter, and its J1939-81 claim.
-- **Signals:** engine A answers to the signals it always had, and engine B to `engine2.*`.
+- **Signals:** engine A answers to the signals it always had, engine B to `engine2.*`, and engines C and D to `engine3.*` and `engine4.*` (v0.7). Each engine has its own link, with its own seed, and its own trace columns after engine B's.
 - **The pump:** only the engine marked `drives_pump` turns it.
 - **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
 - **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
@@ -414,9 +414,9 @@ The build needs the compiler's Python: `external/open-tick/tools/profile/install
 | Codec | identifiers, known vectors, round trips, saturation, "not available", short and foreign frames, bench messages | `tests/test_j1939.c` |
 | Plant | no self-start, cranking speed, monotonic spin-down, fuel clamping, full fuel gives the brake table, air-path lag, static friction, determinism | `tests/test_plant.c` |
 | Pump | torque formula, standby, relief, lag, standstill | `tests/test_hydraulic_pump.c` |
-| Engine ECU | key off, fuel enable, start and idle, speed requests, clamping, timeout, override modes, overspeed latch, stall, droop | `tests/test_engine_ecu.c` |
+| Engine ECU | key off, fuel enable, start and idle, speed requests, clamping, timeout, override modes, overspeed latch, stall, droop, fallback speed | `tests/test_engine_ecu.c` |
 | Controller | state machine, confirmations, slew limit, clamping, timeouts, override check, reset on press, time wrap-around | `tests/test_machine_ctrl.c` |
-| Bench, scenarios | message periods, routing, fault switches, links; CSV parser and every shipped scenario file | `tests/test_bench.c`, `tests/test_scenario.c` |
+| Bench, scenarios | message periods, routing, fault switches, links; machines of up to four engines (signals, links, claims, trace columns); CSV parser and every shipped scenario file | `tests/test_bench.c`, `tests/test_four_engines.c`, `tests/test_scenario.c` |
 | Closed loop | cold start; load step and release; speed-command loss; engine-status loss; overspeed; ignored override; determinism | `tests/test_closed_loop.c` |
 | Portability | `portable/` on Cortex-M4F, symbols, includes | `tools/check_portable.sh` |
 | Board firmware | the reference controller and the echo build for the STM32G431KB with the pinned toolchain, with ST's CMSIS and HAL fetched at pinned versions; no CubeMX-generated function in the ELF | `platforms/stm32g4/CMakeLists.txt`, CI `firmware` job |

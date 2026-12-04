@@ -155,6 +155,10 @@ ecu:
     value: 200
     provenance: Choice
     note: 20 missed TSC1 periods. Verify against the behaviour of the engine you target.
+  fallback_rpm:
+    value: 750
+    provenance: Choice
+    note: Low idle, the setpoint without a fresh speed request since v0.1. A generator set's engine holds its rated speed instead (v0.7).
   source_address:
     value: 0x00
     provenance: J1939

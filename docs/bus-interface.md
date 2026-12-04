@@ -277,8 +277,8 @@ Stands in for the lever's own wiring to the remote control.
 
 - **Starting** is the operator's job (scenario signals `key_on`, `start`); the engine ECU cranks, fuels above 100 rpm and hands over to its governor above 500 rpm.
 - **Speed control.** A TSC1 in speed-control mode with a valid requested speed moves the governor setpoint, clamped to 750–2100 rpm. The engine then reports your address in EEC1 byte 5.
-- **Other override modes** (torque control, limits) are treated as "override disabled" in v0.1: the engine returns to low idle.
-- **Stale requests.** If no TSC1 arrives for 200 ms the engine drops the request and returns to low idle on its own governor.
+- **Other override modes** (torque control, limits) are treated as "override disabled" in v0.1: the engine returns to its fallback speed (low idle on every engine so far).
+- **Stale requests.** If no TSC1 arrives for 200 ms the engine drops the request and returns to its fallback speed on its own governor (`fallback_rpm`): low idle on every engine so far; a generator set's rated speed in v0.7 *(planned)*.
 - **Integrity (since v0.3.1).** The engine refuses a TSC1 whose checksum (SPN 4207) is wrong, or whose counter (SPN 4206) is the same as that of the last TSC1 it accepted. A refused TSC1 counts as a lost one. A counter that jumps (frames lost on the way) is accepted. A device under test written before v0.3.1 sends byte 7 as `0xFF`: its counter never moves, so the engine refuses every TSC1 after the first. It never gets speed control and fails criterion G3.
 - **Overspeed.** Above 2400 rpm the engine cuts fuel and stays tripped until the shaft has stopped. It does not restart by itself.
 - **Pump.** A displacement command older than 200 ms counts as zero.

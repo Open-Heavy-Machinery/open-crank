@@ -368,7 +368,18 @@ mutate "bench: no 250 ms wait after the claim" $BENCH \
 mutate "bench: an engine that lost its address still takes TSC1" $BENCH \
     "    return !e->machine->address_claiming || e->claim == OC_CLAIM_WAITING || e->claim == OC_CLAIM_CLAIMED;" "    return !e->machine->address_claiming || e->claim != OC_CLAIM_NONE;"
 mutate "bench: engine A shows engine B's red stop lamp" $BENCH \
-    "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red," "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red || s->engine2_fault_engine_dtc_red,"
+    "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red," "        e = (EngineSig){ s->key_on, s->start, s->fault_engine_tx_lost, s->fault_engine_dtc_red || s->engine[1].fault_engine_dtc_red,"
+mutate "bench: engines C and D answer to engine B's signals" $BENCH \
+    "        const OcEngineSignals *n = &s->engine[(i < OC_SIG_MAX_ENGINES) ? i : (OC_SIG_MAX_ENGINES - 1U)];" "        const OcEngineSignals *n = &s->engine[1];"
+
+# Machines of up to four engines (v0.7), caught by tests/test_four_engines.c
+# and tests/test_engine_ecu.c.
+mutate "signals: engine3.* and engine4.* set engine B's signals" sim/runtime/src/signals.c \
+    "        OcEngineSignals *e = &s->engine[i];" "        OcEngineSignals *e = &s->engine[1];"
+mutate "bench: every engine after A takes engine B's link faults" $VBENCH \
+    "(i == 0U) ? &b->sig.link_engine : &b->sig.engine[i].link" "(i == 0U) ? &b->sig.link_engine : &b->sig.engine[1].link"
+mutate "engine ECU: no fallback speed, always low idle" $ECU \
+    "        e->target_rpm = clamp(p->fallback_rpm, p->low_idle_rpm, p->high_idle_rpm);" "        e->target_rpm = p->low_idle_rpm;"
 
 # J1939-81 in the reference controller (portable/machine_ctrl, v0.5): one per
 # claiming rule, caught by tests/test_mc_claim.c, tests/test_two_engines.c or
