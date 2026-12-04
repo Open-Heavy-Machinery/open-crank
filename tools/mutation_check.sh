@@ -7,10 +7,27 @@
 #
 # A mutation "survives" if the suite still passes: that behaviour is not
 # really tested. A mutation is "stale" if its code pattern no longer exists:
-# update the pattern when you change the code.
+# update the pattern when you change the code. A pattern must match exactly
+# once in its file: one that matches more often is "ambiguous", since the
+# first match may not be the code meant.
 #
 # Usage: tools/mutation_check.sh   (needs cmake, a C compiler, python3)
+#        OC_MUTATION_SHARD=<i>/<n> tools/mutation_check.sh runs only
+#        mutations i, i+n, i+2n, ... (counted from 1), so that n jobs can
+#        share the list (CI runs four).
 set -euo pipefail
+
+SHARD_I=1
+SHARD_N=1
+if [[ -n ${OC_MUTATION_SHARD:-} ]]; then
+    if [[ ! $OC_MUTATION_SHARD =~ ^([0-9]+)/([0-9]+)$ ]] || ((BASH_REMATCH[1] < 1 || BASH_REMATCH[1] > BASH_REMATCH[2])); then
+        echo "OC_MUTATION_SHARD must be <i>/<n> with 1 <= i <= n, not '$OC_MUTATION_SHARD'" >&2
+        exit 2
+    fi
+    SHARD_I=${BASH_REMATCH[1]}
+    SHARD_N=${BASH_REMATCH[2]}
+fi
+JOBS=$(nproc 2>/dev/null || echo 2) # ctest in parallel: the tests share no files or ports
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -19,44 +36,63 @@ trap 'rm -rf "$WORK"' EXIT
 tar -C "$ROOT" --exclude=./build --exclude='./build-*' --exclude=./.git --exclude=./.cache -cf - . | tar -C "$WORK" -xf -
 cmake -S "$WORK" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Debug >/dev/null
 cmake --build "$WORK/build" -j >/dev/null
-if ! ctest --test-dir "$WORK/build" >/dev/null 2>&1; then
+if ! ctest --test-dir "$WORK/build" -j "$JOBS" >/dev/null 2>&1; then
     echo "The unmutated tree already fails its tests; fix that first."
     exit 1
 fi
 
 killed=0
 problems=0
+index=0
 
 # mutate <description> <file> <exact text> <replacement>
 mutate() {
     local what=$1 file=$2 from=$3 to=$4
     local path="$WORK/$file"
+    index=$((index + 1))
+    if (((index - 1) % SHARD_N != SHARD_I - 1)); then
+        return # another shard's
+    fi
     cp "$path" "$path.orig"
-    if ! python3 - "$path" "$from" "$to" <<'EOF'
+    local found
+    found=$(python3 - "$path" "$from" "$to" <<'EOF'
 import sys
 path, old, new = sys.argv[1:4]
 text = open(path).read()
-if old not in text:
-    sys.exit(1)
-open(path, "w").write(text.replace(old, new, 1))
+n = text.count(old)
+if n == 1:
+    open(path, "w").write(text.replace(old, new, 1))
+print(n)
 EOF
-    then
-        echo "STALE     $what  (pattern not found in $file)"
+    )
+    if [[ $found -ne 1 ]]; then
+        if [[ $found -eq 0 ]]; then
+            echo "STALE     $what  (pattern not found in $file)"
+        else
+            echo "AMBIGUOUS $what  (pattern found $found times in $file)"
+        fi
         problems=$((problems + 1))
         mv "$path.orig" "$path"
         touch "$path" # newer than the mutated object, so the next build restores it
         return
     fi
+    local out code=0
     if ! cmake --build "$WORK/build" -j >/dev/null 2>&1; then
         echo "NO BUILD  $what  (the mutation does not compile)"
         problems=$((problems + 1))
-    elif ctest --test-dir "$WORK/build" >/dev/null 2>&1; then
-        echo "SURVIVED  $what"
-        problems=$((problems + 1))
     else
-        failing=$( (ctest --test-dir "$WORK/build" 2>/dev/null || true) | sed -n 's/^.*[0-9] - \([a-z0-9_]*\) (Failed).*$/\1/p' | tr '\n' ' ')
-        echo "killed    $what  [${failing% }]"
-        killed=$((killed + 1))
+        # One parallel pass; its summary names the tests that failed, after
+        # "tests FAILED:". Skipped tests are listed before it, and a test
+        # whose fixture failed is "(Not Run)": neither of them caught it.
+        out=$(ctest --test-dir "$WORK/build" -j "$JOBS" 2>/dev/null) || code=$?
+        if [[ $code -eq 0 ]]; then
+            echo "SURVIVED  $what"
+            problems=$((problems + 1))
+        else
+            failing=$(sed -n '/tests FAILED:/,$ { /(Not Run)/d; s/^.*[0-9] - \([a-z0-9_]*\) ([A-Za-z ]*).*$/\1/p; }' <<<"$out" | tr '\n' ' ')
+            echo "killed    $what  [${failing% }]"
+            killed=$((killed + 1))
+        fi
     fi
     mv "$path.orig" "$path"
     touch "$path" # newer than the mutated object, so the next build restores it
@@ -78,7 +114,9 @@ VESSEL=sim/runtime/src/engine_two_stroke.c
 VBENCH=sim/runtime/src/bench.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
-    "if (rpm > 0.0) {" "if (rpm >= 0.0) {"
+    "if (rpm > 0.0) {
+        const double full_load_indicated =" "if (rpm >= 0.0) {
+        const double full_load_indicated ="
 mutate "plant: friction subtracted twice from the full-load table" $PLANT \
     "plant_full_load_brake_nm(p, rpm) + p->friction_c0_nm + p->friction_c1_nm_per_rpm * rpm;" \
     "plant_full_load_brake_nm(p, rpm);"
@@ -361,5 +399,8 @@ mutate "controller: unbound in RUN is no fault" $MC \
         } else if (!status_fresh) {" "        if (!status_fresh) {"
 
 echo
+if ((SHARD_N > 1)); then
+    echo "shard $SHARD_I/$SHARD_N, of $index mutations in all:"
+fi
 echo "$killed mutations killed, $problems problems"
 [[ $problems -eq 0 ]]
