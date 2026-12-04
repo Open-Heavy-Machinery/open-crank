@@ -12,7 +12,7 @@ This document explains how open-crank is structured and, for each decision, *why
 
 ## 2. System overview
 
-Two kinds of device under test (DUT) can face the plant. Level 1 milestones: v0.1–v0.3, v0.5–v0.7, Track R. Level 2: v0.4.
+Two kinds of device under test (DUT) can face the plant. Level 1 milestones: v0.1–v0.3, v0.5–v0.7, Track R. Level 2: v0.4. Both at once, one governing the other: v0.8–v1.0 *(planned)*.
 
 ```mermaid
 flowchart LR

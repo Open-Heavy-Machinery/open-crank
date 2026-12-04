@@ -17,9 +17,12 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
 | **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
 | **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
-| **v0.7** | Electrical plant and power management | 1 |
+| **v0.7** | Electrical plant and power management; the load port | 1 |
+| **v0.8** *(planned)* | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
+| **v0.9** *(planned)* | The crane's kinematics | 1 and 2 |
+| **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
-| Beyond 1.0 | 3D machines (separate repos) | — |
+| Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
 ## Definition of done (every release)
 
@@ -337,11 +340,54 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v0.7: Electrical plant and power management
 
-**Goal.** Make power-management development possible.
+**Goal.** Make power-management development possible: a power management system (PMS) controller as the device under test, against a ship's electrical plant.
 
-**In scope.** A generator-set and electrical-bus model (load sharing, breaker states), and one PMS scenario such as a blackout and recovery sequence. It builds on v0.5, which lets one bench run several engines: here, the generator sets. The engine ECU's droop setting, present since v0.1, is what load sharing between sets builds on.
+**The plant.** The generator sets of the RO-RO ship SHUREI II, whose main engine is v0.6's `s50me`. Its entry in the ClassNK Register of Ships (class no. 173234, read by the maintainer, since the register refuses automated fetches) gives four AC generators, 4,620 kVA in total, so about 1,155 kVA each. The register does not name the sets' engines. Their engine, the bus frequency and voltage, the power factor and every figure of the generators are Estimates, with their reasoning in [docs/parameters.md](docs/parameters.md), or cited from a source read.
 
-**Why separate from v0.6.** A PMS needs an electrical plant, which is a different physical model from an engine. Splitting it keeps each milestone finishable.
+**Sources read** (cited, not copied):
+- Cummins, "Basics of Paralleling" (a Power Seminar course, revised 2017-02-01): the governor and the voltage regulator are on every set; the synchroniser and load sharing only adjust their reference points; kW are shared through the fuel and kvar through the excitation; load sharing is isochronous or by droop; a set closes after "first start" permission or when the synchronism check's conditions are met; load demand starts and stops sets to match the load, and restarts them all on an overload. It gives no numeric synchronising window, so those limits are Estimates.
+- Basler Electric DGC-2020 user manual (9400200990 Rev X, table 4-5, a third-party copy): a generator-set controller that sends J1939's generator PGNs (65018, 65028, 65029, 65030 "Generator Average Basic AC Quantities") with their SPNs and byte positions. Most resolutions are not printed there, and SAE J1939-75 is a paid standard, so v0.7 does not encode those PGNs. The PMS's own messages are open-crank's.
+
+**In scope**
+
+- **The machine `power`:** four generator sets on one main switchboard. Each set is the existing four-stroke kind of engine driving a generator: a new engine profile, not a new kind of engine.
+- **The electrical plant** (`sim/elec`), mean-value: one bus with a frequency; each connected generator coupled to it by a synchronising torque, so that the engines' governors share the active power by droop; one breaker per generator, with a synchronism check (slip and phase angle) that refuses a close onto a live bus outside its window; essential and non-essential loads; reverse-power and overload protection; a blackout when no set is connected.
+- **The engine ECU's fallback speed:** when TSC1 stops, a generator set's engine holds its rated speed instead of falling to low idle, so the bus does not collapse. Every existing engine keeps low idle.
+- **The load port:** the contract every machine load meets (it reads the engines' state before the step and returns a torque per engine, deterministic, no I/O), written down, with the pump, the propeller and the electrical plant behind it. Post-1.0 co-simulation enters through the same port ([Beyond 1.0](#beyond-10)).
+- **The PMS's interface:** TSC1 in speed mode to each engine (J1939), every 20 ms per set, staggered so that a step's frames fit the reference board's three transmit buffers; for the breakers, load shedding and the switchboard's state, open-crank's own messages `OC_EP_*`, 29-bit identifiers in J1939's format, the orders with a counter and a checksum, documented as open-crank's.
+- **A reference PMS controller** in `portable/pms_ctrl`: blackout recovery (start, close the first set onto the dead bus, synchronise and close the others), load sharing trimmed to rated frequency, a standby set started and stopped on load, non-essential load shed on overload or on the loss of a set. When the switchboard's state is lost, it holds its last orders and raises an alarm. It runs on the reference board.
+- **Scenarios** in `scenarios/power/`, and safety requirements numbered after SR-25.
+
+**Not in scope:** voltage and reactive power (the voltage regulator is taken as ideal); a shaft generator (a milestone of its own later: it would put the two-stroke and four-stroke kinds on one machine); more than one bus (no bus-tie, no shore connection, no emergency generator); electrical transients (short circuits, motor starting, harmonics); generator protections other than reverse power and overload; Level 2; changes to open-tick.
+
+**Exit criteria**
+
+1. `power` runs on the same runtime and scenario runner: in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged.
+2. A written list of what the electrical plant forced to change in the core, and why.
+3. Tests for the new physics and each new safety requirement, each with a mutation the tests kill: the synchronising coupling and its stability at the 10 ms step, droop sharing (the steady-state split within a tolerance written before it is measured), the synchronism check, the breakers, the protections, the fallback speed.
+4. The blackout-and-recovery scenario passes its criteria, in memory and on `vcan`.
+5. The reference PMS controller passes `power`'s criteria on the board, with the bus load measured and written down.
+6. The load port is written in [ARCHITECTURE.md](ARCHITECTURE.md): the pump, the propeller and the electrical plant behind it, every earlier trace byte-identical, and what an external physics engine would need from it, marked *(planned)*.
+
+---
+
+## v0.8: Level 1 governs Level 2 *(planned)*
+
+**Goal.** Both devices under test in one loop: your machine controller (Level 1) sends TSC1 to your engine-ECU firmware (Level 2), which runs the `d936la6` from the crank and cam signals of open-tick's Tang Nano 20K bridge. Until now each level has been tested with the other side simulated.
+
+**In scope (to be designed):** the hardware (the controller on the host or on a second board); power limiting and anti-stall in the reference controller, acting on the torque the engine ECU reports (from the backlog).
+
+---
+
+## v0.9: The crane's kinematics *(planned)*
+
+**Goal.** The machine moves: a kinematic model of the crane in the C plant (boom, slew, hook), as a load behind the load port, drawn by [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) beside the cluster and the engine-angle view. No manufacturer meshes.
+
+---
+
+## v1.0: The embedded control API *(planned)*
+
+**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
 
 ---
 
@@ -368,10 +414,12 @@ For anyone without a board, the free path is the SIL.
 
 ---
 
-## Beyond 1.0: 3D machines (separate repositories)
+## Beyond 1.0
 
 No commitment to dates.
 
+- **Coupling with external 3D engines, in two phases:** (a) visual only, one way: the engine receives the state and draws it, the same in SIL and on the board; (b) co-simulation: the 3D engine (MuJoCo first) computes physics that goes back to the plant through the load port (v0.7), in SIL with a fixed step, and on the board only if a design shows it fits the hard loop's budget.
+- **Simulated engines whose signals the bridge reproduces and reconfigures:** the FPGA turns any plant's state into the signals its ECU expects, from the machine's profile.
 - 3D machines, such as a crane in Gazebo or O3DE with ROS 2, in separate repositories: a bridge and a generic crane description, with no brand and no manufacturer meshes.
 - Rule: every signal has exactly one owner, simulated or real.
 
@@ -379,7 +427,7 @@ No commitment to dates.
 
 ## Backlog (not scheduled)
 
-- Power limiting / anti-stall in the reference controller (the bus interface already lets the controller act on its load).
+- Telematics: a device under test that listens to the bus and reports what it hears (after v1.0).
 - Speed-dependent turbocharger model; full engine-torque-mode reporting (SPN 899).
 - Aftertreatment (DOC, DPF, SCR) with soot and DEF dosing.
 - Detailed thermal and air-path models.

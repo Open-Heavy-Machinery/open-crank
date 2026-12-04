@@ -24,7 +24,7 @@ The plant can sit in front of two different devices under test (DUT). This disti
 | It talks to the plant via | CAN: J1939 to the engine (TSC1 in, EEC1 / ET1 / EFL-P1 out) plus two documented bench messages (operator controls in, pump command out) | pins: a 60−2 crank and a cam in, six injector pulses out; J1939 to the machine controller (TSC1 in, EEC1 out). Analog sensors *(planned)* |
 | Typical real-world analogue | crane controller, EMS, PMS | engine ECU |
 | Needs | a CAN bus (`vcan` is enough), or nothing at all for headless runs | nothing, in memory; on the pins, open-tick's Tang Nano 20K bridge and a CAN adapter |
-| Milestones | **v0.1–v0.3, v0.5–v0.7, Track R** | **v0.4** |
+| Milestones | **v0.1–v0.3, v0.5–v0.7, Track R; v0.8–v1.0 with Level 2** *(planned)* | **v0.4; v0.8–v1.0 with Level 1** *(planned)* |
 
 EMS and PMS are supervisory controllers, so Level 1 is directly useful for them and is much cheaper to build first.
 
