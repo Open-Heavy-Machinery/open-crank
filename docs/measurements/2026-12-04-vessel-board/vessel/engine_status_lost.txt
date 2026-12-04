@@ -1,0 +1,7 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/engine_status_lost.csv, criteria scenarios/vessel/engine_status_lost.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 65.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 65.00 s]
+PASS  L1  SR-24: the order stays the lever's while the engine's status is lost  [2.30 s .. 65.00 s]  reaction: 110 ms after lever_rpm=80
+PASS  D1  SR-24, SR-25: the controller reports the lost status (SPN 520224 + 1)  [47.00 s .. 55.00 s]  reaction: 1110 ms after fault.engine_tx_lost=1
+PASS  D2  the fault clears after the status returns and a reset press  [58.50 s .. 65.00 s]  reaction: 140 ms after bridge_reset=1
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps

@@ -33,6 +33,7 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 - The SHUREI II's propeller and the engine's Mark are not in any public source: the propeller is an Estimate (fixed pitch, matched to the engine's rated point), and no Mark is given.
 - The engine's ID is `s50me`, not `9s50me` as ROADMAP and README said: a profile's name cannot start with a digit.
 - **`mixed` on the board** ([docs/measurements/2026-12-03-mixed-board/](docs/measurements/2026-12-03-mixed-board/)): the claiming controller `oc-stm32g4-demo-claim` on a NUCLEO-G431KB passed the three scenarios of `mixed`, 26 of 26 criteria, with 0 late steps. "SIL only" for `mixed` means no Level 2, and ROADMAP and `docs/acceptance.md` now say so.
+- **`vessel` on the board** (v0.6 step 6, [docs/measurements/2026-12-04-vessel-board/](docs/measurements/2026-12-04-vessel-board/)): the reference propulsion controller `oc-stm32g4-propulsion` on a NUCLEO-G431KB passed the nine scenarios of `vessel`, 42 of 42 criteria, with 0 late steps (v0.6's exit criterion 4); `single` with the reference controller stayed BENCH OK. `tools/board/bench.sh --machine vessel` programs the propulsion firmware, waits for its OC_ME_TELEGRAPH after each reset and reads its `pc_step_cycles_max`; `flash.sh propulsion`.
 
 ## v0.5.0: Two engines on one machine (2026-12-03)
 

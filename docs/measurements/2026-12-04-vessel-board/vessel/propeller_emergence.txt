@@ -1,0 +1,7 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/propeller_emergence.csv, criteria scenarios/vessel/propeller_emergence.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 100.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 100.00 s]
+PASS  L1  the order follows the lever (full ahead)  [2.30 s .. 75.00 s]  reaction: 110 ms after lever_rpm=127
+PASS  E1  SR-23: stop after the engine's overspeed shutdown although the lever stays at full ahead  [80.00 s .. 100.00 s]  reaction: 480 ms after prop.emergence=1
+PASS  E2  SR-25: the controller reports the engine's shutdown as its own fault (SPN 520224 + 2)  [81.00 s .. 100.00 s]  reaction: 1180 ms after prop.emergence=1
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps

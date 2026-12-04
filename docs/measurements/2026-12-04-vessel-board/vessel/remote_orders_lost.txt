@@ -1,0 +1,6 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/remote_orders_lost.csv, criteria scenarios/vessel/remote_orders_lost.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 95.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 95.00 s]
+PASS  L1  the controller keeps sending the lever's order  [2.30 s .. 95.00 s]  reaction: 110 ms after lever_rpm=80
+PASS  F1  no fault of its own: the engine's status still arrives  [0.00 s .. 95.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps

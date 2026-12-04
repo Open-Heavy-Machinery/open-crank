@@ -13,8 +13,9 @@
 #      exactly this build), then for every acceptance scenario: resets the
 #      board, waits until it sends TSC1 (alive; a fresh reset starts the
 #      controller in WAIT_ENGINE, not in FAULT), runs open-crank-accept,
-#      then reads the worst observed mc_step (mc_step_cycles_max, DWT cycles)
-#      from the running board with OpenOCD, without halting the core
+#      then reads the worst observed mc_step (mc_step_cycles_max, DWT cycles;
+#      pc_step_cycles_max for the propulsion controller) from the running
+#      board with OpenOCD, without halting the core
 #   5. writes report.md: the setup, the commit, the round trip, every verdict
 #      and every reaction time against the reference bench
 #      (tools/board/bench_reference.csv), and the worst observed mc_step per
@@ -34,7 +35,9 @@
 #                 twin_conflict_a_wins, twin_conflict_b_wins; v0.5) runs its scenarios in
 #                 scenarios/<machine>/ with the controller that claims its address
 #                 (oc-stm32g4-demo-claim); they are reported as <machine>/<name>, which
-#                 have no reference reactions yet
+#                 have no reference reactions yet. vessel (v0.6) runs scenarios/vessel/
+#                 with the reference propulsion controller (oc-stm32g4-propulsion),
+#                 reported as vessel/<name>, and reads its pc_step instead
 #   SCENARIO      names under scenarios/, or scenarios/<machine>/ with --machine
 #                 (default: every scenario with an .accept.csv there)
 #
@@ -57,7 +60,7 @@ while [[ $# -gt 0 ]]; do
         --no-rtt)    rtt=0; shift ;;
         --include-serials) serials=1; shift ;;
         --machine)   machine=$2; shift 2 ;;
-        -h|--help)   sed -n '4,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '4,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)          echo "bench.sh: unknown option '$1'" >&2; exit 2 ;;
         *)           scenarios+=("$1"); shift ;;
     esac
@@ -66,13 +69,23 @@ done
 # firmware that claims its address, scenarios/<machine>/<name>, reported as
 # <machine>/<name>. Alive: the pump command (0x0CFF2127), which the claiming
 # controller sends 250 ms after its claim even without an engine; TSC1
-# (0x0C000027) for the reference firmware, as before.
+# (0x0C000027) for the reference firmware, as before. The vessel (v0.6): the
+# propulsion controller, alive by its OC_ME_TELEGRAPH (0x0CFF3027, every
+# 100 ms from the start), and its worst pc_step instead of mc_step.
+step_fn=mc_step
 if [[ $machine == single ]]; then
     prefix=""
     app=demo
     alive_id=0C000027
     alive_what=TSC1
     machine_args=()
+elif [[ $machine == vessel ]]; then
+    prefix="vessel/"
+    app=propulsion
+    alive_id=0CFF3027
+    alive_what=OC_ME_TELEGRAPH
+    step_fn=pc_step
+    machine_args=(--machine vessel)
 else
     prefix="$machine/"
     app=demo-claim
@@ -121,9 +134,9 @@ cmake --build "$OC_FW_BUILD" >/dev/null
 mkdir -p "$out"
 [[ -n $prefix ]] && mkdir -p "$out/$prefix"
 demo_elf=$OC_FW_BUILD/oc-stm32g4-$app.elf
-# Where the demo keeps its worst observed mc_step, in the ELF that is programmed.
-mc_step_addr=$(arm-none-eabi-nm "$demo_elf" | awk '$3 == "mc_step_cycles_max" { print $1 }')
-[[ -n $mc_step_addr ]] || { echo "bench.sh: mc_step_cycles_max not found in $demo_elf" >&2; exit 2; }
+# Where the firmware keeps its worst observed step (mc_step or pc_step), in the ELF that is programmed.
+mc_step_addr=$(arm-none-eabi-nm "$demo_elf" | awk -v s="${step_fn}_cycles_max" '$3 == s { print $1 }')
+[[ -n $mc_step_addr ]] || { echo "bench.sh: ${step_fn}_cycles_max not found in $demo_elf" >&2; exit 2; }
 commit=$(git -C "$OC_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
 git -C "$OC_ROOT" diff --quiet HEAD -- 2>/dev/null || commit="$commit (with local changes)"
 # A /dev/serial/by-id name ends in _<serial>-ifNN; mask the serial unless --include-serials.
@@ -152,7 +165,7 @@ else
     step "3/5 bus round trip: skipped"
 fi
 
-# The demo's mc_step_cycles_max, read while the core runs: OpenOCD's init does
+# The firmware's mc_step_cycles_max (pc_step_cycles_max), read while the core runs: OpenOCD's init does
 # not halt it, and mdw goes through the ST-LINK's AHB access port. Halting would
 # change the timing being measured. Prints the value in cycles, or "unavailable".
 read_mc_step() {
@@ -160,9 +173,9 @@ read_mc_step() {
     word=$("${OC_OPENOCD[@]}" -c "init" -c "mdw 0x$mc_step_addr" -c "shutdown" 2>&1 |
         awk -v a="0x$mc_step_addr:" 'tolower($1) == a { print $2 }')
     if [[ $word =~ ^[0-9a-fA-F]{8}$ ]]; then
-        echo "mc_step_cycles_max=$((16#$word))"
+        echo "${step_fn}_cycles_max=$((16#$word))"
     else
-        echo "mc_step_cycles_max=unavailable"
+        echo "${step_fn}_cycles_max=unavailable"
     fi
 }
 
@@ -185,7 +198,7 @@ for s in "${scenarios[@]}"; do
         --verdicts "$out/$s.verdicts.csv" \
         | tee "$out/$s.txt" || true
     # Before the next reset, which clears it.
-    read_mc_step | tee "$out/$s.mc_step.txt"
+    read_mc_step | tee "$out/$s.$step_fn.txt"
 done
 
 step "5/5 report"
