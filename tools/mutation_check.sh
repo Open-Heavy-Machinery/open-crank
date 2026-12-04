@@ -71,6 +71,8 @@ L2ACC=sim/l2/src/l2_accept.c
 L2=sim/l2/src/plant_l2.c
 PLANT2S=sim/plants/s50me/src/two_stroke.c
 PROP=sim/loads/src/propeller.c
+ECS=sim/engine_ecs/src/engine_ecs.c
+MECODEC=portable/j1939/src/oc_me_msgs.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
     "if (rpm > 0.0) {" "if (rpm >= 0.0) {"
@@ -95,6 +97,30 @@ mutate "propeller: torque does not reverse with the shaft" $PROP \
     "* (1.0 - e) * rpm * fabs(rpm);" "* (1.0 - e) * rpm * rpm;"
 mutate "propeller: the heavy-running factor ignored" $PROP \
     "return propeller_k_light(p) * h * (1.0 - e)" "return propeller_k_light(p) * (1.0 - e) * (h > 0.0 ? 1.0 : 1.0)"
+mutate "engine control: no overspeed shutdown (SR-15)" $ECS \
+    "if (moving && speed > p->overspeed_rpm) {" "if (moving && speed > p->overspeed_rpm * 2.0) {"
+mutate "engine control: no lube-oil shutdown (SR-16)" $ECS \
+    "(in->oil_kpa < p->lube_oil_min_kpa)" "(in->oil_kpa < 0.0)"
+mutate "engine control: no slowdown on hot jacket water (SR-17)" $ECS \
+    "if (in->coolant_c > p->coolant_slowdown_c) {" "if (in->coolant_c > p->coolant_slowdown_c + 1000.0) {"
+mutate "engine control: lost orders stop the engine (SR-18)" $ECS \
+    "    return e->order_seen ? e->order_held_rpm : 0.0;" "    return (e->order_seen && !e->remote_lost) ? e->order_held_rpm : 0.0;"
+mutate "engine control: no alarm when the orders stop (SR-18)" $ECS \
+    "e->remote_lost = e->order_seen && (age_ms > p->order_timeout_ms);" "e->remote_lost = false; (void)age_ms;"
+mutate "ME codec: every checksum accepted (SR-19)" $MECODEC \
+    "return j1939_tsc1_checksum(f, counter) == received;" "return (j1939_tsc1_checksum(f, counter) | 0x0FU) >= received;"
+mutate "engine control: reverses at any speed (SR-20)" $ECS \
+    "(order_dir == -e->direction) && (speed < p->reverse_rpm)" "(order_dir == -e->direction) && (speed < p->reverse_rpm * 100.0)"
+mutate "engine control: keeps fuelling when the order reverses (SR-20)" $ECS \
+    "                e->state = OC_ME_STATE_STOPPING; /* stop, or the first half of a reversal */" "                (void)0;"
+mutate "engine control: the setpoint stays in the barred range" $ECS \
+    "            e->setpoint_rpm = p->barred_high_rpm;" "            (void)0;"
+mutate "engine control: blowers never restart at low load" $ECS \
+    "if (fuel < p->blowers_on_below_pct) {" "if (false) {"
+mutate "engine control: starts with no air in the receiver" $ECS \
+    "                if (in->receiver_bar < p->start_air_min_bar) {" "                if (false) {"
+mutate "engine control: a held reset counts as a new press" $ECS \
+    "const bool reset_edge = reset && !e->reset_prev;" "const bool reset_edge = reset;"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
     "(uint64_t)r->inc * (start_tick - j64 * OC_L2_STEP_TICKS)" "0u"
 mutate "L2 plant: the accumulator gains one tick less per step than the bridge" $L2 \

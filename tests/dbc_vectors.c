@@ -30,6 +30,7 @@
 #include <opencrank/j1939_diag.h>
 #include <opencrank/j1939_diag_tx.h>
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opencrank/runtime/bench.h>
 #include <opencrank/runtime/loop.h>
@@ -266,6 +267,54 @@ static void request(uint32_t pgn) {
     end();
 }
 
+/* The two-stroke engine's interface (v0.6): signed speeds, flags, counter and checksum. */
+static void me_telegraph(float rpm, bool reset, uint8_t counter) {
+    const OcMeTelegraph m = { .order_valid = true, .speed_order_rpm = rpm, .reset = reset, .counter = counter };
+    J1939Frame f;
+    oc_encode_me_telegraph(&m, OC_ADDR_MACHINE_CTRL, &f);
+    OcMeTelegraph d;
+    (void)oc_decode_me_telegraph(&f, &d);
+    frame_head("OC_ME_TELEGRAPH", &f);
+    sig("SpeedOrder", (double)d.speed_order_rpm);
+    sig("FaultReset", d.reset ? 1.0 : 0.0);
+    sig("MessageCounter", d.counter);
+    sig("MessageChecksum", (double)(f.data[7] >> 4));
+    end();
+}
+
+static void me_status(const OcMeStatus *m) {
+    J1939Frame f;
+    oc_encode_me_status(m, J1939_ADDR_ENGINE_1, &f);
+    OcMeStatus d;
+    (void)oc_decode_me_status(&f, &d);
+    frame_head("OC_ME_STATUS", &f);
+    sig("EngineSpeed", (double)d.speed_rpm);
+    sig("FuelIndex", (double)d.fuel_index_pct);
+    sig("StartingAirPressure", (double)d.receiver_bar);
+    sig("EngineState", d.state);
+    sig("LocalControl", d.local_control ? 1.0 : 0.0);
+    sig("AuxiliaryBlowers", d.blowers ? 1.0 : 0.0);
+    sig("Shutdown", d.shutdown ? 1.0 : 0.0);
+    sig("Slowdown", d.slowdown ? 1.0 : 0.0);
+    sig("RemoteControlLost", d.remote_lost ? 1.0 : 0.0);
+    sig("StartBlocked", d.start_blocked ? 1.0 : 0.0);
+    sig("ShutdownCause", d.shutdown_cause);
+    sig("SlowdownCause", d.slowdown_cause);
+    end();
+}
+
+static void me_bridge(float rpm, bool reset) {
+    const OcMeBridge m = { .lever_valid = true, .lever_rpm = rpm, .reset_pressed = reset };
+    J1939Frame f;
+    oc_encode_me_bridge(&m, OC_ADDR_BENCH, &f);
+    OcMeBridge d;
+    (void)oc_decode_me_bridge(&f, &d);
+    frame_head("OC_ME_BRIDGE", &f);
+    sig("LeverOrder", (double)d.lever_rpm);
+    sig("FaultResetButton", d.reset_pressed ? 1.0 : 0.0);
+    end();
+}
+
 int main(void) {
     tsc1(J1939_OVERRIDE_SPEED, 1500.0f, 0.0f, 0U, 3U);
     tsc1(J1939_OVERRIDE_DISABLED, 850.125f, -125.0f, 7U, 0U);
@@ -298,6 +347,26 @@ int main(void) {
         request(J1939_PGN_ADDRESS_CLAIMED);
         request(0x1FECAU); /* a PGN in data page 1, so that byte 2 counts */
     }
+
+    /* The two-stroke engine's interface (v0.6). */
+    me_telegraph(127.0f, false, 0U);
+    me_telegraph(-63.5f, true, 9U);
+    me_telegraph(0.0f, false, 15U);
+    {
+        const OcMeStatus running = { .speed_valid = true, .speed_rpm = 80.25f, .fuel_valid = true,
+                                     .fuel_index_pct = 42.0f, .receiver_valid = true, .receiver_bar = 28.4f,
+                                     .state = OC_ME_STATE_RUNNING, .blowers = true };
+        const OcMeStatus alarmed = { .speed_valid = true, .speed_rpm = -45.5f, .fuel_valid = true,
+                                     .fuel_index_pct = 0.0f, .receiver_valid = true, .receiver_bar = 14.2f,
+                                     .state = OC_ME_STATE_SHUTDOWN, .local_control = true, .shutdown = true,
+                                     .slowdown = true, .remote_lost = true, .start_blocked = true,
+                                     .shutdown_cause = OC_ME_SHUTDOWN_LUBE_OIL,
+                                     .slowdown_cause = OC_ME_SLOWDOWN_COOLANT };
+        me_status(&running);
+        me_status(&alarmed);
+    }
+    me_bridge(101.0f, false);
+    me_bridge(-80.0f, true);
 
     /* The periods the bench and the controller really use. */
     const OcBenchConfig *c = &OC_BENCH_SINGLE;

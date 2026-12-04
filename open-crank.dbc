@@ -107,6 +107,30 @@ BO_ 2565799719 AddressClaimed_MC: 8 MachineController
 BO_ 2565537575 RequestAddressClaimed_MC: 3 MachineController
  SG_ RequestedPGN : 0|24@1+ (1,0) [0|262143] "" Engine
 
+BO_ 2365534247 OC_ME_TELEGRAPH: 8 MachineController
+ SG_ SpeedOrder : 0|16@1+ (0.01,-320) [-320|322.55] "rpm" Engine
+ SG_ FaultReset : 16|2@1+ (1,0) [0|3] "" Engine
+ SG_ MessageCounter : 56|4@1+ (1,0) [0|15] "" Engine
+ SG_ MessageChecksum : 60|4@1+ (1,0) [0|15] "" Engine
+
+BO_ 2365534464 OC_ME_STATUS: 8 Engine
+ SG_ EngineSpeed : 0|16@1+ (0.01,-320) [-320|322.55] "rpm" MachineController
+ SG_ FuelIndex : 16|8@1+ (0.4,0) [0|100] "%" MachineController
+ SG_ StartingAirPressure : 24|8@1+ (0.2,0) [0|50] "bar" MachineController
+ SG_ EngineState : 32|4@1+ (1,0) [0|15] "" MachineController
+ SG_ LocalControl : 36|2@1+ (1,0) [0|3] "" MachineController
+ SG_ AuxiliaryBlowers : 38|2@1+ (1,0) [0|3] "" MachineController
+ SG_ Shutdown : 40|2@1+ (1,0) [0|3] "" MachineController
+ SG_ Slowdown : 42|2@1+ (1,0) [0|3] "" MachineController
+ SG_ RemoteControlLost : 44|2@1+ (1,0) [0|3] "" MachineController
+ SG_ StartBlocked : 46|2@1+ (1,0) [0|3] "" MachineController
+ SG_ ShutdownCause : 48|4@1+ (1,0) [0|15] "" MachineController
+ SG_ SlowdownCause : 52|4@1+ (1,0) [0|15] "" MachineController
+
+BO_ 2566861564 OC_ME_BRIDGE: 8 Bench
+ SG_ LeverOrder : 0|16@1+ (0.01,-320) [-320|322.55] "rpm" MachineController
+ SG_ FaultResetButton : 16|2@1+ (1,0) [0|3] "" MachineController
+
 CM_ "open-crank bus contract, Level 1 (docs/bus-interface.md), in machine-readable form. The document is the contract; this file must agree with it (tests/dbc_vectors.c, tools/check_dbc.py). Identifiers carry the nominal source addresses: engine 0x00, machine controller 0x27, bench 0xFC.";
 CM_ BO_ 2348810279 "Torque/Speed Control 1, PGN 0, to the engine (0x00), every 10 ms while overriding. Byte 7: counter (SPN 4206) and checksum (SPN 4207, J1939-71), required since v0.3.1.";
 CM_ BO_ 2364539904 "Electronic Engine Controller 1, PGN 61444, broadcast, every 10 ms.";
@@ -124,6 +148,9 @@ CM_ BO_ 2566860284 "Bench only, not part of the bus contract: 8 bytes of 0xFF, e
 CM_ BO_ 2565799680 "Address Claimed, PGN 60928 (J1939-81), from the engine (0x00), to global: its 64-bit NAME, least significant byte first. The same PGN from the null address 0xFE is Cannot Claim. Since v0.5, on the two-engine machines: sent at key-on, in answer to a Request for Address Claimed and to defend the address; not periodic.";
 CM_ BO_ 2565799719 "Address Claimed, PGN 60928 (J1939-81), from the machine controller (0x27), to global: its NAME. Since v0.5, on the two-engine machines: sent at the controller's first step, in answer to a Request and to defend the address; not periodic. After losing 0x27 the controller sends Cannot Claim from 0xFE once and nothing else.";
 CM_ BO_ 2565537575 "Request, PGN 59904, from the machine controller (0x27), to global: bytes 0-2 the requested PGN, least significant byte first; 60928 asks every node for its Address Claimed. Since v0.5, on the two-engine machines: sent at the controller's first step, before its Address Claimed.";
+CM_ BO_ 2365534247 "open-crank's two-stroke order (not SAE J1939, not MAN's), PGN 0xFF30, from the remote control (0x27), every 100 ms, v0.6. Speed order signed, 0.01 rpm/bit, offset -320 rpm (> 0 ahead, < 0 astern, 0 stop). Byte 7: counter and checksum, the algorithm of TSC1's SPN 4207.";
+CM_ BO_ 2365534464 "open-crank's two-stroke engine status (not SAE J1939, not MAN's), PGN 0xFF31, from the engine control system (0x00), every 100 ms, v0.6. EngineState: 0 off, 1 ready, 2 starting, 3 running, 4 stopping, 5 shutdown. Two-bit flags: 00 off, 01 on. ShutdownCause: 1 overspeed, 2 lube oil. SlowdownCause: 1 jacket water.";
+CM_ BO_ 2566861564 "open-crank bridge lever (not SAE J1939), PGN 0xFF32, from the bench (0xFC), every 100 ms, v0.6. Lever order signed, as OC_ME_TELEGRAPH's.";
 BA_DEF_ "ProtocolType" STRING ;
 BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
@@ -149,6 +176,9 @@ BA_ "VFrameFormat" BO_ 2566860284 3;
 BA_ "VFrameFormat" BO_ 2565799680 3;
 BA_ "VFrameFormat" BO_ 2565799719 3;
 BA_ "VFrameFormat" BO_ 2565537575 3;
+BA_ "VFrameFormat" BO_ 2365534247 3;
+BA_ "VFrameFormat" BO_ 2365534464 3;
+BA_ "VFrameFormat" BO_ 2566861564 3;
 BA_ "GenMsgCycleTime" BO_ 2348810279 10;
 BA_ "GenMsgCycleTime" BO_ 2364539904 10;
 BA_ "GenMsgCycleTime" BO_ 2566843904 1000;
@@ -157,6 +187,9 @@ BA_ "GenMsgCycleTime" BO_ 2566834688 1000;
 BA_ "GenMsgCycleTime" BO_ 2566834727 1000;
 BA_ "GenMsgCycleTime" BO_ 2566856956 20;
 BA_ "GenMsgCycleTime" BO_ 2365530407 10;
+BA_ "GenMsgCycleTime" BO_ 2365534247 100;
+BA_ "GenMsgCycleTime" BO_ 2365534464 100;
+BA_ "GenMsgCycleTime" BO_ 2566861564 100;
 BA_ "SPN" SG_ 2348810279 OverrideControlMode 695;
 BA_ "SPN" SG_ 2348810279 RequestedSpeedControlConditions 696;
 BA_ "SPN" SG_ 2348810279 OverrideControlModePriority 897;

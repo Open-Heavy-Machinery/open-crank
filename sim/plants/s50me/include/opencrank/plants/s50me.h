@@ -13,9 +13,13 @@
 #ifndef OPEN_CRANK_PLANTS_S50ME_H
 #define OPEN_CRANK_PLANTS_S50ME_H
 
+#include <opencrank/engine_ecs.h>
 #include <opencrank/plants/two_stroke.h>
 
 /** @brief Physical parameters of the s50me plant. */
 extern const TwoStrokeParams PLANT2S_S50ME;
+
+/** @brief Calibration of its simulated engine control system. */
+extern const EngineEcsParams ENGINE_ECS_S50ME;
 
 #endif /* OPEN_CRANK_PLANTS_S50ME_H */

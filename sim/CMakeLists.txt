@@ -18,6 +18,7 @@ add_library(opencrank_sim STATIC
     plants/s50me/src/two_stroke.c
     engine_ecu/src/engine_ecu.c
     engine_ecu/src/j1939_diag_tx.c
+    engine_ecs/src/engine_ecs.c
     runtime/src/bench.c
     runtime/src/machines.c
     runtime/src/signals.c
@@ -32,6 +33,7 @@ target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/plants/s50me/include
     ${CMAKE_CURRENT_SOURCE_DIR}/loads/include
     ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecu/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecs/include
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
 )
 target_link_libraries(opencrank_sim PUBLIC opencrank_portable opencrank_can_otk opentick::core m)

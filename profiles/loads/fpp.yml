@@ -1,7 +1,8 @@
 # The fpp propeller (profiles/schema.yml, kind propeller; v0.6): a
-# fixed-pitch propeller on the direct drive of the s50me engine. Whether
-# the SHUREI II's propeller is fixed-pitch is not settled by any source read
-# (ROADMAP v0.6); the model assumes it. Shown in docs/parameters.md.
+# fixed-pitch propeller on the direct drive of the s50me engine. No public
+# source gives the SHUREI II's propeller, its type included: fixed pitch is
+# an estimate, and so is its matching to the engine (ROADMAP v0.6). Shown in
+# docs/parameters.md.
 otk-profile: 1
 kind: propeller
 name: fpp
