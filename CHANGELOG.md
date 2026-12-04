@@ -6,6 +6,12 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 
 ### Added
 
+- **The two-stroke plant and the propeller** (v0.6 step 1, *not yet on a machine*): the engine `s50me`, modelled on the main engine of the RO-RO ship SHUREI II (RKK Line, IMO 9801990), a Mitsui-MAN B&W 9S50ME-C: 9 cylinders, 500 × 2,000 mm, 13,470 kW at 127 rpm, from the ClassNK Register of Ships. Not calibrated against that engine.
+  - `sim/plants/s50me` (`two_stroke.h`), built beside the four-stroke plant on purpose: signed speed (the engine reverses), fuel acting only in the direction the engine turns, losses that never turn the shaft through zero, air start from a 30 bar receiver that each start draws down and a compressor refills, auxiliary blowers in the air path, and lube oil from the pumps rather than the engine's speed.
+  - `sim/loads/propeller` (`propeller.h`): a fixed-pitch propeller on the propeller law (torque as the square of speed, reversing with the shaft), the rated point on the heavy curve and the light curve lighter by the light running margin, a heavy-running factor and an emergence fraction. No ship speed.
+  - The profiles `s50me` (kind `two_stroke_engine`) and `fpp` (kind `propeller`), new kinds in `profiles/schema.yml`, and their tables in `docs/parameters.md`; a new provenance label, **Published**, for a figure read as printed in a cited public document.
+  - `tests/test_two_stroke.c`, `tests/test_propeller.c`, and eight mutations (100 in all). Every earlier machine's traces are byte-identical.
+- The engine's ID is `s50me`, not `9s50me` as ROADMAP and README said: a profile's name cannot start with a digit.
 - **`mixed` on the board** ([docs/measurements/2026-12-03-mixed-board/](docs/measurements/2026-12-03-mixed-board/)): the claiming controller `oc-stm32g4-demo-claim` on a NUCLEO-G431KB passed the three scenarios of `mixed`, 26 of 26 criteria, with 0 late steps. "SIL only" for `mixed` means no Level 2, and ROADMAP and `docs/acceptance.md` now say so.
 
 ## v0.5.0: Two engines on one machine (2026-12-03)

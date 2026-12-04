@@ -14,6 +14,8 @@ add_library(opencrank_sim STATIC
     l2/src/l2_loop.c
     l2/src/l2_accept.c
     loads/src/hydraulic_pump.c
+    loads/src/propeller.c
+    plants/s50me/src/two_stroke.c
     engine_ecu/src/engine_ecu.c
     engine_ecu/src/j1939_diag_tx.c
     runtime/src/bench.c
@@ -27,6 +29,7 @@ target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/core/include
     ${CMAKE_CURRENT_SOURCE_DIR}/l2/include
     ${CMAKE_CURRENT_SOURCE_DIR}/plants/d936la6/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/plants/s50me/include
     ${CMAKE_CURRENT_SOURCE_DIR}/loads/include
     ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecu/include
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
@@ -35,14 +38,17 @@ target_link_libraries(opencrank_sim PUBLIC opencrank_portable opencrank_can_otk 
 
 # The machine's parameters are profiles (profiles/, open-tick docs/profile-format.md):
 # PLANT_D936LA6, ENGINE_ECU_D936LA6, L2_D936LA6, HYDRAULIC_PUMP_HOIST and
-# OC_BENCH_SINGLE are generated at build time; their headers stay where they
+# OC_BENCH_SINGLE are generated at build time (since v0.6 also PLANT2S_S50ME
+# and PROPELLER_FPP); their headers stay where they
 # were. Needs external/open-tick/tools/profile/install.sh.
 include(${OC_OPEN_TICK_DIR}/tools/profile/OtkProfile.cmake)
 set(OC_PROFILE_SCHEMA ${PROJECT_SOURCE_DIR}/profiles/schema.yml)
 set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/engines/d936la6.yml
     ${PROJECT_SOURCE_DIR}/profiles/engines/d9508a7.yml
+    ${PROJECT_SOURCE_DIR}/profiles/engines/s50me.yml
     ${PROJECT_SOURCE_DIR}/profiles/loads/hoist.yml
+    ${PROJECT_SOURCE_DIR}/profiles/loads/fpp.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/single.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/mixed.yml

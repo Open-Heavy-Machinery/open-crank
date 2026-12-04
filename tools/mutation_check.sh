@@ -69,6 +69,8 @@ ECU2=portable/engine_ecu/src/ecu.c
 L2LOOP=sim/l2/src/l2_loop.c
 L2ACC=sim/l2/src/l2_accept.c
 L2=sim/l2/src/plant_l2.c
+PLANT2S=sim/plants/s50me/src/two_stroke.c
+PROP=sim/loads/src/propeller.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
     "if (rpm > 0.0) {" "if (rpm >= 0.0) {"
@@ -77,6 +79,22 @@ mutate "plant: friction subtracted twice from the full-load table" $PLANT \
     "plant_full_load_brake_nm(p, rpm);"
 mutate "plant: no air-path lag" $PLANT \
     "const double burnt_frac = min2(fuel_pct / 100.0, air_frac);" "const double burnt_frac = fuel_pct / 100.0; (void)air_frac;"
+mutate "two-stroke: fuel acts against the direction of rotation" $PLANT2S \
+    "const bool firing = (dir != 0.0) && (rpm * dir > 0.0);" "const bool firing = (dir != 0.0) && (rpm != 0.0);"
+mutate "two-stroke: losses turn the shaft through zero" $PLANT2S \
+    "if ((rpm > 0.0 && omega < 0.0) || (rpm < 0.0 && omega > 0.0)) {" "if (false) {"
+mutate "two-stroke: a start does not draw the receiver down" $PLANT2S \
+    "        receiver -= p->air_use_bar_per_s * dt;" "        (void)p->air_use_bar_per_s;"
+mutate "two-stroke: start air admitted below the receiver's minimum" $PLANT2S \
+    "(s->receiver_bar >= p->receiver_min_bar)" "(s->receiver_bar >= 0.0)"
+mutate "two-stroke: the auxiliary blowers add no air" $PLANT2S \
+    "        air = ts_max(air, p->blower_air_frac);" "        air = ts_max(air, 0.0);"
+mutate "two-stroke: lube-oil pressure without the pumps" $PLANT2S \
+    "    const double oil_target = in->lube_oil_pumps ? p->oil_nominal_kpa : 0.0;" "    const double oil_target = p->oil_nominal_kpa;"
+mutate "propeller: torque does not reverse with the shaft" $PROP \
+    "* (1.0 - e) * rpm * fabs(rpm);" "* (1.0 - e) * rpm * rpm;"
+mutate "propeller: the heavy-running factor ignored" $PROP \
+    "return propeller_k_light(p) * h * (1.0 - e)" "return propeller_k_light(p) * (1.0 - e) * (h > 0.0 ? 1.0 : 1.0)"
 mutate "L2 plant: a capture's angle ignores its time inside the step" $L2 \
     "(uint64_t)r->inc * (start_tick - j64 * OC_L2_STEP_TICKS)" "0u"
 mutate "L2 plant: the accumulator gains one tick less per step than the bridge" $L2 \

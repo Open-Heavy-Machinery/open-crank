@@ -1,0 +1,26 @@
+# The fpp propeller (profiles/schema.yml, kind propeller; v0.6): a
+# fixed-pitch propeller on the direct drive of the s50me engine. Whether
+# the SHUREI II's propeller is fixed-pitch is not settled by any source read
+# (ROADMAP v0.6); the model assumes it. Shown in docs/parameters.md.
+otk-profile: 1
+kind: propeller
+name: fpp
+description: A fixed-pitch propeller matched to the s50me's rated point; no propeller data of the SHUREI II was found.
+
+propeller:
+  rated_power_kw:
+    value: 13470
+    provenance: Published
+    note: >-
+      The engine's rated power (ClassNK register, SHUREI II, class no. 173234), taken as the specified
+      MCR, which lies on the heavy propeller curve (MAN 199 06 11, line 2).
+  rated_rpm:
+    value: 127
+    provenance: Published
+    note: The engine's rated speed, same source.
+  light_running_margin:
+    value: 0.05
+    provenance: Estimate
+    note: >-
+      The rpm margin between the heavy and the light propeller curves (defined in MAN 199 06 11). Its
+      recommended range was not read in a source; 5 % is assumed.
