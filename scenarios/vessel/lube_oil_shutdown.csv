@@ -1,0 +1,12 @@
+# Running at 60 rpm the lube-oil pumps stop: the engine shuts itself down (SR-16). The lever goes to stop, the bridge
+# presses reset once the engine has stopped, and the lever ahead starts it again (SR-23). Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,60
+40.0,fault.lube_oil_pumps,1
+42.0,fault.lube_oil_pumps,0
+70.0,lever_rpm,0
+72.0,bridge_reset,1
+73.0,bridge_reset,0
+75.0,lever_rpm,50
+105.0,end,0

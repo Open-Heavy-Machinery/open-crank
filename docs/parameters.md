@@ -2,7 +2,7 @@
 
 Every number that shapes the simulated behaviour is listed here with where it came from. The plant is **representative of its class, not calibrated against any real engine**. If you have a better source for a value, open an issue and cite it.
 
-**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
+**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), and since v0.6 the two-stroke engine [`s50me`](../profiles/engines/s50me.yml), the propeller [`fpp`](../profiles/loads/fpp.yml) and the machine [`vessel`](../profiles/machines/vessel.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
 
 ```sh
 "$(external/open-tick/tools/profile/install.sh)" -I external/open-tick/tools/profile/otk_profile.py doc \
@@ -452,7 +452,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
 <!-- /profile -->
 
-## Engine `s50me` (`profiles/engines/s50me.yml`, v0.6) *(planned: not yet on a machine)*
+## Engine `s50me` (`profiles/engines/s50me.yml`, v0.6)
 
 The main engine of the RO-RO ship SHUREI II (RKK Line, IMO 9801990), a **Mitsui-MAN B&W 9S50ME-C** built by Mitsui under MAN's licence: modelled on it, **not calibrated against it**, and not affiliated with RKK Line, Mitsui E&S or MAN Energy Solutions. A two-stroke plant of its own, `sim/plants/s50me/src/two_stroke.c`, built beside the four-stroke one on purpose (ROADMAP v0.6): signed speed, air start from a receiver, auxiliary blowers. Level 1 only.
 
@@ -516,7 +516,7 @@ The ME-style counterpart of the engine ECU: starts on air, fires, governs, rever
 | `order_timeout_ms` | 500 ms | Choice | Five periods of OC_ME_TELEGRAPH (100 ms); an order older than this counts as lost. |
 <!-- /profile -->
 
-## Propeller `fpp` (`profiles/loads/fpp.yml`, v0.6) *(planned: not yet on a machine)*
+## Propeller `fpp` (`profiles/loads/fpp.yml`, v0.6)
 
 A fixed-pitch propeller on the direct drive, `sim/loads/src/propeller.c`: torque as the square of speed (the propeller law, MAN 199 06 11), opposing motion, with a heavy-running factor and an emergence fraction from the scenario. **There is no ship speed:** the hull's momentum is not modelled. No public source gives the SHUREI II's propeller, its type included: a fixed-pitch propeller matched to the engine's rated point is an **Estimate**, and the model's, not the ship's.
 
@@ -526,6 +526,22 @@ A fixed-pitch propeller on the direct drive, `sim/loads/src/propeller.c`: torque
 | `rated_power_kw` | 13470 kW | Published | The engine's rated power (ClassNK register, SHUREI II, class no. 173234), taken as the specified MCR, which lies on the heavy propeller curve (MAN 199 06 11, line 2). |
 | `rated_rpm` | 127 rpm | Published | The engine's rated speed, same source. |
 | `light_running_margin` | 0.05 | Estimate | The rpm margin between the heavy and the light propeller curves (defined in MAN 199 06 11). Its recommended range was not read in a source; 5 % is assumed. |
+<!-- /profile -->
+
+## Machine `vessel` (`profiles/machines/vessel.yml`, `OC_VESSEL_VESSEL`, v0.6)
+
+One `s50me` on the propeller `fpp`, with its engine control system; the device under test is the bridge's remote control (the reference: `PC_DEFAULT_PARAMS`, in its section above). Level 1 only. The bench's own `OC_BENCH_VESSEL` (`sim/runtime/src/machines.c`) has no engines and no pump, and its step is this profile's (`tests/test_vessel.c` checks it).
+
+<!-- profile:vessel.vessel -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `plant` | `s50me` | Choice | The two-stroke engine (profiles/engines/s50me.yml). |
+| `ecs` | `s50me` | Choice | Its engine control system's calibration, in the same profile. |
+| `propeller` | `fpp` | Choice | The fixed-pitch propeller (profiles/loads/fpp.yml), an Estimate of the ship's. |
+| `engine_address` | 0x00 | Choice | The engine control system's source address on the vessel's bus (docs/bus-interface.md). |
+| `step_ms` | 10 ms | Choice | The physics step, as the other machines'. Checked for the slow engine in step 4 of v0.6: at 127 rpm a 10 ms step is 7.6° of crank angle, and the control system's tests and the machine's scenarios settle within their tolerances at it; the mean-value model needs no finer step. |
+| `status_period_ms` | 100 ms | Choice | OC_ME_STATUS's period in docs/bus-interface.md. |
+| `bridge_period_ms` | 100 ms | Choice | OC_ME_BRIDGE's period in docs/bus-interface.md. |
 <!-- /profile -->
 
 ## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)

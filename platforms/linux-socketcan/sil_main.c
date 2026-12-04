@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
         oc_frames_sock_anchor(&frames); /* t = 0 */
     }
 
-    printf("open-crank-sil: [%s] on %s, scenario %s (Ctrl+C to stop)\n", bench.cfg->engines[0].plant->name, ifname,
+    printf("open-crank-sil: [%s] on %s, scenario %s (Ctrl+C to stop)\n", oc_bench_name(&bench), ifname,
            scenario_path);
 
     int end_reported = 0;
@@ -160,7 +160,12 @@ int main(int argc, char **argv) {
             oc_trace_row(&tr, &bench, NULL);
         }
 
-        if (bench.t_ms % 500U == 0U) {
+        if (bench.t_ms % 500U == 0U && bench.cfg->vessel != NULL) {
+            printf("[%7.2fs] rpm %7.2f | fuel index %5.1f %% | ECS %-8s | lever %7.2f\n", oc_bench_time_s(&bench),
+                   bench.vessel.plant.rpm, bench.vessel.plant.fuel_index_pct, oc_me_state_name(bench.vessel.ecs.state),
+                   bench.sig.lever_rpm);
+            fflush(stdout);
+        } else if (bench.t_ms % 500U == 0U) {
             printf("[%7.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s | speed set by 0x%02X | pump %5.1f %%\n",
                    oc_bench_time_s(&bench), bench.engine[0].plant.rpm, bench.engine[0].plant.fuel_pct, bench.load_torque_nm,
                    oc_ecu_state_name(bench.engine[0].ecu.state), (unsigned)bench.engine[0].ecu.controlling_address,

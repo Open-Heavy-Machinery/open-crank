@@ -25,6 +25,7 @@ add_library(opencrank_sim STATIC
     runtime/src/scenario.c
     runtime/src/loop.c
     runtime/src/trace.c
+    runtime/src/vessel.c
 )
 target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/core/include
@@ -56,6 +57,7 @@ set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/machines/mixed.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_a_wins.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_b_wins.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/vessel.yml
 )
 otk_profile_c(TARGET opencrank_sim SCHEMA ${OC_PROFILE_SCHEMA} PROFILES ${OC_PROFILES}
               OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/oc_profiles)

@@ -14,6 +14,8 @@
 #   BEHAVIOUR_CHANGE=true   differences are expected: warn instead of failing
 #   RUNNER=open-crank-l2-run  the runner in each build dir (default open-crank-run); Level 2's
 #                           scenarios (scenarios/l2) run with open-crank-l2-run
+#   MACHINE=<name>          run every scenario with --machine <name> (v0.6: the scenarios of
+#                           scenarios/<machine>/, other than single's)
 #   GITHUB_STEP_SUMMARY     if set, a table of results is appended to it
 set -euo pipefail
 
@@ -22,6 +24,9 @@ if [[ $# -ne 3 ]]; then
     exit 2
 fi
 RUNNER=${RUNNER:-open-crank-run}
+# MACHINE (v0.6): the scenarios of a machine other than single, run with --machine.
+MACHINE_ARGS=()
+[[ -n "${MACHINE:-}" ]] && MACHINE_ARGS=(--machine "$MACHINE")
 BASE=$1/$RUNNER
 HEAD=$2/$RUNNER
 SCENARIOS=$3
@@ -41,8 +46,8 @@ compared=0
 for scenario in "$SCENARIOS"/*.csv; do
     [[ $scenario == *.accept.csv ]] && continue # acceptance criteria, not a scenario
     name=$(basename "$scenario" .csv)
-    "$HEAD" "$scenario" --quiet --trace "$WORK/$name.head.csv" >/dev/null
-    if ! "$BASE" "$scenario" --quiet --trace "$WORK/$name.base.csv" >/dev/null 2>&1; then
+    "$HEAD" "$scenario" "${MACHINE_ARGS[@]}" --quiet --trace "$WORK/$name.head.csv" >/dev/null
+    if ! "$BASE" "$scenario" "${MACHINE_ARGS[@]}" --quiet --trace "$WORK/$name.base.csv" >/dev/null 2>&1; then
         echo "not comparable  $name  (the base build cannot run it)"
         summary "| \`$name\` | not comparable: the base build cannot run it |"
         continue

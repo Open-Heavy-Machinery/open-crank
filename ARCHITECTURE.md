@@ -254,6 +254,7 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 - **The pump:** only the engine marked `drives_pump` turns it.
 - **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
 - **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
+- **`vessel`** (v0.6) has no engines of this kind: `OcBenchConfig.vessel` names a two-stroke engine with its control system on a propeller, and the bench hands its frames and steps to `sim/runtime/src/vessel.c` (built beside the four-stroke machines; the plant interface is extracted from both in v0.6 step 5).
 
 Why one bench with N engines rather than two benches: the engines share the bus, the operator panel and the pump's machine, and the claims between them are bus traffic; two benches would need a bus between them that the in-memory loop does not have.
 
@@ -306,6 +307,10 @@ time_s,signal,value
 | `fault.engine_dtc_red`, `fault.engine_dtc_amber` | the engine's DM1 reports low oil pressure (SPN 100, FMI 1, red stop lamp) or high coolant temperature (SPN 110, FMI 16, amber lamp); both at once make a two-code DM1, sent as a BAM |
 | `test.dut_hang` | test only: the bench sends the frame that hangs the board's hang-test build (watchdog test, `tools/board/watchdog_check.sh`) |
 | `fault.link.mc.*`, `fault.link.engine.*` | transport faults of the two links (drop, drop one in N, delay, jitter, corrupt, bus-off): `mc` carries what the device under test sends to the machine, `engine` what the engine sends to it ([docs/acceptance.md](docs/acceptance.md#link-faults)) |
+| `lever_rpm`, `bridge_reset` | the machine `vessel` (v0.6): the bridge lever's signed order and the bridge's fault-reset button |
+| `local_control`, `local_order_rpm`, `local_reset` | `vessel`: the engine room takes control, its order, its reset button |
+| `prop.heavy_factor`, `prop.emergence` | `vessel`: the propeller's heavy running (0 = its heavy curve) and the fraction out of the water |
+| `fault.lube_oil_pumps`, `fault.coolant_c`, `fault.start_air_lost` | `vessel`: the lube-oil pumps stop; the jacket-water sensor reads this; the starting-air receiver is vented |
 | `end` | end of the scenario |
 
 The parser is open-tick's; times are rounded to the nearest nanosecond, and `end` is reserved by open-tick. Unknown signals, bad numbers, decreasing times and events after `end` are errors with a line number: a typo must fail loudly, not run a different test.

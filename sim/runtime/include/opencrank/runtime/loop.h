@@ -2,7 +2,8 @@
 /**
  * @file loop.h
  * @brief Closed loop in one process: the bench and the reference machine
- *        controller joined by an in-memory bus.
+ *        controller joined by an in-memory bus; on the machine vessel (v0.6),
+ *        the reference propulsion controller (PC_DEFAULT_PARAMS) instead.
  *
  * Every frame goes through the real encoders and decoders; only the socket
  * is missing. Frames the bench sends in a step reach the controller in the
@@ -21,6 +22,7 @@
 #include <stdint.h>
 
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/propulsion_ctrl.h>
 #include <opencrank/runtime/bench.h>
 #include <opentick/can.h>
 
@@ -29,6 +31,7 @@
 typedef struct {
     OcBench bench;
     McCtx mc;
+    PcCtx pc;           /**< the machine vessel's controller (v0.6), instead of mc */
     uint32_t mc_period_ms;
 
     OtkCanQueue to_mc;

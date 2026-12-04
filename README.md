@@ -140,6 +140,7 @@ ctest --test-dir build --output-on-failure
 ```sh
 ./build/open-crank-run scenarios/hoist_step.csv
 ./build/open-crank-run --machine twin scenarios/twin/hoist_step.csv --trace twin.csv   # two engines (v0.5)
+./build/open-crank-run --machine vessel scenarios/vessel/crash_stop.csv --trace crash_stop.csv   # the two-stroke on its propeller (v0.6)
 ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv
 ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv --frames overspeed.frames.csv
 ```
@@ -160,7 +161,7 @@ sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0
 candump vcan0                                             # terminal 3: watch the bus
 ```
 
-On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`.
+On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`. On the vessel (v0.6) the device under test is the bridge's remote control: `./build/open-crank-mc vcan0 --propulsion` and `./build/open-crank-sil vcan0 scenarios/vessel/start_ahead.csv --machine vessel`.
 
 To test your own controller instead of `open-crank-mc`, follow [docs/bus-interface.md](docs/bus-interface.md).
 

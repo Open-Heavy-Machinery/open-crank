@@ -1,0 +1,7 @@
+# The starting-air receiver has been vented: the lever ahead cannot start the engine, which reports the start blocked.
+# Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+0.0,fault.start_air_lost,1
+2.0,lever_rpm,60
+30.0,end,0

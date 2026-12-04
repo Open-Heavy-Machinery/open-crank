@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
     }
 
     printf("open-crank-accept: [%s] on %s, scenario %s, criteria %s, device under test 0x%02X\n",
-           bench.cfg->engines[0].plant->name, ifname, scenario_path, criteria_path, (unsigned)dut);
+           oc_bench_name(&bench), ifname, scenario_path, criteria_path, (unsigned)dut);
     fflush(stdout);
 
     OtkPacer pacer;

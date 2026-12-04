@@ -224,7 +224,7 @@ Engine A's NAME is the lower in `twin_conflict_a_wins`, so it keeps `0x00`. In `
 
 No primary source read here says whether the two engines share a segment: the one manufacturer document found could not be fetched. The bench models one segment either way, because that is what exercises J1939-81.
 
-## The two-stroke engine's control interface (v0.6) *(planned: the machine `vessel` that uses it comes in v0.6 step 4)*
+## The two-stroke engine's control interface (v0.6)
 
 **Not part of J1939, and not MAN's or Mitsui's.** A real ME engine's control system is not controlled over J1939, and its own interface is proprietary. For the two-stroke engine `s50me` open-crank defines its own three messages, "ME-style" only in what they carry: an order from the bridge's remote control (the device under test), the engine's status, and the bridge lever. They use J1939's 29-bit framing in the Proprietary B range, broadcast, so the CAN bridge, the DBC and open-rig read them like the rest; the codec is `portable/j1939` (`opencrank/oc_me_msgs.h`).
 

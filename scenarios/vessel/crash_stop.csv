@@ -1,0 +1,7 @@
+# Ahead at 80 rpm, then the lever to 70 rpm astern: the engine stops its fuel, brakes on start air and reverses.
+# No ship speed: the hull's momentum is not modelled (ROADMAP v0.6). Machine: vessel.
+time_s,signal,value
+0.0,key_on,1
+2.0,lever_rpm,80
+45.0,lever_rpm,-70
+110.0,end,0

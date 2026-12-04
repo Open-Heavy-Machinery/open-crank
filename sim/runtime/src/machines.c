@@ -13,6 +13,18 @@
 
 #include "oc_profiles.h"
 
+/* The machine vessel (v0.6): its numbers are OC_VESSEL_VESSEL, a profile; the
+ * bench's own fields that apply to it are its step (checked against the
+ * profile's by tests/test_vessel.c). */
+static const OcBenchConfig OC_BENCH_VESSEL = {
+    .engines = NULL,
+    .n_engines = 0U,
+    .vessel = &OC_VESSEL_VESSEL,
+    .address_claiming = false,
+    .pump = NULL,
+    .step_ms = 10U,
+};
+
 static const struct {
     const char *name;
     const OcBenchConfig *cfg;
@@ -22,6 +34,7 @@ static const struct {
     { "mixed", &OC_BENCH_MIXED },
     { "twin_conflict_a_wins", &OC_BENCH_TWIN_CONFLICT_A_WINS },
     { "twin_conflict_b_wins", &OC_BENCH_TWIN_CONFLICT_B_WINS },
+    { "vessel", &OC_BENCH_VESSEL },
 };
 
 const OcBenchConfig *oc_bench_machine(const char *name) {
@@ -34,7 +47,7 @@ const OcBenchConfig *oc_bench_machine(const char *name) {
 }
 
 const char *oc_bench_machine_names(void) {
-    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins";
+    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel";
 }
 
 const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {

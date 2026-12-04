@@ -13,6 +13,7 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_diag.h>
+#include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opentick/oracle.h>
 
@@ -41,7 +42,14 @@ static J1939Frame tsc1_frame(J1939OverrideMode mode, bool speed_valid, float rpm
 
 static void test_accept_table(void) {
     oc_accept_init(&accept, OC_ACCEPT_DUT_DEFAULT, &accept_table);
-    CHECK(accept_table.count == 8U);
+    CHECK(accept_table.count == 11U);
+    CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_ORDER_RPM].name, "me_order_rpm") == 0);
+    CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_INTACT].name, "me_intact") == 0);
+    CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_RESET].name, "me_reset") == 0);
+    CHECK(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_ORDER_RPM].stale == 500U * OTK_NS_PER_MS);
+    CHECK(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_ORDER_RPM].fallback.gap);
+    CHECK(!OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_INTACT].fallback.gap &&
+          OC_ACCEPT_OBSERVABLES[OC_ACCEPT_ME_INTACT].fallback.value == 1.0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_DEST].name, "tsc1_dest") == 0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_SPEED_CONTROL].name, "tsc1_speed_control") == 0);
     CHECK(strcmp(OC_ACCEPT_OBSERVABLES[OC_ACCEPT_TSC1_SPEED_RPM].name, "tsc1_speed_rpm") == 0);
@@ -223,8 +231,38 @@ static void test_accept_dm1(void) {
     CHECK(decode_j1939(&f, up) == 0U);
 }
 
+/* The vessel's telegraph (v0.6): its order, signed; intact only with the right checksum and the next counter. */
+static void test_accept_me_telegraph(void) {
+    oc_accept_init(&accept, OC_ACCEPT_DUT_DEFAULT, &accept_table);
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    for (uint8_t k = 0U; k < 3U; k++) {
+        const OcMeTelegraph t = { .order_valid = true, .speed_order_rpm = -70.0f, .reset = (k == 2U), .counter = k };
+        J1939Frame f;
+        oc_encode_me_telegraph(&t, OC_ACCEPT_DUT_DEFAULT, &f);
+        CHECK(decode_j1939(&f, up) == 3U);
+        CHECK(up[0].observable == OC_ACCEPT_ME_ORDER_RPM && !up[0].value.gap);
+        CHECK_NEAR(up[0].value.value, -70.0, 0.005);
+        CHECK(up[1].observable == OC_ACCEPT_ME_INTACT && up[1].value.value == 1.0);
+        CHECK(up[2].observable == OC_ACCEPT_ME_RESET && up[2].value.value == ((k == 2U) ? 1.0 : 0.0));
+    }
+    /* the same counter again: not intact */
+    const OcMeTelegraph again = { .order_valid = true, .speed_order_rpm = -70.0f, .counter = 2U };
+    J1939Frame f;
+    oc_encode_me_telegraph(&again, OC_ACCEPT_DUT_DEFAULT, &f);
+    CHECK(decode_j1939(&f, up) == 3U && up[1].value.value == 0.0);
+    /* a corrupted byte: not intact */
+    const OcMeTelegraph next = { .order_valid = true, .speed_order_rpm = 50.0f, .counter = 3U };
+    oc_encode_me_telegraph(&next, OC_ACCEPT_DUT_DEFAULT, &f);
+    f.data[0] ^= 0x01U;
+    CHECK(decode_j1939(&f, up) == 3U && up[1].value.value == 0.0);
+    /* another sender's telegraph does not count */
+    oc_encode_me_telegraph(&next, 0x28U, &f);
+    CHECK(decode_j1939(&f, up) == 0U);
+}
+
 int main(void) {
     RUN_TEST(test_accept_table);
+    RUN_TEST(test_accept_me_telegraph);
     RUN_TEST(test_accept_dm1);
     RUN_TEST(test_accept_tsc1_speed_control);
     RUN_TEST(test_accept_tsc1_intact);

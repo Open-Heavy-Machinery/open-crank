@@ -31,6 +31,16 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_RED] = "engine2.fault.engine_dtc_red",
     [OC_SIG_ENGINE2_FAULT_ENGINE_DTC_AMBER] = "engine2.fault.engine_dtc_amber",
     [OC_SIG_TEST_MC_ADDRESS_CLAIM] = "test.mc_address_claim",
+    [OC_SIG_LEVER_RPM] = "lever_rpm",
+    [OC_SIG_BRIDGE_RESET] = "bridge_reset",
+    [OC_SIG_LOCAL_CONTROL] = "local_control",
+    [OC_SIG_LOCAL_ORDER_RPM] = "local_order_rpm",
+    [OC_SIG_LOCAL_RESET] = "local_reset",
+    [OC_SIG_PROP_HEAVY_FACTOR] = "prop.heavy_factor",
+    [OC_SIG_PROP_EMERGENCE] = "prop.emergence",
+    [OC_SIG_FAULT_LUBE_OIL_PUMPS] = "fault.lube_oil_pumps",
+    [OC_SIG_FAULT_COOLANT_C] = "fault.coolant_c",
+    [OC_SIG_FAULT_START_AIR_LOST] = "fault.start_air_lost",
 };
 
 const OtkSignalTable OC_SIGNAL_TABLE = { NAMES, OC_SIG_END };
@@ -118,6 +128,36 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
         break;
     case OC_SIG_TEST_MC_ADDRESS_CLAIM:
         s->test_mc_address_claim = on;
+        break;
+    case OC_SIG_LEVER_RPM:
+        s->lever_rpm = value;
+        break;
+    case OC_SIG_BRIDGE_RESET:
+        s->bridge_reset = on;
+        break;
+    case OC_SIG_LOCAL_CONTROL:
+        s->local_control = on;
+        break;
+    case OC_SIG_LOCAL_ORDER_RPM:
+        s->local_order_rpm = value;
+        break;
+    case OC_SIG_LOCAL_RESET:
+        s->local_reset = on;
+        break;
+    case OC_SIG_PROP_HEAVY_FACTOR:
+        s->prop_heavy_factor = value;
+        break;
+    case OC_SIG_PROP_EMERGENCE:
+        s->prop_emergence = value;
+        break;
+    case OC_SIG_FAULT_LUBE_OIL_PUMPS:
+        s->fault_lube_oil_pumps = on;
+        break;
+    case OC_SIG_FAULT_COOLANT_C:
+        s->fault_coolant_c = value;
+        break;
+    case OC_SIG_FAULT_START_AIR_LOST:
+        s->fault_start_air_lost = on;
         break;
     case OC_SIG_END:
     case OC_SIG_COUNT:

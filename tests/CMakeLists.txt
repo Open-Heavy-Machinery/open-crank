@@ -19,6 +19,7 @@ set(OC_TESTS
     test_engine_ecu
     test_bench
     test_two_engines
+    test_vessel
     test_scenario
     test_closed_loop
     test_accept
@@ -37,7 +38,7 @@ target_compile_definitions(test_closed_loop PRIVATE OC_SCENARIO_DIR="${OC_SCENAR
 
 # Every shipped scenario must parse, so a broken demo file fails the build.
 # The machines other than single have their scenarios in scenarios/<machine>/ (v0.5).
-set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins twin_conflict_b_wins)
+set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel)
 set(OC_MACHINE_SCENARIO_GLOBS)
 foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)
@@ -94,9 +95,11 @@ foreach(machine ${OC_MULTI_MACHINES})
 endforeach()
 
 # Level 2 refuses a machine it cannot run, and says why: mixed's engine B has
-# no Level 2 section (SIL only); twin has two engines.
+# no Level 2 section (SIL only); twin has two engines; the vessel is Level 1 only (v0.6).
 add_test(NAME l2_refuses_mixed
          COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine mixed ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
+add_test(NAME l2_refuses_vessel
+         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine vessel ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
 add_test(NAME l2_refuses_twin
          COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine twin ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'Level 2 runs one'")
 

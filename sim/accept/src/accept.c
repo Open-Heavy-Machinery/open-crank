@@ -9,6 +9,7 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_diag.h>
+#include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 
 const OtkOracleObservable OC_ACCEPT_OBSERVABLES[OC_ACCEPT_OBSERVABLE_COUNT] = {
@@ -20,6 +21,9 @@ const OtkOracleObservable OC_ACCEPT_OBSERVABLES[OC_ACCEPT_OBSERVABLE_COUNT] = {
     [OC_ACCEPT_DM1_RED_STOP] = { "dm1_red_stop", OC_ACCEPT_DM1_STALE_MS * OTK_NS_PER_MS, { false, 0.0 } },
     [OC_ACCEPT_DM1_SPN] = { "dm1_spn", OC_ACCEPT_DM1_STALE_MS * OTK_NS_PER_MS, { true, 0.0 } },
     [OC_ACCEPT_TSC1_DEST] = { "tsc1_dest", OC_ACCEPT_STALE_MS * OTK_NS_PER_MS, { true, 0.0 } },
+    [OC_ACCEPT_ME_ORDER_RPM] = { "me_order_rpm", OC_ACCEPT_ME_STALE_MS * OTK_NS_PER_MS, { true, 0.0 } },
+    [OC_ACCEPT_ME_INTACT] = { "me_intact", OC_ACCEPT_ME_STALE_MS * OTK_NS_PER_MS, { false, 1.0 } },
+    [OC_ACCEPT_ME_RESET] = { "me_reset", OC_ACCEPT_ME_STALE_MS * OTK_NS_PER_MS, { false, 0.0 } },
 };
 
 void oc_accept_init(OcAccept *a, uint8_t dut, OtkOracleTable *table) {
@@ -31,6 +35,8 @@ void oc_accept_init_engine(OcAccept *a, uint8_t dut, uint8_t engine, OtkOracleTa
     a->engine = engine;
     a->tsc1_seen = false;
     a->tsc1_counter = 0U;
+    a->me_seen = false;
+    a->me_counter = 0U;
     table->observables = OC_ACCEPT_OBSERVABLES;
     table->count = OC_ACCEPT_OBSERVABLE_COUNT;
     table->decode = oc_accept_decode;
@@ -46,6 +52,20 @@ size_t oc_accept_decode(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, s
 
     J1939Tsc1 tsc1;
     OcPumpCmd pump;
+    OcMeTelegraph me;
+    if (oc_decode_me_telegraph(&jf, &me)) {
+        if (cap < 3U) {
+            return 0U;
+        }
+        const bool next = !a->me_seen || me.counter == (uint8_t)((a->me_counter + 1U) & 0x0FU);
+        a->me_seen = true;
+        a->me_counter = me.counter;
+        const bool intact = oc_me_telegraph_checksum_ok(&jf) && next;
+        out[0] = (OtkOracleUpdate){ OC_ACCEPT_ME_ORDER_RPM, { !me.order_valid, me.order_valid ? (double)me.speed_order_rpm : 0.0 } };
+        out[1] = (OtkOracleUpdate){ OC_ACCEPT_ME_INTACT, { false, intact ? 1.0 : 0.0 } };
+        out[2] = (OtkOracleUpdate){ OC_ACCEPT_ME_RESET, { false, me.reset ? 1.0 : 0.0 } };
+        return 3U;
+    }
     if (j1939_decode_tsc1(&jf, &tsc1)) {
         if (cap < 5U) {
             return 0U;
