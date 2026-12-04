@@ -16,7 +16,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.3.3** (done) | The controller's DM1; the Level 2 harness | 1 |
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
 | **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
-| **v0.6** | Marine 2-stroke plant, and the plant interface extracted | 1 |
+| **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
 | **v0.7** | Electrical plant and power management | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | 3D machines (separate repos) | — |
@@ -321,12 +321,17 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 **Not in scope:** Level 2 for the two-stroke (an ME engine has no camshaft: each of its nine cylinders has electronically timed injection and exhaust-valve actuation, more timed channels than the bridge's six captures); ship speed and hull dynamics; a controllable-pitch propeller; a shaft generator (v0.7).
 
+**Status:** done, released as `v0.6.0` (2026-12-04), on open-tick v0.5.0 (unchanged). All four exit criteria are met.
+- **The engine `s50me` and the propeller `fpp`** ([#64](https://github.com/Open-Heavy-Machinery/open-crank/pull/64)), **its engine control system and the `OC_ME_*` interface** ([#65](https://github.com/Open-Heavy-Machinery/open-crank/pull/65)), **the reference propulsion controller** in `portable/propulsion_ctrl` ([#66](https://github.com/Open-Heavy-Machinery/open-crank/pull/66)) and **the machine `vessel`** with nine scenarios ([#67](https://github.com/Open-Heavy-Machinery/open-crank/pull/67)). Requirements SR-15 to SR-25 ([docs/safety.md](docs/safety.md)).
+- **The plant interface** ([#68](https://github.com/Open-Heavy-Machinery/open-crank/pull/68), ARCHITECTURE §4.6 and D20): `opencrank/runtime/engine.h`, two kinds of engine behind one bench, with every earlier trace byte-identical.
+- **Stated limits:** no ship speed, so a crash stop sees no hull momentum; the propeller is an Estimate of the ship's; Level 1 only.
+
 **Exit criteria**
 
-1. Both plants run on the same runtime and the same scenario runner: `vessel` in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged.
-2. A written list of what the second plant forced to change in the core, and why; the plant interface extracted, and `d936la6` on it.
-3. Tests for the new physics and the new safety requirements: reversing, air start and its receiver, the auxiliary blowers, the propeller law and each of `vessel`'s safety requirements, each with a mutation that the tests kill.
-4. The reference propulsion controller passes `vessel`'s criteria on the board.
+- [x] 1. Both plants run on the same runtime and the same scenario runner: `vessel` in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged. *The nine scenarios of `vessel` pass in memory (`accept_vessel_<name>`) and on `vcan` (`tools/accept_vcan.sh`, CI's `vcan` job); `deterministic_vessel_<name>` runs each twice and compares; CI's `traces` job compares every machine's scenarios with the base branch ([#67](https://github.com/Open-Heavy-Machinery/open-crank/pull/67)).*
+- [x] 2. A written list of what the second plant forced to change in the core, and why; the plant interface extracted, and `d936la6` on it. *[ARCHITECTURE.md](ARCHITECTURE.md) §4.6, "What the second plant forced to change in the core, and why"; `d936la6` and `d9508a7` run as the four-stroke kind of `OcEngine`, and every trace, frame log, report and verdict file of every machine and of Level 2 stayed byte-identical ([#68](https://github.com/Open-Heavy-Machinery/open-crank/pull/68)).*
+- [x] 3. Tests for the new physics and the new safety requirements: reversing, air start and its receiver, the auxiliary blowers, the propeller law and each of `vessel`'s safety requirements, each with a mutation that the tests kill. *`tests/test_two_stroke.c`, `test_propeller.c`, `test_engine_ecs.c`, `test_oc_me_msgs.c`, `test_propulsion_ctrl.c` and `test_vessel.c`; `tools/mutation_check.sh` has a mutation for each item and for each of SR-15 to SR-25, all killed (124 mutations in all); `tools/check_requirements.py` traces every requirement.*
+- [x] 4. The reference propulsion controller passes `vessel`'s criteria on the board. *`oc-stm32g4-propulsion` on the NUCLEO-G431KB (2026-12-04): nine of nine scenarios, 42 of 42 criteria, 0 late steps, BENCH OK ([measurements](docs/measurements/2026-12-04-vessel-board/README.md), [#69](https://github.com/Open-Heavy-Machinery/open-crank/pull/69)).*
 
 ---
 
