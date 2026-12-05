@@ -93,7 +93,10 @@ open-crank/
 ├── external/      open-tick (git submodule): time, scenarios, trace, CAN bridges, acceptance oracle
 ├── portable/      zone 1: no OS, no libc I/O, no plant. Goes to firmware
 │   ├── j1939/       message codec and bench messages
-│   └── machine_ctrl/  reference Level 1 controller
+│   ├── engine_ecu/  reference Level 2 engine ECU (v0.4)
+│   ├── machine_ctrl/  reference Level 1 controller
+│   ├── propulsion_ctrl/  reference remote control of the two-stroke (v0.6)
+│   └── pms_ctrl/   reference power management system (v0.7)
 ├── sim/           zone 2: host-only simulator
 │   ├── core/        plant physics (no I/O, no clock)
 │   ├── plants/      d936la6/ (plant and its engine-ECU calibration), s50me/ (the two-stroke, v0.6)
@@ -161,7 +164,7 @@ sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0
 candump vcan0                                             # terminal 3: watch the bus
 ```
 
-On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`. On the vessel (v0.6) the device under test is the bridge's remote control: `./build/open-crank-mc vcan0 --propulsion` and `./build/open-crank-sil vcan0 scenarios/vessel/start_ahead.csv --machine vessel`.
+On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`. On the vessel (v0.6) the device under test is the bridge's remote control: `./build/open-crank-mc vcan0 --propulsion` and `./build/open-crank-sil vcan0 scenarios/vessel/start_ahead.csv --machine vessel`. On the machine `power` (v0.7) it is the power management system: `./build/open-crank-mc vcan0 --pms` and `./build/open-crank-sil vcan0 scenarios/power/blackout_recovery.csv --machine power`.
 
 To test your own controller instead of `open-crank-mc`, follow [docs/bus-interface.md](docs/bus-interface.md).
 

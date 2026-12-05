@@ -10,20 +10,35 @@
 
 #include <opencrank/can_otk.h>
 
+OcLoopDut oc_loop_dut(const OcBenchConfig *cfg) {
+    OcLoopDut dut = OC_LOOP_DUT_MC;
+    if (cfg->switchboard != NULL) {
+        dut = OC_LOOP_DUT_PMS;
+    } else if (oc_bench_machine_kind(cfg) == OC_ENGINE_TWO_STROKE) {
+        dut = OC_LOOP_DUT_PC;
+    } else {
+        /* the four-stroke machines */
+    }
+    return dut;
+}
+
 void oc_loop_init(OcLoop *l, const OcBenchConfig *cfg, const McParams *mc, const OcScenario *scenario) {
     memset(l, 0, sizeof(*l));
     oc_bench_init(&l->bench, cfg);
     oc_bench_set_scenario(&l->bench, scenario);
+    l->dut = oc_loop_dut(cfg);
     mc_init(&l->mc, mc);
-    if (oc_bench_machine_kind(cfg) == OC_ENGINE_TWO_STROKE) {
+    if (l->dut == OC_LOOP_DUT_PC) {
         pc_init(&l->pc, &PC_DEFAULT_PARAMS);
+    } else if (l->dut == OC_LOOP_DUT_PMS) {
+        pms_init(&l->pms, &PMS_DEFAULT_PARAMS);
+    } else {
+        /* the machine controller, set up above */
     }
     otk_can_queue_init(&l->to_mc, OC_LOOP_QUEUE);
     otk_can_queue_init(&l->to_bench, OC_LOOP_QUEUE);
-    /* The machine power (v0.7) has no device under test in memory yet: its PMS
-     * comes with step 4 (portable/pms_ctrl). Until then the scenario drives the
-     * breakers (elec.genN.close) and the engines hold their fallback speed. */
-    l->mc_period_ms = (cfg->elec != NULL) ? 0U : 10U;
+    otk_can_queue_init(&l->dut_rx, OC_LOOP_QUEUE);
+    l->mc_period_ms = 10U;
 }
 
 void oc_loop_set_frame_log(OcLoop *l, OtkFrameLog *log) {
@@ -67,17 +82,21 @@ void oc_loop_step(OcLoop *l) {
     }
 
     /* The controller runs on its own period: the propulsion controller for a
-     * two-stroke engine, the machine controller for the four-strokes. */
+     * two-stroke engine, the PMS for a switchboard, the machine controller
+     * for the four-strokes. */
     const uint32_t now = l->bench.t_ms;
-    const bool propulsion = oc_bench_machine_kind(l->bench.cfg) == OC_ENGINE_TWO_STROKE;
     if (l->mc_period_ms != 0U && (now % l->mc_period_ms) == 0U) {
+        otk_can_queue_clear(&l->dut_rx);
         for (size_t i = 0; i < otk_can_queue_count(&l->to_mc); i++) {
+            (void)otk_can_queue_push(&l->dut_rx, otk_can_queue_at(&l->to_mc, i)); /* same capacity: always fits */
             const OcBenchTxInfo *in = &l->to_mc_info[i];
             log_row(l, in->t, otk_ns_from_ms(now), OTK_FRAME_TO_DUT, in->link, otk_can_queue_at(&l->to_mc, i),
                     in->fault);
             if (oc_frame_from_otk(otk_can_queue_at(&l->to_mc, i), &f)) {
-                if (propulsion) {
+                if (l->dut == OC_LOOP_DUT_PC) {
                     pc_handle_frame(&l->pc, &f, now);
+                } else if (l->dut == OC_LOOP_DUT_PMS) {
+                    pms_handle_frame(&l->pms, &f, now);
                 } else {
                     mc_handle_frame(&l->mc, &f, now);
                 }
@@ -85,7 +104,14 @@ void oc_loop_step(OcLoop *l) {
         }
         otk_can_queue_clear(&l->to_mc);
         J1939Frame out[OC_LOOP_QUEUE];
-        const size_t n_out = propulsion ? pc_step(&l->pc, now, out, OC_LOOP_QUEUE) : mc_step(&l->mc, now, out, OC_LOOP_QUEUE);
+        size_t n_out;
+        if (l->dut == OC_LOOP_DUT_PC) {
+            n_out = pc_step(&l->pc, now, out, OC_LOOP_QUEUE);
+        } else if (l->dut == OC_LOOP_DUT_PMS) {
+            n_out = pms_step(&l->pms, now, out, OC_LOOP_QUEUE);
+        } else {
+            n_out = mc_step(&l->mc, now, out, OC_LOOP_QUEUE);
+        }
         for (size_t i = 0; i < n_out; i++) {
             OtkCanFrame o;
             oc_frame_to_otk(&out[i], &o);
@@ -95,13 +121,5 @@ void oc_loop_step(OcLoop *l) {
             }
         }
         l->mc_sent_ms = now;
-    } else if (l->mc_period_ms == 0U) {
-        /* No controller: the frames reach the bus and nobody reads them. */
-        for (size_t i = 0; i < otk_can_queue_count(&l->to_mc); i++) {
-            const OcBenchTxInfo *in = &l->to_mc_info[i];
-            log_row(l, in->t, otk_ns_from_ms(now), OTK_FRAME_TO_DUT, in->link, otk_can_queue_at(&l->to_mc, i),
-                    in->fault);
-        }
-        otk_can_queue_clear(&l->to_mc);
     }
 }

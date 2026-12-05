@@ -14,6 +14,7 @@
 
 #include <opencrank/machine_ctrl.h>
 #include <opencrank/propulsion_ctrl.h>
+#include <opencrank/pms_ctrl.h>
 #include <opencrank/runtime/bench.h>
 #include <opentick/trace.h>
 
@@ -29,8 +30,11 @@ bool oc_trace_open(OtkTrace *t, FILE *fp);
  *        six columns each, prefixed engine3. and engine4., after those.
  *        A machine with an electrical plant (v0.7, the machine power) then
  *        adds bus_hz, load_kw, blackout, overload and shed, and for each
- *        generator genN.kw, genN.breaker and genN.event; its controller
- *        columns (mc_*) are empty: it has no controller in memory yet.
+ *        generator genN.kw, genN.breaker and genN.event; with a switchboard
+ *        on the bus, the PMS's columns last (v0.7 step 4): pms_alarm,
+ *        pms_trim_rpm, pms_shed, and for each set setN.state and
+ *        setN.request_rpm. Its machine controller columns (mc_*) are empty:
+ *        its controller is the PMS.
  */
 bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 
@@ -47,6 +51,9 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg);
 /** @brief A vessel's row; @p pc may be NULL. */
 void oc_trace_row_vessel(OtkTrace *t, const OcBench *b, const PcCtx *pc);
 
+/** @brief A row of a machine with a switchboard on the bus; @p pms may be NULL (it runs in another process). */
+void oc_trace_row_power(OtkTrace *t, const OcBench *b, const PmsCtx *pms);
+
 /** @param mc may be NULL. Writes engine B's columns (and C's and D's) when the bench has them, and a vessel's row (with no controller) for the vessel. */
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc);
 
@@ -62,5 +69,7 @@ const char *oc_elec_event_name(ElecEvent e);
 const char *oc_me_state_name(OcMeState s);
 const char *oc_pc_state_name(PcState s);
 const char *oc_pc_fault_name(PcFault f);
+const char *oc_pms_set_state_name(PmsSetState s);
+const char *oc_pms_alarm_name(PmsAlarm a);
 
 #endif /* OPEN_CRANK_RUNTIME_TRACE_H */

@@ -553,7 +553,7 @@ static void test_bench_blackout(void) {
     CHECK_NEAR(fallback, oc_bench_machine("power")->engines[0].ecu->fallback_rpm, 1e-9);
 }
 
-/* The trace of power: the engines' columns, then the bus's, then three per generator. */
+/* The trace of power: the engines' columns, then the bus's, then three per generator, then the PMS's. */
 static void test_trace_columns(void) {
     OcBench *b = &g_b;
     oc_bench_init(b, oc_bench_machine("power"));
@@ -575,33 +575,77 @@ static void test_trace_columns(void) {
     (void)fclose(fp);
     CHECK(strstr(header, "engine4.oil_kpa,bus_hz,load_kw,blackout,overload,shed,gen1.kw,gen1.breaker,gen1.event,"
                          "gen2.kw") != NULL);
-    CHECK(strstr(header, "gen4.kw,gen4.breaker,gen4.event\n") != NULL);
-    CHECK(strstr(row, ",0.000,0.0,1,0,0,0.0,OPEN,NONE,0.0,OPEN,NONE,0.0,OPEN,NONE,0.0,OPEN,NONE\n") != NULL);
-    /* No controller in memory: its four columns are empty (mc_state … mc_request_rpm). */
+    CHECK(strstr(header, "gen4.kw,gen4.breaker,gen4.event,pms_alarm,pms_trim_rpm,pms_shed,set1.state,"
+                         "set1.request_rpm,set2.state") != NULL);
+    CHECK(strstr(header, "set4.state,set4.request_rpm\n") != NULL);
+    /* Without the PMS (it runs in another process) its columns are empty, and so are the machine
+     * controller's four (mc_state … mc_request_rpm): power's controller is the PMS. */
+    CHECK(strstr(row, ",0.000,0.0,1,0,0,0.0,OPEN,NONE,0.0,OPEN,NONE,0.0,OPEN,NONE,0.0,OPEN,NONE,,,,,,,,,,,\n") != NULL);
     CHECK(strstr(row, ",,,,") != NULL);
 }
 
-/* The in-memory loop on power has no device under test yet (the PMS is v0.7's
- * step 4): no controller runs, nothing reaches the bench from it, and the
- * engines' frames are taken off the bus without overflowing it. */
+/* With the PMS, its columns: alarm, trim, shed, then each set's state and request. */
+static void test_trace_pms_columns(void) {
+    OcBench *b = &g_b;
+    oc_bench_init(b, oc_bench_machine("power"));
+    FILE *fp = tmpfile();
+    CHECK(fp != NULL);
+    if (fp == NULL) {
+        return;
+    }
+    OtkTrace t;
+    CHECK(oc_trace_open_machine(&t, fp, b->cfg));
+    static PmsCtx pms;
+    pms_init(&pms, &PMS_DEFAULT_PARAMS);
+    pms.set[2].state = PMS_SET_READY;
+    pms.set[2].request_rpm = 1803.25f;
+    oc_trace_row_power(&t, b, &pms);
+    rewind(fp);
+    char header[4096];
+    char row[4096];
+    CHECK(fgets(header, sizeof(header), fp) != NULL);
+    CHECK(fgets(row, sizeof(row), fp) != NULL);
+    (void)fclose(fp);
+    CHECK(strstr(row, ",OPEN,NONE,NONE,0.00,0,OFF,1800.00,OFF,1800.00,READY,1803.25,OFF,1800.00\n") != NULL);
+}
+
+/* The in-memory loop on power runs the PMS (v0.7 step 4): from a dead bus it
+ * starts sets 1 and 2 through the switchboard's panels (the scenario only
+ * powers the sets), closes them, and holds the bus at 60 Hz with the load
+ * shared and restored. */
 static OcLoop g_loop; /* large: keep it off the stack */
 
-static void test_loop_no_controller(void) {
+static void test_loop_runs_the_pms(void) { /* SR-29, SR-30 */
     OcLoop *l = &g_loop;
     const OcBenchConfig *c = oc_bench_machine("power");
     oc_loop_init(l, c, oc_loop_mc_params(c), NULL);
-    CHECK(l->mc_period_ms == 0U);
-    const McState initial = l->mc.state;
+    CHECK(l->dut == OC_LOOP_DUT_PMS);
+    CHECK(l->mc_period_ms == 10U);
+    static const char *const KEYS[] = { "key_on", "engine2.key_on", "engine3.key_on", "engine4.key_on" };
     OcSignalId id;
-    CHECK(oc_signal_from_name("key_on", &id));
-    oc_signals_set(&l->bench.sig, id, 1.0);
-    for (int k = 0; k < 300; k++) {
-        oc_loop_step(l);
-        CHECK(otk_can_queue_count(&l->to_bench) == 0U);
+    for (size_t i = 0U; i < 4U; i++) {
+        CHECK(oc_signal_from_name(KEYS[i], &id));
+        oc_signals_set(&l->bench.sig, id, 1.0);
     }
+    CHECK(oc_signal_from_name("elec.essential_kw", &id));
+    oc_signals_set(&l->bench.sig, id, 600.0);
+    CHECK(oc_signal_from_name("elec.nonessential_kw", &id));
+    oc_signals_set(&l->bench.sig, id, 300.0);
+    for (int k = 0; k < 3000; k++) { /* 30 s */
+        oc_loop_step(l);
+    }
+    const ElecState *e = oc_bench_elec(&l->bench);
     CHECK(l->queue_overflows == 0U);
-    CHECK(l->mc.state == initial);
-    CHECK(l->mc_sent_ms == 0U);
+    CHECK(e->breaker[0] == ELEC_BREAKER_CLOSED && e->breaker[1] == ELEC_BREAKER_CLOSED);
+    CHECK(e->breaker[2] == ELEC_BREAKER_OPEN && e->breaker[3] == ELEC_BREAKER_OPEN);
+    CHECK(!e->shed);
+    CHECK_NEAR(e->bus_hz, 60.0, 0.05);
+    CHECK_NEAR(e->load_kw, 900.0, 5.0);
+    CHECK_NEAR(e->gen_kw[0], e->gen_kw[1], 20.0);
+    CHECK(l->pms.set[0].state == PMS_SET_ONLINE && l->pms.set[1].state == PMS_SET_ONLINE);
+    CHECK(l->pms.set[2].state == PMS_SET_OFF && l->pms.set[3].state == PMS_SET_OFF);
+    CHECK(l->pms.alarm == PMS_ALARM_NONE);
+    CHECK(oc_bench_switchboard(&l->bench)->refused == 0U);
 }
 
 /* The load port's rule: no machine puts two loads on one engine (load.h). */
@@ -648,7 +692,8 @@ int main(void) {
     RUN_TEST(test_bench_swing_settles);
     RUN_TEST(test_bench_blackout);
     RUN_TEST(test_trace_columns);
-    RUN_TEST(test_loop_no_controller);
+    RUN_TEST(test_trace_pms_columns);
+    RUN_TEST(test_loop_runs_the_pms);
     RUN_TEST(test_one_load_per_engine);
     return check_report();
 }

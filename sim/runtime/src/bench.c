@@ -107,8 +107,38 @@ bool oc_bench_scenario_done(const OcBench *b) {
     return otk_player_done(&b->player, otk_ns_from_ms(b->t_ms));
 }
 
+/* The signals the engines see: sig, and with a switchboard the sets' panels on top (v0.7 step 4). */
+static const OcSignals *engine_signals(const OcBench *b) {
+    return (b->switchboard.cfg != NULL) ? &b->engine_sig : &b->sig;
+}
+
+static void refresh_engine_signals(OcBench *b) {
+    if (b->switchboard.cfg != NULL) {
+        b->engine_sig = b->sig;
+        oc_switchboard_panel_apply(&b->switchboard, b->n_engines, &b->engine_sig);
+    }
+}
+
+/* Each set's panel, once per step: a held start ends when the engine runs or after its ECU's longest crank. */
+static void panel_step(OcBench *b) {
+    if (b->switchboard.cfg != NULL) {
+        double rpm[OC_BENCH_MAX_ENGINES] = { 0.0 };
+        double running[OC_BENCH_MAX_ENGINES] = { 0.0 };
+        uint32_t limit[OC_BENCH_MAX_ENGINES] = { 0U };
+        for (size_t i = 0U; i < b->n_engines; i++) {
+            const EngineEcuParams *ecu = &b->engine[i].four.ecu_params; /* a switchboard's sets are four-strokes */
+            rpm[i] = oc_engine_rpm(&b->engine[i]);
+            running[i] = ecu->running_rpm;
+            limit[i] = (uint32_t)(ecu->max_crank_s * 1000.0);
+        }
+        oc_switchboard_panel_step(&b->switchboard, b->n_engines, rpm, running, limit, b->cfg->step_ms);
+        refresh_engine_signals(b);
+    }
+}
+
 static void apply_due_events(OcBench *b) {
     otk_player_advance(&b->player, otk_ns_from_ms(b->t_ms));
+    refresh_engine_signals(b);
     otk_link_set_faults(&b->mc_link, &b->sig.link_mc);
     for (size_t i = 0U; i < b->n_engines; i++) {
         otk_link_set_faults(&b->engine[i].link, (i == 0U) ? &b->sig.link_engine : &b->sig.engine[i].link);
@@ -172,7 +202,7 @@ static void apply_rx(OcBench *b, const J1939Frame *f) {
     /* An engine's order (TSC1, OC_ME_TELEGRAPH) is read by the engines only. */
     bool order = false;
     for (size_t i = 0U; i < b->n_engines; i++) {
-        if (oc_engine_rx(&b->engine[i], &b->sig, f, &b->rx_frames)) {
+        if (oc_engine_rx(&b->engine[i], engine_signals(b), f, &b->rx_frames)) {
             order = true;
         }
     }
@@ -180,7 +210,7 @@ static void apply_rx(OcBench *b, const J1939Frame *f) {
     if (order) {
         /* taken, or refused, by the engines */
     } else if (b->switchboard.cfg != NULL && oc_switchboard_rx(&b->switchboard, elec_load(b), b->n_engines, f)) {
-        /* the PMS's order to the switchboard, taken or refused */
+        refresh_engine_signals(b); /* the PMS's order to the switchboard, taken or refused; a set order acts now */
     } else if (b->cfg->pump != NULL && oc_decode_pump_cmd(f, &pump)) {
         b->pump_cmd_pct = pump.displacement_valid ? (double)pump.displacement_pct : 0.0;
         b->pump_cmd_seen = true;
@@ -260,7 +290,7 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
     J1939Frame f;
 
     for (size_t i = 0U; i < b->n_engines; i++) {
-        oc_engine_transmit(&b->engine[i], &b->sig, t, b->frames);
+        oc_engine_transmit(&b->engine[i], engine_signals(b), t, b->frames);
     }
 
     /* What each engine's link delivers now: with no fault, the frames just sent.
@@ -409,9 +439,11 @@ size_t oc_bench_step_ex(OcBench *b, J1939Frame *tx, OcBenchTxInfo *info, size_t 
     apply_due_events(b);
     deliver_mc(b);
 
-    /* 1. Each engine's control unit decides (fuel, starter or start air, blowers). */
+    /* 1. Each set's panel (machines with a switchboard), then each engine's
+     *    control unit decides (fuel, starter or start air, blowers). */
+    panel_step(b);
     for (size_t i = 0U; i < b->n_engines; i++) {
-        oc_engine_control(&b->engine[i], &b->sig, cfg->step_ms);
+        oc_engine_control(&b->engine[i], engine_signals(b), cfg->step_ms);
     }
 
     /* 2. The machine's loads, at the speed of the engine each one turns. */

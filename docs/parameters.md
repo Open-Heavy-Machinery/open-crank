@@ -142,6 +142,41 @@ The bridge's remote control for the two-stroke engine `s50me` ([safety.md](safet
 | telegraph period (`PC_TELEGRAPH_PERIOD_MS`) | 100 ms | Choice | OC_ME_TELEGRAPH's period in `docs/bus-interface.md`. |
 | DM1 period (`PC_DM1_PERIOD_MS`) | 1000 ms | J1939 | As the machine controller's. |
 
+## Reference PMS (`portable/pms_ctrl/src/pms_ctrl.c`, `PMS_DEFAULT_PARAMS`, v0.7)
+
+The power management system for the machine `power` ([safety.md](safety.md), SR-26 to SR-35; [bus-interface.md](bus-interface.md#the-reference-pms-portablepms_ctrl-since-v07-step-4)). No source read gives a PMS's settings: Cummins ("Basics of Paralleling") describes load demand, synchronising and sharing without numbers. Every figure here is a **Choice** or an **Estimate**, with its reasoning; the gains were tuned on the bench, in memory, against the scenarios in `scenarios/power/`.
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `source_address` | 0x27 | Choice | The device under test's address, as on every machine. |
+| `switchboard_address` | 0x50 | Derived | The switchboard `msb`'s address. |
+| `n_sets`, `set_address` | 4; 0x00–0x03 | Derived | The machine `power`'s engines; generator N is set N's. |
+| `status_timeout_ms` | 500 ms | Choice | Five missed OC_EP_STATUS periods (100 ms). |
+| `gen_timeout_ms` | 300 ms | Choice | Three missed OC_EP_GEN periods: a synchronising set does not act on a slip older than that. |
+| `eec1_timeout_ms` | 500 ms | Choice | As `status_timeout_ms`: fifty EEC1 periods (10 ms), so that a few late frames do not count a running set as lost. The machine controller uses 200 ms for its one engine. |
+| `rated_kw`, `rated_hz`, `rated_rpm` | 924 kW, 60 Hz, 1800 rpm | Derived | The switchboard `msb`'s figures (1,155 kVA × 0.8). |
+| `min_rpm`, `max_rpm` | 1700, 1900 rpm | Derived | `max_rpm` is `aux4s`'s high idle; `min_rpm` as far below rated. SR-28 judges the requests against them. |
+| `ready_band_pct` | 3 % | Choice | A set within 54 rpm of rated is up to speed: inside the switchboard's 5 % dead-bus rule. |
+| `blackout_sets`, `min_online` | 2, 2 | Choice | Two sets on a blackout and at all times: one set lost leaves one carrying the essential load. |
+| `start_load_pct`, `start_delay_ms` | 85 %, 5 s | Estimate | A standby set starts when the load stays above 85 % of the online rating for 5 s: common load-demand settings, not read in a source. |
+| `stop_load_pct`, `stop_delay_ms` | 70 %, 20 s | Estimate | A set stops when the others would carry the load below 70 % of their rating, for 20 s: hysteresis against the start setting, so a set does not cycle. |
+| `shed_overload_ms` | 2000 ms | Choice | Shedding on the switchboard's overload flag well before its 10 s overload trip. |
+| `restore_pct`, `restore_delay_ms` | 85 %, 5 s | Choice | Restored when the online rating times 85 % covers the load before the shed, for 5 s: the same margin as the start setting. |
+| `start_timeout_ms` | 20 s | Choice | Longer than `aux4s`'s `max_crank_s` (15 s) plus its run-up. |
+| `sync_timeout_ms` | 40 s | Choice | Synchronising takes about 10 s on the bench; four times that before the set is failed. |
+| `close_timeout_ms`, `close_attempts` | 1 s, 3 | Choice | Ten times the switchboard's closing time (100 ms); three tries before a set is failed. |
+| `control_timeout_ms` | 1000 ms | Choice | A running set's EEC1 naming another controller for this long is not under the PMS's control (SR-35). |
+| `sync_slip_hz` | 0.07 Hz | Choice | Inside the switchboard's 0.1 Hz, so a close the PMS orders is not refused for a slip that moved on the way. |
+| `sync_angle_min_deg`, `sync_angle_max_deg` | −6°, 6° | Choice | Inside the switchboard's 10°: at 0.07 Hz the angle moves 2.5° in one OC_EP_GEN period. |
+| `sync_angle_span_deg` | 30° | Choice | An angle 30° or more from the window's middle aims at the largest slip; closer, in proportion. |
+| `sync_kp_rpm_per_hz`, `sync_ki_rpm_per_hz_s` | 100, 60 | Choice | The slip loop's gains, tuned on the bench. |
+| `freq_ki_rpm_per_hz_s` | 20 | Choice | The common trim back to 60 Hz: the bus within 0.2 Hz within 10 s of a 600 kW step (SR-30). |
+| `share_ki_rpm_per_pu_s` | 50 | Choice | Each online set's share: within 30 kW of the others within 10 s (SR-30). |
+| `unload_rpm_per_s`, `unload_pct`, `unload_timeout_ms` | 10 rpm/s, 10 %, 15 s | Choice | An unloading set's request falls at 10 rpm/s; opened below 92 kW, or after 15 s if the others can carry the load. |
+| TSC1 per set | every 20 ms | Choice | The v0.7 design: two sets per 10 ms step, so a step's frames fit the reference board's three transmit buffers. |
+| DM1 period (`PMS_DM1_PERIOD_MS`) | 1000 ms | J1939 | As the machine controller's. |
+| DM1 SPN (`PMS_DM1_SPN_BASE`) | 520240 + alarm | Choice | In the proprietary SPN range, after the propulsion controller's. |
+
 ## Hydraulic hoist pump (`profiles/loads/hoist.yml`; the model is `sim/loads/src/hydraulic_pump.c`)
 
 <!-- profile:hoist.pump -->
@@ -642,7 +677,7 @@ The switchboard on the bus (v0.7 step 3, `sim/runtime/src/switchboard.c`): its a
 
 ## Machine `power` (`profiles/machines/power.yml`, `OC_BENCH_POWER`, v0.7)
 
-Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Until the PMS arrives (v0.7 step 4) the in-memory loop runs no device under test on it: the scenario closes and opens the breakers (`elec.genN.close`) and sets the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`), and the sets hold their fallback speed.
+Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Its device under test is a PMS, the reference one below (since v0.7 step 4). The scenario sets the load (`elec.essential_kw`, `elec.nonessential_kw`) and may work the switchboard by hand (`elec.genN.close`, `elec.shed`), beside the PMS. Each set's local panel holds a start order until the engine runs or its ECU's `max_crank_s` passes (15 s on `aux4s`), and a stop order takes its key off.
 
 <!-- profile:power.bench -->
 | Parameter | Value | Provenance | Notes |

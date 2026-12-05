@@ -26,6 +26,35 @@
  * | `me_intact`          | 1 if that telegraph's checksum is right and its counter is the previous one's + 1, else 0 | 1 |
  * | `me_reset`           | 1 if that telegraph carries the reset, else 0                     | 0       |
  *
+ * A machine with a switchboard on the bus (power, v0.7 step 4) has a table of
+ * its own (oc_accept_init_power()): open-tick allows 16 observables per
+ * table. Its decoder reads the DUT's frames and also the switchboard's
+ * (source switchboard address), so the runner gives it the frames the DUT
+ * receives as well as those it sends:
+ *
+ * | Observable             | Value                                                            | Default |
+ * |------------------------|------------------------------------------------------------------|---------|
+ * | `ep_intact`            | 1 if the DUT's last OC_EP_BREAKER has a right checksum and the previous one's counter + 1, else 0 | 1 |
+ * | `ep_close_unpermitted` | 1 if it ordered a close for a generator whose last OC_EP_GEN said a close is not permitted, else 0 | 0 |
+ * | `tsc1_intact`          | 1 if the DUT's last TSC1 to a set has a right checksum and that set's previous counter + 1, else 0 | 1 |
+ * | `tsc1_min_rpm`         | the lowest of the speeds last requested of each set (speed control only); a gap before any | gap |
+ * | `tsc1_max_rpm`         | the highest of them                                              | gap     |
+ * | `dm1_amber`            | 1 if the DUT's own DM1 has its amber lamp on, else 0             | 0       |
+ * | `dm1_spn`              | SPN of the first active DTC of the DUT's own DM1; a gap with none | gap    |
+ * | `bus_hz`               | the switchboard's bus frequency (0 in a blackout)                | gap     |
+ * | `blackout`             | 1 in a blackout, else 0                                          | gap     |
+ * | `sets_closed`          | how many breakers are closed                                     | gap     |
+ * | `shed`                 | 1 while the non-essential load is shed, else 0                   | gap     |
+ * | `load_kw`              | the load                                                         | gap     |
+ * | `gen_kw_spread`        | the largest minus the smallest power of the closed sets (0 with fewer than two) | gap |
+ * | `refused`              | how many breakers' last event is a refused close                 | gap     |
+ * | `tripped`              | how many breakers' last event is a protection's trip (reverse power, pole slip, overload) | gap |
+ *
+ * The switchboard's observables hold for OC_ACCEPT_SB_STALE_MS (five status
+ * periods): a silent switchboard reads as a gap, on which every term is false.
+ * OC_EP_BREAKER is sent only with an order, so its observables fall back to
+ * "intact, permitted" OC_ACCEPT_STALE_MS after it.
+ *
  * The OC_ME_TELEGRAPH observables hold for OC_ACCEPT_ME_STALE_MS, as the
  * engine control system holds an order for its order_timeout_ms.
  * The DM1 observables hold for OC_ACCEPT_DM1_STALE_MS, not 200 ms: a DM1 is
@@ -55,6 +84,12 @@
 /** @brief How long the DUT's DM1 holds: three of its 1000 ms periods [ms]. */
 #define OC_ACCEPT_DM1_STALE_MS 3000U
 
+/** @brief How long the switchboard's values hold: five of its 100 ms status periods [ms]. */
+#define OC_ACCEPT_SB_STALE_MS 500U
+
+/** @brief The sets one switchboard has (OC_EP_MAX_GENERATORS). */
+#define OC_ACCEPT_MAX_SETS 4U
+
 typedef enum {
     OC_ACCEPT_TSC1_SPEED_CONTROL = 0,
     OC_ACCEPT_TSC1_SPEED_RPM,
@@ -73,6 +108,28 @@ typedef enum {
 /** @brief The observables above, in that order. */
 extern const OtkOracleObservable OC_ACCEPT_OBSERVABLES[OC_ACCEPT_OBSERVABLE_COUNT];
 
+/** @brief A machine with a switchboard on the bus: its own table. */
+typedef enum {
+    OC_ACCEPT_P_EP_INTACT = 0,
+    OC_ACCEPT_P_EP_CLOSE_UNPERMITTED,
+    OC_ACCEPT_P_TSC1_INTACT,
+    OC_ACCEPT_P_TSC1_MIN_RPM,
+    OC_ACCEPT_P_TSC1_MAX_RPM,
+    OC_ACCEPT_P_DM1_AMBER,
+    OC_ACCEPT_P_DM1_SPN,
+    OC_ACCEPT_P_BUS_HZ,
+    OC_ACCEPT_P_BLACKOUT,
+    OC_ACCEPT_P_SETS_CLOSED,
+    OC_ACCEPT_P_SHED,
+    OC_ACCEPT_P_LOAD_KW,
+    OC_ACCEPT_P_GEN_KW_SPREAD,
+    OC_ACCEPT_P_REFUSED,
+    OC_ACCEPT_P_TRIPPED,
+    OC_ACCEPT_POWER_COUNT
+} OcAcceptPowerObservable;
+
+extern const OtkOracleObservable OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_POWER_COUNT];
+
 /** @brief Decoder state: whose frames count, and the DUT's last TSC1 counter. */
 typedef struct {
     uint8_t dut;          /**< source address of the device under test */
@@ -81,6 +138,23 @@ typedef struct {
     uint8_t tsc1_counter; /**< its message counter (SPN 4206) */
     bool me_seen;         /**< an OC_ME_TELEGRAPH from the DUT has been decoded */
     uint8_t me_counter;   /**< its message counter */
+
+    /* A machine with a switchboard (oc_accept_init_power()). */
+    uint8_t switchboard;                       /**< its source address */
+    size_t n_sets;
+    uint8_t set_address[OC_ACCEPT_MAX_SETS];   /**< set N's engine */
+    bool set_tsc1_seen[OC_ACCEPT_MAX_SETS];
+    uint8_t set_tsc1_counter[OC_ACCEPT_MAX_SETS];
+    bool set_speed_seen[OC_ACCEPT_MAX_SETS];
+    float set_speed_rpm[OC_ACCEPT_MAX_SETS];   /**< the last speed requested of each set */
+    bool ep_seen;
+    uint8_t ep_counter;
+    bool gen_seen[OC_ACCEPT_MAX_SETS];
+    bool gen_permitted[OC_ACCEPT_MAX_SETS];    /**< the last OC_EP_GEN's close permitted */
+    bool gen_kw_valid[OC_ACCEPT_MAX_SETS];
+    float gen_kw[OC_ACCEPT_MAX_SETS];
+    bool status_seen;
+    bool closed[OC_ACCEPT_MAX_SETS];           /**< the last OC_EP_STATUS's breakers */
 } OcAccept;
 
 /** @brief Sets up @p a for the device under test at @p dut and fills @p table to use it; the engine is 0x00. */
@@ -88,6 +162,17 @@ void oc_accept_init(OcAccept *a, uint8_t dut, OtkOracleTable *table);
 
 /** @brief oc_accept_init(), with the TSC1 observables counting only TSC1 to @p engine. */
 void oc_accept_init_engine(OcAccept *a, uint8_t dut, uint8_t engine, OtkOracleTable *table);
+
+/**
+ * @brief Sets up @p a for a machine with a switchboard on the bus: the DUT at
+ *        @p dut, the switchboard at @p switchboard, set N's engine at
+ *        @p sets[N-1] (at most OC_ACCEPT_MAX_SETS); @p table gets the power table.
+ */
+void oc_accept_init_power(OcAccept *a, uint8_t dut, uint8_t switchboard, const uint8_t *sets, size_t n_sets,
+                          OtkOracleTable *table);
+
+/** @brief The power table's decoder (OtkOracleDecodeFn); @p ctx is an OcAccept. */
+size_t oc_accept_decode_power(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, size_t cap);
 
 /** @brief The oracle's decoder (OtkOracleDecodeFn); @p ctx is an OcAccept. */
 size_t oc_accept_decode(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, size_t cap);

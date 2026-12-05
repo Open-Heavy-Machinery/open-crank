@@ -33,6 +33,20 @@ static void breaker_order(OcLoad *elec, size_t i, OcEpOrder order) {
     }
 }
 
+/* A set's start or stop order, to its local panel. */
+static void set_order(OcSetPanel *panel, OcEpOrder order) {
+    if (order == OC_EP_ORDER_ON) {
+        panel->stopped = false;
+        panel->start_held = true;
+        panel->held_ms = 0U;
+    } else if (order == OC_EP_ORDER_OFF) {
+        panel->stopped = true;
+        panel->start_held = false;
+    } else {
+        /* no order */
+    }
+}
+
 bool oc_switchboard_rx(OcSwitchboard *sb, OcLoad *elec, size_t n_generators, const J1939Frame *f) {
     OcEpBreaker m;
     if (!oc_decode_ep_breaker(f, &m)) {
@@ -49,6 +63,7 @@ bool oc_switchboard_rx(OcSwitchboard *sb, OcLoad *elec, size_t n_generators, con
     const size_t n = (n_generators < OC_EP_MAX_GENERATORS) ? n_generators : OC_EP_MAX_GENERATORS;
     for (size_t i = 0U; i < n; i++) {
         breaker_order(elec, i, m.breaker[i]);
+        set_order(&sb->panel[i], m.set[i]);
     }
     if (m.shed == OC_EP_ORDER_ON && !elec->u.elec.state.shed) {
         oc_load_elec_shed(elec, true);
@@ -58,6 +73,31 @@ bool oc_switchboard_rx(OcSwitchboard *sb, OcLoad *elec, size_t n_generators, con
         /* no order, or nothing to change */
     }
     return true;
+}
+
+void oc_switchboard_panel_step(OcSwitchboard *sb, size_t n_generators, const double rpm[], const double running_rpm[],
+                               const uint32_t hold_limit_ms[], uint32_t step_ms) {
+    const size_t n = (n_generators < OC_EP_MAX_GENERATORS) ? n_generators : OC_EP_MAX_GENERATORS;
+    for (size_t i = 0U; i < n; i++) {
+        OcSetPanel *panel = &sb->panel[i];
+        if (panel->start_held) {
+            panel->held_ms += step_ms;
+            if (rpm[i] >= running_rpm[i] || panel->held_ms > hold_limit_ms[i]) {
+                panel->start_held = false;
+            }
+        }
+    }
+}
+
+void oc_switchboard_panel_apply(const OcSwitchboard *sb, size_t n_generators, OcSignals *sig) {
+    const size_t n = (n_generators < OC_EP_MAX_GENERATORS) ? n_generators : OC_EP_MAX_GENERATORS;
+    for (size_t i = 0U; i < n; i++) {
+        const OcSetPanel *panel = &sb->panel[i];
+        bool *key_on = (i == 0U) ? &sig->key_on : &sig->engine[i].key_on; /* engine A: the unprefixed signals */
+        bool *start = (i == 0U) ? &sig->start : &sig->engine[i].start;
+        *key_on = *key_on && !panel->stopped;
+        *start = *start || panel->start_held;
+    }
 }
 
 static OcEpBreakerState ep_breaker(ElecBreaker b) {

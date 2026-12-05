@@ -99,11 +99,14 @@ static uint8_t two_bits_of(uint8_t byte, uint32_t i) {
 void oc_encode_ep_breaker(const OcEpBreaker *m, uint8_t src, J1939Frame *f) {
     j1939_frame_init(f, j1939_make_id(J1939_PRIORITY_CONTROL, OC_PGN_EP_BREAKER, J1939_ADDR_GLOBAL, src));
     uint8_t orders = 0U;
+    uint8_t sets = 0U;
     for (uint32_t i = 0U; i < OC_EP_MAX_GENERATORS; i++) {
         orders = (uint8_t)(orders | two_bits((uint8_t)m->breaker[i], i));
+        sets = (uint8_t)(sets | two_bits((uint8_t)m->set[i], i));
     }
     f->data[0] = orders;
     f->data[1] = (uint8_t)(0xFCU | two_bits((uint8_t)m->shed, 0U));
+    f->data[2] = sets;
     const uint8_t counter = (uint8_t)(m->counter & 0x0FU);
     f->data[7] = counter;
     const uint8_t checksum = j1939_tsc1_checksum(f, counter);
@@ -115,6 +118,7 @@ bool oc_decode_ep_breaker(const J1939Frame *f, OcEpBreaker *m) {
     if (ours) {
         for (uint32_t i = 0U; i < OC_EP_MAX_GENERATORS; i++) {
             m->breaker[i] = ep_order(two_bits_of(f->data[0], i));
+            m->set[i] = ep_order(two_bits_of(f->data[2], i));
         }
         m->shed = ep_order(two_bits_of(f->data[1], 0U));
         m->counter = (uint8_t)(f->data[7] & 0x0FU);

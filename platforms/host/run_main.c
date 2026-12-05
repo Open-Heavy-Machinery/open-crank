@@ -34,7 +34,8 @@ static void usage(void) {
             "  --machine the machine to simulate (default single): %s\n"
             "  --trace   writes one row per bench step\n"
             "  --frames  writes every frame of the in-memory bus (open-tick docs/frame-log-format.md)\n"
-            "  Runs the scenario with the reference machine controller until its `end` event.\n",
+            "  Runs the scenario until its `end` event with the machine's reference controller: the machine\n"
+            "  controller (0x27), the propulsion controller on vessel, the PMS on power.\n",
             oc_bench_machine_names());
 }
 
@@ -50,12 +51,14 @@ static void print_status(const OcLoop *l) {
     }
     const ElecState *e = oc_bench_elec(b);
     if (e != NULL) {
-        /* The machine power (v0.7): the bus and the sets; no controller runs yet. */
+        /* The machine power (v0.7): the bus, the sets, and the PMS's view of them. */
         printf("[%6.2fs] bus %6.3f Hz | load %7.1f kW | sets", oc_bench_time_s(b), e->bus_hz, e->load_kw);
         for (size_t i = 0U; i < b->n_engines; i++) {
-            printf(" %7.1f kW %-7s", e->gen_kw[i], oc_elec_breaker_name(e->breaker[i]));
+            printf(" %6.1f kW %-7s %-9s", e->gen_kw[i], oc_elec_breaker_name(e->breaker[i]),
+                   oc_pms_set_state_name(l->pms.set[i].state));
         }
-        printf("%s\n", e->blackout ? " | BLACKOUT" : "");
+        printf("%s%s%s\n", e->blackout ? " | BLACKOUT" : "", e->shed ? " | SHED" : "",
+               (l->pms.alarm != PMS_ALARM_NONE) ? oc_pms_alarm_name(l->pms.alarm) : "");
         return;
     }
     printf("[%6.2fs] rpm %7.1f | fuel %5.1f %% | load %6.1f Nm | ECU %-8s%s | MC %-11s %s\n",
@@ -142,8 +145,10 @@ int main(int argc, char **argv) {
     while (!oc_bench_scenario_done(&g_loop.bench)) {
         oc_loop_step(&g_loop);
         if (trace != NULL) {
-            if (oc_bench_machine_kind(g_loop.bench.cfg) == OC_ENGINE_TWO_STROKE) {
+            if (g_loop.dut == OC_LOOP_DUT_PC) {
                 oc_trace_row_vessel(&tr, &g_loop.bench, &g_loop.pc);
+            } else if (g_loop.dut == OC_LOOP_DUT_PMS) {
+                oc_trace_row_power(&tr, &g_loop.bench, &g_loop.pms);
             } else {
                 oc_trace_row(&tr, &g_loop.bench, &g_loop.mc);
             }

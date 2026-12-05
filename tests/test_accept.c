@@ -3,7 +3,8 @@
  * @file test_accept.c
  * @brief open-crank's observables for the acceptance oracle (sim/accept):
  *        decoding of TSC1, OC_PUMP_CMD and the DUT's DM1, defaults, and frames from other
- *        nodes. The oracle itself is tested in open-tick.
+ *        nodes; the power table (v0.7 step 4): the switchboard's frames and the PMS's.
+ *        The oracle itself is tested in open-tick.
  */
 
 #include <string.h>
@@ -13,6 +14,7 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_diag.h>
+#include <opencrank/oc_ep_msgs.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opentick/oracle.h>
@@ -260,6 +262,146 @@ static void test_accept_me_telegraph(void) {
     CHECK(decode_j1939(&f, up) == 0U);
 }
 
+/* ------------------------------------------------------------ the power table */
+
+#define SB 0x50U
+static const uint8_t SETS[4] = { 0x00U, 0x01U, 0x02U, 0x03U };
+
+static size_t decode_power(const J1939Frame *jf, OtkOracleUpdate *up) {
+    OtkCanFrame f;
+    oc_frame_to_otk(jf, &f);
+    return oc_accept_decode_power(&accept, &f, up, OTK_ORACLE_MAX_OBSERVABLES);
+}
+
+/* The value of observable @p o among @p n updates; false if it is not there. */
+static bool find(const OtkOracleUpdate *up, size_t n, OcAcceptPowerObservable o, OtkOracleValue *v) {
+    for (size_t i = 0U; i < n; i++) {
+        if (up[i].observable == (size_t)o) {
+            *v = up[i].value;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void test_power_table(void) {
+    oc_accept_init_power(&accept, OC_ACCEPT_DUT_DEFAULT, SB, SETS, 4U, &accept_table);
+    CHECK(accept_table.count == 15U);
+    CHECK(accept_table.count <= OTK_ORACLE_MAX_OBSERVABLES);
+    CHECK(accept_table.decode == oc_accept_decode_power);
+    CHECK(strcmp(OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_P_EP_CLOSE_UNPERMITTED].name, "ep_close_unpermitted") == 0);
+    CHECK(strcmp(OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_P_GEN_KW_SPREAD].name, "gen_kw_spread") == 0);
+    CHECK(OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_P_BUS_HZ].stale == 500U * OTK_NS_PER_MS);
+    CHECK(OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_P_BUS_HZ].fallback.gap);
+    CHECK(OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_P_EP_INTACT].fallback.value == 1.0);
+}
+
+/* The switchboard's status and generators; the spread of the closed sets only. */
+static void test_power_switchboard(void) {
+    oc_accept_init_power(&accept, OC_ACCEPT_DUT_DEFAULT, SB, SETS, 4U, &accept_table);
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    OtkOracleValue v;
+    J1939Frame f;
+    const OcEpGen g1 = { .generator = 1U, .kw_valid = true, .kw = 400.0f, .close_permitted = false };
+    oc_encode_ep_gen(&g1, SB, &f);
+    CHECK(decode_power(&f, up) == 0U); /* no status yet: no spread */
+    const OcEpStatus st = {
+        .bus_hz_valid = true, .bus_hz = 59.9f,
+        .breaker = { OC_EP_BREAKER_CLOSED, OC_EP_BREAKER_CLOSED, OC_EP_BREAKER_OPEN, OC_EP_BREAKER_CLOSING },
+        .blackout = false, .shed = true, .overload = false, .load_valid = true, .load_kw = 812.5f,
+        .event = { OC_EP_EVENT_NONE, OC_EP_EVENT_REVERSE_POWER, OC_EP_EVENT_REFUSED, OC_EP_EVENT_NONE },
+    };
+    oc_encode_ep_status(&st, SB, &f);
+    const size_t n = decode_power(&f, up);
+    CHECK(n == 8U);
+    CHECK(find(up, n, OC_ACCEPT_P_BUS_HZ, &v) && !v.gap && v.value > 59.89 && v.value < 59.91);
+    CHECK(find(up, n, OC_ACCEPT_P_BLACKOUT, &v) && v.value == 0.0);
+    CHECK(find(up, n, OC_ACCEPT_P_SETS_CLOSED, &v) && v.value == 2.0);
+    CHECK(find(up, n, OC_ACCEPT_P_SHED, &v) && v.value == 1.0);
+    CHECK(find(up, n, OC_ACCEPT_P_LOAD_KW, &v) && v.value == 812.5);
+    CHECK(find(up, n, OC_ACCEPT_P_REFUSED, &v) && v.value == 1.0);
+    CHECK(find(up, n, OC_ACCEPT_P_TRIPPED, &v) && v.value == 1.0);
+    CHECK(find(up, n, OC_ACCEPT_P_GEN_KW_SPREAD, &v) && v.gap); /* set 2 closed, its power not seen yet */
+    const OcEpGen g2 = { .generator = 2U, .kw_valid = true, .kw = 430.0f, .close_permitted = false };
+    oc_encode_ep_gen(&g2, SB, &f);
+    CHECK(decode_power(&f, up) == 1U && up[0].observable == OC_ACCEPT_P_GEN_KW_SPREAD && !up[0].value.gap &&
+          up[0].value.value == 30.0);
+    const OcEpGen g3 = { .generator = 3U, .kw_valid = true, .kw = -50.0f, .close_permitted = true };
+    oc_encode_ep_gen(&g3, SB, &f);
+    CHECK(decode_power(&f, up) == 1U && up[0].value.value == 30.0); /* set 3 is open: not in the spread */
+    oc_encode_ep_status(&st, 0x51U, &f);
+    CHECK(decode_power(&f, up) == 0U); /* another switchboard */
+}
+
+/* The PMS's orders: intact, and a close the last OC_EP_GEN did not permit. */
+static void test_power_orders(void) {
+    oc_accept_init_power(&accept, OC_ACCEPT_DUT_DEFAULT, SB, SETS, 4U, &accept_table);
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    OtkOracleValue v;
+    J1939Frame f;
+    const OcEpGen g1 = { .generator = 1U, .kw_valid = true, .kw = 0.0f, .close_permitted = true };
+    const OcEpGen g2 = { .generator = 2U, .kw_valid = true, .kw = 0.0f, .close_permitted = false };
+    oc_encode_ep_status(&(OcEpStatus){ .bus_hz_valid = true, .bus_hz = 60.0f }, SB, &f);
+    (void)decode_power(&f, up);
+    oc_encode_ep_gen(&g1, SB, &f);
+    (void)decode_power(&f, up);
+    oc_encode_ep_gen(&g2, SB, &f);
+    (void)decode_power(&f, up);
+    OcEpBreaker m = { .breaker = { OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
+                      .shed = OC_EP_ORDER_NONE,
+                      .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
+                      .counter = 4U };
+    oc_encode_ep_breaker(&m, OC_ACCEPT_DUT_DEFAULT, &f);
+    size_t n = decode_power(&f, up);
+    CHECK(find(up, n, OC_ACCEPT_P_EP_INTACT, &v) && v.value == 1.0);
+    CHECK(find(up, n, OC_ACCEPT_P_EP_CLOSE_UNPERMITTED, &v) && v.value == 0.0); /* set 1: permitted */
+    m.breaker[0] = OC_EP_ORDER_NONE;
+    m.breaker[1] = OC_EP_ORDER_ON;
+    m.counter = 5U;
+    oc_encode_ep_breaker(&m, OC_ACCEPT_DUT_DEFAULT, &f);
+    n = decode_power(&f, up);
+    CHECK(find(up, n, OC_ACCEPT_P_EP_CLOSE_UNPERMITTED, &v) && v.value == 1.0); /* set 2: not permitted */
+    m.breaker[1] = OC_EP_ORDER_NONE;
+    m.breaker[2] = OC_EP_ORDER_ON; /* set 3: never reported */
+    m.counter = 7U;                /* skips 6 */
+    oc_encode_ep_breaker(&m, OC_ACCEPT_DUT_DEFAULT, &f);
+    n = decode_power(&f, up);
+    CHECK(find(up, n, OC_ACCEPT_P_EP_CLOSE_UNPERMITTED, &v) && v.value == 1.0);
+    CHECK(find(up, n, OC_ACCEPT_P_EP_INTACT, &v) && v.value == 0.0);
+    oc_encode_ep_breaker(&m, 0x28U, &f);
+    CHECK(decode_power(&f, up) == 0U); /* not the DUT's */
+}
+
+/* TSC1 to each set: its own counter; the lowest and highest of the speeds last requested. */
+static void test_power_tsc1(void) { /* SR-28 */
+    oc_accept_init_power(&accept, OC_ACCEPT_DUT_DEFAULT, SB, SETS, 4U, &accept_table);
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    OtkOracleValue v;
+    const float rpm[4] = { 1810.0f, 1795.0f, 1800.0f, 1850.0f };
+    for (uint8_t round = 0U; round < 2U; round++) {
+        for (size_t i = 0U; i < 4U; i++) {
+            const J1939Tsc1 m = { .override_mode = J1939_OVERRIDE_SPEED, .mode_priority = 3U,
+                                  .requested_speed_valid = true, .requested_speed_rpm = rpm[i],
+                                  .message_counter = round };
+            J1939Frame f;
+            j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, SETS[i], &f);
+            const size_t n = decode_power(&f, up);
+            CHECK(n == 3U);
+            CHECK(find(up, n, OC_ACCEPT_P_TSC1_INTACT, &v) && v.value == 1.0); /* each set's counter moves by one */
+        }
+    }
+    const J1939Tsc1 m = { .override_mode = J1939_OVERRIDE_SPEED, .mode_priority = 3U, .requested_speed_valid = true,
+                          .requested_speed_rpm = 1700.0f, .message_counter = 1U }; /* set 1's counter repeated */
+    J1939Frame f;
+    j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, SETS[0], &f);
+    const size_t n = decode_power(&f, up);
+    CHECK(find(up, n, OC_ACCEPT_P_TSC1_INTACT, &v) && v.value == 0.0);
+    CHECK(find(up, n, OC_ACCEPT_P_TSC1_MIN_RPM, &v) && v.value == 1700.0);
+    CHECK(find(up, n, OC_ACCEPT_P_TSC1_MAX_RPM, &v) && v.value == 1850.0);
+    j1939_encode_tsc1(&m, OC_ACCEPT_DUT_DEFAULT, 0x09U, &f);
+    CHECK(decode_power(&f, up) == 0U); /* not a set */
+}
+
 int main(void) {
     RUN_TEST(test_accept_table);
     RUN_TEST(test_accept_me_telegraph);
@@ -270,5 +412,9 @@ int main(void) {
     RUN_TEST(test_accept_ignores_other_nodes);
     RUN_TEST(test_accept_engine);
     RUN_TEST(test_accept_pump_cmd);
+    RUN_TEST(test_power_table);
+    RUN_TEST(test_power_switchboard);
+    RUN_TEST(test_power_orders);
+    RUN_TEST(test_power_tsc1);
     return check_report();
 }

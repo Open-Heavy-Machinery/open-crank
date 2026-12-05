@@ -475,9 +475,65 @@ mutate "load port: the switchboard's close signals are ignored" sim/runtime/src/
 mutate "load port: the generators load no engine" sim/runtime/src/load.c \
     "            torque[i] = e->state.torque_nm[i];" "            torque[i] = 0.0;"
 mutate "loop: power runs the machine controller" sim/runtime/src/loop.c \
-    "    l->mc_period_ms = (cfg->elec != NULL) ? 0U : 10U;" "    l->mc_period_ms = 10U;"
-mutate "loop: with no controller the frames to it pile up" sim/runtime/src/loop.c \
-    "    } else if (l->mc_period_ms == 0U) {" "    } else if (false) {"
+    "        dut = OC_LOOP_DUT_PMS;" "        dut = OC_LOOP_DUT_MC;"
+
+# The reference PMS (portable/pms_ctrl, v0.7 step 4): at least one per
+# requirement SR-26 to SR-35, caught by tests/test_pms_ctrl.c, test_elec.c or
+# scenarios/power/; then the set panels, the codec's set orders and the oracle.
+PMS=portable/pms_ctrl/src/pms_ctrl.c
+mutate "PMS: the breaker order's counter never moves (SR-26)" $PMS \
+    "        c->breaker_counter = (uint8_t)((uint8_t)(c->breaker_counter + 1U) & 0x0FU);" "        /* mutated */"
+mutate "PMS: a close without the switchboard's permission (SR-27)" $PMS \
+    "    if (pms_gen_fresh(c, s, now_ms) && s->gen.close_permitted) {" "    if (pms_gen_fresh(c, s, now_ms)) {"
+mutate "PMS: a close at any phase angle (SR-27)" $PMS \
+    "(s->gen.angle_deg >= p->sync_angle_min_deg) &&" "true &&"
+mutate "PMS: two sets close onto the dead bus at once (SR-27)" $PMS \
+    "            } else if (!pms_count(c).closing && pms_may_close(c, i, now_ms)) {" \
+    "            } else if (pms_may_close(c, i, now_ms)) {"
+mutate "PMS: a set's TSC1 counter never moves (SR-28)" $PMS \
+    "    s->tsc1_counter = (uint8_t)((uint8_t)(s->tsc1_counter + 1U) & 0x0FU); /* SPN 4206: 15 wraps to 0 */" \
+    "    /* mutated */"
+mutate "PMS: sets 3 and 4 get no TSC1 (SR-28)" $PMS \
+    "    const uint32_t base = (c->step_count % 2U) * 2U;" "    const uint32_t base = 0U;"
+mutate "PMS: nothing shed on a blackout (SR-29)" $PMS \
+    "    const bool blackout_edge = c->status.blackout && !c->was_blackout;" "    const bool blackout_edge = false;"
+mutate "PMS: no frequency trim (SR-30)" $PMS \
+    "        c->trim_rpm += p->freq_ki_rpm_per_hz_s * (p->rated_hz - c->status.bus_hz) * dt_s;" "        /* mutated */"
+mutate "PMS: no load sharing (SR-30)" $PMS \
+    "            s->share_rpm += p->share_ki_rpm_per_pu_s * ((mean_kw - s->gen.kw) / p->rated_kw) * dt_s;" \
+    "            /* mutated */"
+mutate "PMS: no standby start on load (SR-31)" $PMS \
+    "    const bool heavy = load > (pms_rating_kw(c, n.online) * p->start_load_pct / PMS_PCT);" \
+    "    const bool heavy = false;"
+mutate "PMS: no set stopped on a light load (SR-31)" $PMS \
+    "            pms_enter(&c->set[last], PMS_SET_UNLOADING, now_ms);" "            /* mutated */"
+mutate "PMS: nothing shed on a set lost (SR-32)" $PMS \
+    "        const bool set_lost = tripped || status_lost;" "        const bool set_lost = false;"
+mutate "PMS: a connected set's lost engine status goes unseen (SR-32)" $PMS \
+    "        const bool lost = connected && !pms_fresh(s->eec1_seen, s->eec1_ms, now_ms, c->p->eec1_timeout_ms);" \
+    "        const bool lost = false;"
+mutate "PMS: its DM1 never lights the amber lamp (SR-33)" $PMS \
+    "    dm1.amber_warning = alarm ? J1939_LAMP_ON : J1939_LAMP_OFF;" "    dm1.amber_warning = J1939_LAMP_OFF;"
+mutate "PMS: it decides on a stale switchboard status (SR-34)" $PMS \
+    "    if (c->status_seen && !c->switchboard_lost) {" "    if (c->status_seen) {"
+mutate "PMS: a set that ignores its TSC1 is never out of control (SR-35)" $PMS \
+    "            s->control_lost = true;" "            s->control_lost = false;"
+mutate "switchboard: a set's start or stop order is ignored" $SB \
+    "        set_order(&sb->panel[i], m.set[i]);" "        /* mutated */"
+mutate "switchboard: a held start is never released" $SB \
+    "            if (rpm[i] >= running_rpm[i] || panel->held_ms > hold_limit_ms[i]) {" "            if (false) {"
+mutate "switchboard: a held start is released only once the engine runs" $SB \
+    "            if (rpm[i] >= running_rpm[i] || panel->held_ms > hold_limit_ms[i]) {" \
+    "            if (rpm[i] >= running_rpm[i]) {"
+mutate "switchboard: a stop order does not cut the key" $SB \
+    "        *key_on = *key_on && !panel->stopped;" "        (void)key_on;"
+mutate "ep codec: the set orders are not encoded" $EPCODEC \
+    "    f->data[2] = sets;" "    f->data[2] = 0xFFU;"
+mutate "oracle: a close without permission goes unseen" sim/accept/src/accept_power.c \
+    "            if (m.breaker[i] == OC_EP_ORDER_ON && !(a->gen_seen[i] && a->gen_permitted[i])) {" "            if (false) {"
+mutate "oracle: open-crank-accept-loop does not read what the PMS receives" platforms/host/accept_loop_main.c \
+    "        for (size_t i = 0; power && i < otk_can_queue_count(&g_loop.dut_rx); i++) {" \
+    "        for (size_t i = 0; false && i < otk_can_queue_count(&g_loop.dut_rx); i++) {"
 
 # J1939-81 in the reference controller (portable/machine_ctrl, v0.5): one per
 # claiming rule, caught by tests/test_mc_claim.c, tests/test_two_engines.c or

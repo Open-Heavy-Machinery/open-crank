@@ -318,8 +318,10 @@ static void me_bridge(float rpm, bool reset) {
 }
 
 /* The power management interface (v0.7): orders, states, events, signed powers, slip and angle. */
-static void ep_breaker(OcEpOrder g1, OcEpOrder g2, OcEpOrder g3, OcEpOrder g4, OcEpOrder shed, uint8_t counter) {
-    const OcEpBreaker m = { .breaker = { g1, g2, g3, g4 }, .shed = shed, .counter = counter };
+static void ep_breaker(OcEpOrder g1, OcEpOrder g2, OcEpOrder g3, OcEpOrder g4, OcEpOrder shed,
+                       const OcEpOrder set[OC_EP_MAX_GENERATORS], uint8_t counter) {
+    const OcEpBreaker m = { .breaker = { g1, g2, g3, g4 }, .shed = shed,
+                            .set = { set[0], set[1], set[2], set[3] }, .counter = counter };
     J1939Frame f;
     oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
     OcEpBreaker d;
@@ -330,6 +332,10 @@ static void ep_breaker(OcEpOrder g1, OcEpOrder g2, OcEpOrder g3, OcEpOrder g4, O
     sig("Gen3BreakerOrder", d.breaker[2]);
     sig("Gen4BreakerOrder", d.breaker[3]);
     sig("ShedOrder", d.shed);
+    sig("Set1Order", d.set[0]);
+    sig("Set2Order", d.set[1]);
+    sig("Set3Order", d.set[2]);
+    sig("Set4Order", d.set[3]);
     sig("MessageCounter", d.counter);
     sig("MessageChecksum", (double)(f.data[7] >> 4));
     end();
@@ -426,9 +432,15 @@ int main(void) {
 
     /* The power management interface (v0.7), from the machine power's switchboard. */
     const OcSwitchboardBus *msb = oc_bench_machine("power")->switchboard;
-    ep_breaker(OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, 0U);
-    ep_breaker(OC_EP_ORDER_NONE, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, 9U);
-    ep_breaker(OC_EP_ORDER_OFF, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, OC_EP_ORDER_ON, OC_EP_ORDER_OFF, 15U);
+    const OcEpOrder no_sets[OC_EP_MAX_GENERATORS] = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE,
+                                                       OC_EP_ORDER_NONE };
+    const OcEpOrder start_stop[OC_EP_MAX_GENERATORS] = { OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF,
+                                                          OC_EP_ORDER_ON };
+    const OcEpOrder stop_start[OC_EP_MAX_GENERATORS] = { OC_EP_ORDER_OFF, OC_EP_ORDER_ON, OC_EP_ORDER_NONE,
+                                                          OC_EP_ORDER_OFF };
+    ep_breaker(OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, no_sets, 0U);
+    ep_breaker(OC_EP_ORDER_NONE, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, start_stop, 9U);
+    ep_breaker(OC_EP_ORDER_OFF, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, OC_EP_ORDER_ON, OC_EP_ORDER_OFF, stop_start, 15U);
     {
         const OcEpStatus live = { .bus_hz_valid = true, .bus_hz = 59.73f,
                                   .breaker = { OC_EP_BREAKER_CLOSED, OC_EP_BREAKER_CLOSING, OC_EP_BREAKER_OPEN,

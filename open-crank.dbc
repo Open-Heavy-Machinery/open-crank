@@ -137,6 +137,10 @@ BO_ 2365538343 OC_EP_BREAKER: 8 MachineController
  SG_ Gen3BreakerOrder : 4|2@1+ (1,0) [0|3] "" Switchboard
  SG_ Gen4BreakerOrder : 6|2@1+ (1,0) [0|3] "" Switchboard
  SG_ ShedOrder : 8|2@1+ (1,0) [0|3] "" Switchboard
+ SG_ Set1Order : 16|2@1+ (1,0) [0|3] "" Switchboard
+ SG_ Set2Order : 18|2@1+ (1,0) [0|3] "" Switchboard
+ SG_ Set3Order : 20|2@1+ (1,0) [0|3] "" Switchboard
+ SG_ Set4Order : 22|2@1+ (1,0) [0|3] "" Switchboard
  SG_ MessageCounter : 56|4@1+ (1,0) [0|15] "" Switchboard
  SG_ MessageChecksum : 60|4@1+ (1,0) [0|15] "" Switchboard
 
@@ -182,7 +186,7 @@ CM_ BO_ 2565537575 "Request, PGN 59904, from the machine controller (0x27), to g
 CM_ BO_ 2365534247 "open-crank's two-stroke order (not SAE J1939, not MAN's), PGN 0xFF30, from the remote control (0x27), every 100 ms, v0.6. Speed order signed, 0.01 rpm/bit, offset -320 rpm (> 0 ahead, < 0 astern, 0 stop). Byte 7: counter and checksum, the algorithm of TSC1's SPN 4207.";
 CM_ BO_ 2365534464 "open-crank's two-stroke engine status (not SAE J1939, not MAN's), PGN 0xFF31, from the engine control system (0x00), every 100 ms, v0.6. EngineState: 0 off, 1 ready, 2 starting, 3 running, 4 stopping, 5 shutdown. Two-bit flags: 00 off, 01 on. ShutdownCause: 1 overspeed, 2 lube oil. SlowdownCause: 1 jacket water.";
 CM_ BO_ 2566861564 "open-crank bridge lever (not SAE J1939), PGN 0xFF32, from the bench (0xFC), every 100 ms, v0.6. Lever order signed, as OC_ME_TELEGRAPH's.";
-CM_ BO_ 2365538343 "open-crank's power management order (not SAE J1939), PGN 0xFF40, from the PMS (0x27) to the switchboard, sent when the PMS has an order (no period), v0.7. Two-bit orders: 0 open (restore for ShedOrder), 1 close (shed), 3 no order. Byte 7: counter and checksum, the algorithm of TSC1's SPN 4207; the switchboard refuses a wrong checksum or the counter of the last order it took.";
+CM_ BO_ 2365538343 "open-crank's power management order (not SAE J1939), PGN 0xFF40, from the PMS (0x27) to the switchboard, sent when the PMS has an order (no period), v0.7. Two-bit orders: 0 open (restore for ShedOrder, stop for SetNOrder), 1 close (shed, start), 3 no order; SetNOrder goes to generator set N's local panel (v0.7 step 4). Byte 7: counter and checksum, the algorithm of TSC1's SPN 4207; the switchboard refuses a wrong checksum or the counter of the last order it took.";
 CM_ BO_ 2365538640 "open-crank's switchboard status (not SAE J1939), PGN 0xFF41, from the switchboard (0x50), every 100 ms, v0.7. Breaker states: 0 open, 1 closed, 2 closing, 3 no such generator. Two-bit flags: 00 off, 01 on. Events (the last per breaker): 0 none, 1 close refused, 2 reverse power, 3 pole slip, 4 overload, 15 no such generator.";
 CM_ BO_ 2365538896 "open-crank's generator measurements (not SAE J1939), PGN 0xFF42, from the switchboard (0x50), each generator every 100 ms, one step after the previous, v0.7. Slip and phase angle: the set minus the bus, not available on a dead bus. ClosePermitted: the switchboard would accept a close order now.";
 BA_DEF_ "ProtocolType" STRING ;
@@ -260,6 +264,10 @@ VAL_ 2365538343 Gen2BreakerOrder 0 "Open" 1 "Close" 3 "No order" ;
 VAL_ 2365538343 Gen3BreakerOrder 0 "Open" 1 "Close" 3 "No order" ;
 VAL_ 2365538343 Gen4BreakerOrder 0 "Open" 1 "Close" 3 "No order" ;
 VAL_ 2365538343 ShedOrder 0 "Restore" 1 "Shed" 3 "No order" ;
+VAL_ 2365538343 Set1Order 0 "Stop" 1 "Start" 3 "No order" ;
+VAL_ 2365538343 Set2Order 0 "Stop" 1 "Start" 3 "No order" ;
+VAL_ 2365538343 Set3Order 0 "Stop" 1 "Start" 3 "No order" ;
+VAL_ 2365538343 Set4Order 0 "Stop" 1 "Start" 3 "No order" ;
 VAL_ 2365538640 Gen1Breaker 0 "Open" 1 "Closed" 2 "Closing" 3 "Not available" ;
 VAL_ 2365538640 Gen2Breaker 0 "Open" 1 "Closed" 2 "Closing" 3 "Not available" ;
 VAL_ 2365538640 Gen3Breaker 0 "Open" 1 "Closed" 2 "Closing" 3 "Not available" ;

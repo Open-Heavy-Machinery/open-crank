@@ -291,6 +291,7 @@ The switchboard's address is open-crank's choice: no other node of open-crank us
 |---|---|---|
 | 0 | Breaker orders: generator 1 in bits 0-1, 2 in bits 2-3, 3 in bits 4-5, 4 in bits 6-7 | two-bit order: open, close, no order |
 | 1, bits 0-1 | Non-essential load: shed or restore | two-bit order |
+| 2 | Set orders (since v0.7 step 4): set 1 in bits 0-1 … set 4 in bits 6-7 | two-bit order: `00` stop, `01` start, `11` no order |
 | 7, bits 0-3 | Message counter: the sender adds 1 per frame, 15 wraps to 0 | |
 | 7, bits 4-7 | Checksum: the algorithm of TSC1's SPN 4207 (J1939-71) over bytes 0-6, the counter and the four bytes of the identifier | |
 
@@ -298,6 +299,7 @@ The message has no period: the PMS sends one when it has an order. The switchboa
 - **close** on an open breaker goes to the synchronism check. Onto a live bus, the set's slip and phase angle must be inside the window. Onto a dead bus, the set must be near its rated frequency, with no other breaker already closing. A refused close is latched as the breaker's event `1` until the breaker's next order. An accepted close closes after the breaker's closing time;
 - **open** on a closing or closed breaker opens it at once;
 - **shed** and **restore** switch the non-essential load off and on;
+- **start** and **stop** go to the set's local panel (since v0.7 step 4). A start order holds the set's start signal, as an operator holding the start button would, until its engine reaches its running speed or its ECU's cranking limit (`max_crank_s`) passes; it also undoes an earlier stop. A stop order takes the set's key off until the next start order. The panel acts on top of the scenario's own `engineN.key_on` and `engineN.start`: a key the scenario turned off stays off;
 - an order that changes nothing (close on a closed breaker, open on an open one, no order) is ignored, and leaves the breaker's last event as it is. To try a refused close again, send close again.
 
 Orders for a generator the machine does not have are ignored. The switchboard's own controls, the scenario signals `elec.genN.close` and `elec.shed`, still work beside the PMS's orders, as a hand on the switchboard would.
@@ -333,6 +335,17 @@ The settings are in [parameters.md](parameters.md) (switchboard `msb`).
 
 Generator N's frame goes out N steps of 10 ms after each status, so the switchboard sends at most one frame per step. At the synchronism check's slip window, 0.1 Hz, the phase angle moves 3.6° between two frames of one generator. That is well inside the 10° window.
 
+### The reference PMS (`portable/pms_ctrl`, since v0.7 step 4)
+
+What open-crank's own PMS does; a PMS under test may do it another way, and is judged by the criteria in `scenarios/power/` ([acceptance.md](acceptance.md)). Its states, its decisions and its faults are in `opencrank/pms_ctrl.h`; its settings, with their provenance, in [parameters.md](parameters.md#the-reference-pms-v07).
+- **Every 10 ms** it sends two sets' TSC1 (sets 1 and 2 on one step, 3 and 4 on the next), so each set gets one every 20 ms, plus OC_EP_BREAKER when it has an order and its DM1 when due: at most four frames a step.
+- **Blackout:** it sheds the non-essential load and starts two sets; the first one up to speed closes onto the dead bus and the other synchronises to it.
+- **Synchronising:** a running set's speed request follows its slip (OC_EP_GEN) towards a slip that brings its phase angle to the middle of a window narrower than the switchboard's; it orders the close when OC_EP_GEN says it is permitted and both slip and angle are inside that window. A refused or late close is tried again, three times.
+- **Frequency and load sharing:** one trim common to the online sets brings the bus back to 60 Hz, and each set's own share brings its power to the mean.
+- **Sets online:** a standby set starts when the load stays above 85 % of the online sets' rating for 5 s, or when fewer than two are online or coming; one is unloaded, opened and stopped when the load stays below 70 % of the rating without it for 20 s.
+- **Shedding:** on a set lost, a blackout, or the overload flag for 2 s; restored when the online rating covers the load before the shed. It restores only a shed it ordered.
+- **Its DM1** (from `0x27`, every 1000 ms, amber lamp, FMI 31) carries the lowest-numbered alarm active as SPN 520240 + alarm: 1 the switchboard's status lost (it then holds every set's request and sends no order until the status is back), 2 a running set not under its TSC1 (EEC1's controlling address), 3 a connected set's EEC1 lost, 4 a set failed. With no alarm it sends no DTC.
+
 **Faults:** `fault.switchboard_tx_lost` stops the switchboard's frames at the source. `fault.link.switchboard.*` act on its own link, the six link faults as on every link. The PMS's orders travel on the controller's link (`fault.link.mc.*`, `fault.mc_tx_lost`).
 
 **Bus load** (at 250 kbit/s, counting 128 to 152 bits per 29-bit 8-byte frame). With TSC1 to each set every 20 ms, as the v0.7 design sets it, the frames per second are:
@@ -343,7 +356,7 @@ Generator N's frame goes out N steps of 10 ms after each status, so the switchbo
 | The same, plus each generator's OC_EP_GEN every 100 ms | 650 | 33.3–39.5 % |
 | The same, plus the four engines' ET1, EFL/P1 and DM1 | 666 | 34.1–40.5 % |
 
-This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an order. It is a count, not a measurement: the board measures it in v0.7 step 5 *(planned)*.
+This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an order. The reference PMS sends exactly the design's TSC1 count. It is a count, not a measurement: the board measures it in v0.7 step 5 *(planned)*.
 
 ## How the simulated engine behaves
 

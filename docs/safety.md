@@ -236,8 +236,95 @@ In FAULT, the controller's DM1 (every second, from `0x27`) has the red stop lamp
 
 Checked by: criteria E2 (`propeller_emergence`), U2 (`lube_oil_shutdown`) and D1 (`engine_status_lost`); unit tests `test_own_dm1`, `test_engine_shutdown` and `test_lost_engine_status_does_not_cut_propulsion`.
 
+## The reference power management system (v0.7)
+
+The power management system of the machine `power` (`portable/pms_ctrl`, `PMS_DEFAULT_PARAMS`, [parameters.md](parameters.md), "The reference PMS"): the device under test there, as the reference machine controller is of the crane. It commands four generator sets' engines with TSC1 and the main switchboard with OC_EP_BREAKER (breakers, load shedding, each set's start and stop), and reads the switchboard's OC_EP_STATUS and OC_EP_GEN and each set's EEC1 ([bus-interface.md](bus-interface.md), "The power management interface (v0.7)"). The switchboard's own protections (the synchronism check, reverse power, the overload trip) are the plant's, not the PMS's; the PMS must not rely on them to do its job, and must not fight them. The requirements are open-crank's design for a representative plant, not a classification society's rules.
+
+### SR-26: Every breaker order carries a valid counter and checksum
+
+Every OC_EP_BREAKER the PMS sends carries a message counter that grows by 1 per frame (15 wraps to 0) and the checksum over its bytes, counter and identifier.
+
+**Why.** The switchboard refuses an order with a wrong checksum or a repeated counter (as the engines refuse such a TSC1), so a PMS that gets either wrong loses its orders.
+
+Checked by: criterion G1 in every scenario of `power`; unit test `test_blackout_start_and_dead_bus_close`.
+
+### SR-27: No close order the switchboard would refuse
+
+The PMS orders a breaker closed only when the switchboard's last OC_EP_GEN for that generator says a close is permitted; onto a live bus, only with the slip within `sync_slip_hz` (0.07 Hz) and the phase angle within the sync window (−6° to +6°); onto a dead bus, one set at a time, the lowest-numbered ready set first.
+
+**Why.** Closing out of synchronism is the one breaker operation that can damage a set; the switchboard's check is the last line, not the PMS's method.
+
+Checked by: criterion G2 in every scenario of `power`; unit tests `test_synchronism_rule` and `test_blackout_start_and_dead_bus_close`.
+
+### SR-28: Every set gets an intact speed request within its range
+
+Each set's engine gets a TSC1 every 20 ms (two sets per 10 ms step), asking for speed control, with its own counter and checksum, and a speed never below `min_rpm` (1700 rpm) nor above `max_rpm` (1900 rpm, the sets' high idle).
+
+**Why.** A set whose TSC1 stops falls back to its own speed after 200 ms and leaves the PMS's sharing; a request outside the range is clamped by the engine and hides an error.
+
+Checked by: criteria G3 and G4 in every scenario of `power`; unit test `test_tsc1_two_sets_per_step`.
+
+### SR-29: Recovery from a blackout
+
+On a dead bus the PMS sheds the non-essential load, starts `blackout_sets` (2) sets if they are not running, closes the first one ready onto the dead bus, synchronises the other, and restores the load once the sets online cover it. From power-up, the first set is on the bus within 10 s and two sets with the load restored within 30 s; after a blackout with the sets running, within 5 s and 25 s.
+
+**Why.** A blackout is the plant's worst state; recovering from it is what a PMS is for.
+
+Checked by: criteria B1 to B6 (`blackout_recovery`); unit test `test_blackout_start_and_dead_bus_close`; `test_loop_runs_the_pms` in `tests/test_elec.c`.
+
+### SR-30: Rated frequency, and the load shared
+
+With sets online, the PMS brings the bus back to `rated_hz` (60 Hz) and shares the load among them in proportion to their rating (equally: they are of one type): within 10 s of a 600 kW step, 59.8 to 60.2 Hz and no two sets more than 30 kW apart.
+
+**Why.** The sets' governors droop: left alone they let the frequency fall with the load, and share it only as their droops decide.
+
+Checked by: criteria S1, S3 and S4 (`load_step_sharing`) and the steady-state criteria of the other scenarios; `test_loop_runs_the_pms`.
+
+### SR-31: The sets online follow the load
+
+A standby set is started when the load stays above `start_load_pct` (85 %) of the online sets' rating for `start_delay_ms` (5 s); one set is unloaded, opened and stopped when the load stays below `stop_load_pct` (70 %) of the rating without it for `stop_delay_ms` (20 s), never below `min_online` (2) sets. One set comes or goes at a time.
+
+**Why.** Enough sets for the load, with a reserve, and no more: the hysteresis and the delays keep a set from being started and stopped on every load swing.
+
+Checked by: criteria T1 to T4 (`standby_start_on_load`) and R2 (`close_refused`).
+
+### SR-32: A set lost is shed for and replaced
+
+When an online set is lost (its breaker opened by a protection, or its engine status lost), the PMS sheds the non-essential load at once (within 1 s of the lost status), starts a standby set, and restores the load once the sets online cover it again.
+
+**Why.** The sets left carry the whole load in the meantime: shedding first keeps them from being overloaded or tripped, which would end in a blackout.
+
+Checked by: criteria L1 and L3 (`set_lost`).
+
+### SR-33: The PMS reports its alarms as DM1
+
+The PMS's DM1 (every second, from `0x27`) has the amber lamp on while an alarm is active and one DTC, SPN 520240 + the alarm number (FMI 31): 1 switchboard silent, 2 a set out of its control, 3 a connected set's engine status lost, 4 a set failed; with no alarm, every lamp off and no DTC. It never lights the red stop lamp: nothing the PMS sees calls for stopping the machine.
+
+**Why.** As SR-14 and SR-25: the ship's alarm system learns of the PMS's alarms from its DM1.
+
+Checked by: criteria L4 and L5 (`set_lost`), W2 (`switchboard_status_lost`), N1 (`tsc1_lost`) and F1 where there is no alarm; unit tests `test_switchboard_lost` and `test_set_not_controlled`.
+
+### SR-34: A silent switchboard: hold, do not act blind
+
+When OC_EP_STATUS stops arriving for more than `status_timeout_ms` (500 ms), the PMS holds every set's speed request, sends no OC_EP_BREAKER and decides nothing until the switchboard is back; it raises its alarm, which clears when the switchboard is back.
+
+**Why.** Breaker and shedding orders given without seeing the bus could close out of synchronism or shed for nothing; holding the speeds keeps the sets sharing as they were.
+
+Checked by: criteria W2 and W3 (`switchboard_status_lost`); unit test `test_switchboard_lost`.
+
+### SR-35: A set out of the PMS's control is replaced, then taken out
+
+A running set whose EEC1 names another controlling address than the PMS's for `control_timeout_ms` (1 s) is out of control: the PMS raises its alarm, no longer counts it as online, starts a replacement if fewer than `min_online` sets are left, then unloads it, opens its breaker and stops it.
+
+**Why.** A set that ignores its speed request runs on its own droop: it does not share and does not follow the frequency; leaving it on the bus keeps an unknown in the plant.
+
+Checked by: criteria N1 and N2 (`tsc1_lost`); unit test `test_set_not_controlled`.
+
 ## What is not specified yet
 
 - **Stall**: the controller enters FAULT below `stall_rpm` (unit test `test_overspeed_and_stall`), but no scenario drives the engine into a stall under control, so there is no acceptance criterion and no requirement for it.
 - **A DM1 that stops arriving.** The controller keeps the lamps of the last DM1 it received. An engine that stops sending altogether is caught by the EEC1 timeout (SR-4).
+- **The PMS's FAILED sets** stay out of service until the PMS restarts: there is no reset on the bus for them yet, so its SET_FAILED alarm (SR-33) lasts as long.
+- **Under-frequency load shedding.** The PMS sheds on a set lost, a blackout or the switchboard's overload flag, not on the bus frequency itself; in `set_lost` the bus falls to about 57.5 Hz for the second it takes to see the lost engine status.
+- **A lost engine status alone does not open the set's breaker** (SR-32): the switchboard's reverse-power protection does, 3 s later, if the engine has really stopped.
 - **The watchdog in the CubeIDE path** (`demo/main_user_code.c`): only the CMake build has it (SR-11).

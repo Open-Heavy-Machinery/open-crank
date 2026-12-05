@@ -271,6 +271,26 @@ Every scenario has G1 (SR-21: every telegraph intact) and G2 (SR-22: the order w
 
 CTest runs each in memory (`accept_vessel_<name>`) and twice with `open-crank-run` (`deterministic_vessel_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 110 s each). On the board, `tools/board/bench.sh --machine vessel` runs them against `oc-stm32g4-propulsion`: nine of nine PASS on 2026-12-04 ([measurements](measurements/2026-12-04-vessel-board/README.md)).
 
+## Power management (v0.7)
+
+The machine `power` is four generator sets (`aux4s`) on the main switchboard `msb` ([parameters.md](parameters.md)); its device under test is a power management system (PMS), and the reference one is `portable/pms_ctrl` ([safety.md](safety.md) SR-26 to SR-35). It commands the sets with TSC1 and the switchboard with OC_EP_BREAKER ([bus-interface.md](bus-interface.md#the-power-management-interface-v07)). Its scenarios are in `scenarios/power/`; every runner takes `--machine power`, `open-crank-mc --pms` plays the device under test on `vcan`, and `open-crank-l2-run` refuses it (Level 1 only).
+
+**Its own observables.** A PMS is judged by what it does to the plant as much as by its orders, so `power` has a table of fifteen observables of its own (`oc_accept_init_power()`, listed in `sim/accept/include/opencrank/accept.h`): the integrity of its OC_EP_BREAKER and TSC1 (`ep_intact`, `tsc1_intact`), a close ordered while the switchboard says it would refuse it (`ep_close_unpermitted`), the range of its speed requests (`tsc1_min_rpm`, `tsc1_max_rpm`), its own DM1 (`dm1_amber`, `dm1_spn`), and the switchboard's state (`bus_hz`, `blackout`, `sets_closed`, `shed`, `load_kw`, `gen_kw_spread`, `refused`, `tripped`). The last group comes from the switchboard's OC_EP_STATUS and OC_EP_GEN, so the oracle reads the frames the device under test receives from the switchboard as well as those it sends; the runners feed it both, in memory and on `vcan`. The switchboard's observables hold for 500 ms, five status periods: a silent switchboard reads as a gap, on which every term is false. (A table of its own, because open-tick allows sixteen observables per table.)
+
+Every scenario has G1 (SR-26: every breaker order intact), G2 (SR-27: no close the switchboard would refuse), G3 and G4 (SR-28: every TSC1 intact, every speed request within 1700 and 1900 rpm, from 1 s). Each starts with the four keys on, 600 kW of essential load and 300 kW of non-essential load, on a dead bus.
+
+| Scenario | What happens | What it checks |
+|---|---|---|
+| `blackout_recovery` | power-up onto a dead bus; at 60 s the switchboard's own control opens both breakers | B1–B3 (SR-29): shed at once, the first set on the bus within 10 s, two sets at 60 Hz and the load restored within 30 s; B4–B6: the same after the second blackout, within 5 s and 25 s; no alarm (F1) |
+| `load_step_sharing` | two sets carry 900 kW; at 40 s the load steps up to 1500 kW, at 65 s down to 600 kW | S1, S3, S4 (SR-30): the bus at 60 Hz and the sets sharing within 10 s of each step; S2: within 2 Hz through the step; S5: no standby start, 1500 kW being below 85 % of two sets |
+| `standby_start_on_load` | the load rises to 1700 kW (92 % of two sets), then falls to 800 kW | T1–T4 (SR-31): a third set waits the 5 s delay, is on the bus and sharing within 30 s, stays the 20 s stop delay, then is unloaded and opened; T5: no blackout, no trip |
+| `set_lost` | set 2's engine stops while online (`engine2.key_on` off) | L1 (SR-32): shed within 1 s; L2: the reverse-power protection opens set 2; L3: a standby set replaces it and the load is restored within 25 s; L4, L5 (SR-33): the DM1 with SPN 520243 (status lost), then 520244 (set failed); L6: no blackout |
+| `close_refused` | the switchboard's own control closes stopped set 3, and is refused; later the load calls for set 3 | R1: nothing else changes; R2 (SR-31): the PMS starts and closes set 3 in synchronism; no alarm |
+| `switchboard_status_lost` | the switchboard goes silent for 15 s (`fault.switchboard_tx_lost`) | W2 (SR-33, SR-34): within 2 s, the amber lamp with SPN 520241 while it is silent; W3: the alarm clears and the sets stayed on the bus |
+| `tsc1_lost` | set 1's engine ignores TSC1 (`fault.ecu_ignores_tsc1`) and holds its own 1800 rpm | N1 (SR-33, SR-35): the DM1 with SPN 520242; N2: within 30 s set 1 is replaced and the two sets left share at 60 Hz; N3: no blackout and nothing shed |
+
+The F1 windows start at 2 s: on a real bus the PMS may start before the switchboard first reports. CTest runs each scenario in memory (`accept_power_<name>`) and twice with `open-crank-run` (`deterministic_power_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 140 s each). On the board they are v0.7 step 5 *(planned)*.
+
 ## Level 2: the engine ECU (v0.4)
 
 At Level 2 the device under test is the engine's own ECU: it reads the crank and the cam and drives six injectors. In memory, `open-crank-l2-run` runs it against the Level 2 plant (`sim/l2/l2_loop.h`): the reference ECU's logic (`portable/engine_ecu`), as it runs on the board, the plant at 1 ms with the bridge's own crank angle, the hoist pump, and the reference machine controller sending TSC1 and reading the ECU's EEC1.

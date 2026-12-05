@@ -6,6 +6,8 @@
 
 #include <opencrank/accept.h>
 
+#include <string.h>
+
 #include <opencrank/can_otk.h>
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_diag.h>
@@ -31,6 +33,7 @@ void oc_accept_init(OcAccept *a, uint8_t dut, OtkOracleTable *table) {
 }
 
 void oc_accept_init_engine(OcAccept *a, uint8_t dut, uint8_t engine, OtkOracleTable *table) {
+    memset(a, 0, sizeof(*a));
     a->dut = dut;
     a->engine = engine;
     a->tsc1_seen = false;

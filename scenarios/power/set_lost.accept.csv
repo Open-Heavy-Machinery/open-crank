@@ -1,0 +1,12 @@
+# Acceptance criteria for scenarios/power/set_lost.csv (run with --machine power). Format: docs/acceptance.md.
+id,from,until,tolerance_ms,condition,text
+G1,begin,end,0,ep_intact == 1,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,begin,end,0,ep_close_unpermitted == 0,SR-27: no close order for a breaker the switchboard would refuse
+G3,1.0,end,0,tsc1_intact == 1,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,1.0,end,0,tsc1_min_rpm >= 1700 && tsc1_max_rpm <= 1900,SR-28: every set's speed request stays within 1700 and 1900 rpm
+L1,engine2.key_on=0+1000ms,engine2.key_on=0+10000ms,0,shed == 1,SR-32: the non-essential load is shed within 1 s of losing set 2's engine status
+L2,engine2.key_on=0+5000ms,end,0,tripped == 1,set 2's breaker is opened by the reverse-power protection
+L3,engine2.key_on=0+25000ms,end,0,sets_closed == 2 && shed == 0 && bus_hz >= 59.8 && bus_hz <= 60.2 && gen_kw_spread <= 30,SR-32: a standby set replaces it and the load is restored within 25 s
+L4,engine2.key_on=0+2000ms,engine2.key_on=0+2900ms,0,dm1_amber == 1 && dm1_spn == 520243,SR-33: the PMS reports the lost engine status (SPN 520240 + 3)
+L5,engine2.key_on=0+5500ms,end,0,dm1_amber == 1 && dm1_spn == 520244,SR-33: then the failed set (SPN 520240 + 4)
+L6,25.0,end,0,blackout == 0,no blackout

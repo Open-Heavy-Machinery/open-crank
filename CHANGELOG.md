@@ -14,7 +14,7 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
   - Each breaker has a synchronism check (slip, angle; near rated frequency onto a dead bus) and a closing time.
   - Reverse power trips after a delay; a pole slip (beyond 90°, the model's limit) opens the breaker at once.
   - Overload is reported; the load follows the frequency and its non-essential part can be shed.
-- **The machine `power`**: four generator sets of the SHUREI II on the switchboard `msb`. New profiles: the engine `aux4s` (the `d936la6` scaled to a 1,155 kVA generator, an Estimate) and the switchboard `msb` (new kind `switchboard`). The machine kind gains an optional `elec`, its `pump` became optional, and `operator_period_ms` may be 0 (no panel). In memory it runs with no device under test until the PMS (step 4); the scenario drives the breakers (`elec.gen1.close` … `elec.gen4.close`) and the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`). Trace columns: `bus_hz`, `load_kw`, `blackout`, `overload`, `shed`, and `genN.kw`, `genN.breaker`, `genN.event`.
+- **The machine `power`**: four generator sets of the SHUREI II on the switchboard `msb`. New profiles: the engine `aux4s` (the `d936la6` scaled to a 1,155 kVA generator, an Estimate) and the switchboard `msb` (new kind `switchboard`). The machine kind gains an optional `elec`, its `pump` became optional, and `operator_period_ms` may be 0 (no panel). Its device under test is the PMS (step 4); the scenario sets the load and may drive the breakers by hand (`elec.gen1.close` … `elec.gen4.close`) and the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`). Trace columns: `bus_hz`, `load_kw`, `blackout`, `overload`, `shed`, and `genN.kw`, `genN.breaker`, `genN.event`.
 - `tests/test_elec.c`, and 20 mutations.
 - **The switchboard on the bus** (v0.7 step 3): open-crank's power management interface, `OC_EP_*` (`opencrank/oc_ep_msgs.h`, in `portable/j1939`), not J1939's: no public source read gives the generator-set PGNs' resolutions.
   - `OC_EP_BREAKER` (PGN `0xFF40`), from the PMS when it has an order: close or open each breaker, shed or restore the non-essential load, with a counter and the checksum of TSC1's SPN 4207.
@@ -25,9 +25,26 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
   - The switchboard profile `msb` gains a section `bus` (address, periods), and the machine kind an optional `switchboard`.
 - **The overload trip** (v0.7 step 3): a load above `overload_pct` of the closed sets' rated kW for `overload_ms` opens the most loaded set's breaker (event `OVERLOAD`). The settings are Estimates: 102 % and 10 s. The design's example, 110 %, could never be reached: an `aux4s` at full fuel gives at most about 104 % of its generator's rating, and a larger load pulls the frequency down and the load with it.
 - `tests/test_oc_ep_msgs.c`, `tests/test_switchboard.c`, the overload trip in `tests/test_elec.c`, and 15 mutations.
+- **The reference PMS** (v0.7 step 4, `portable/pms_ctrl`), the device under test of `power` in memory (`OcLoopDut`) and on `vcan` (`open-crank-mc --pms`).
+  - Blackout recovery: it sheds the non-essential load, starts two sets, closes the first one up to speed onto the dead bus and synchronises the other.
+  - Synchronising: each set's slip aimed at bringing its phase angle into a window inside the switchboard's, and the close ordered only within it.
+  - Frequency and load sharing: one trim back to 60 Hz and each set's own share to the mean.
+  - Load demand: a standby set started above 85 % of the online rating for 5 s, one stopped below 70 % of the rating without it for 20 s, after unloading.
+  - Shedding: on a set lost, a blackout or 2 s of overload; restored by the PMS only when it ordered the shed.
+  - Faults, in its DM1 (amber, SPN 520240 + alarm, FMI 31): the switchboard's status lost (it then holds every request and sends no order), a set not under its TSC1, a set's EEC1 lost, a set failed.
+  - Its settings are Choices and Estimates in `docs/parameters.md`; no source read gives a PMS's numbers.
+- **Start and stop orders on the bus** (v0.7 step 4): `OC_EP_BREAKER`'s byte 2, one two-bit order per set (`00` stop, `01` start, `11` no order), in the codec, the DBC and its vectors, and one more DBC mutation. Each set's local panel in the switchboard carries them out: a start order holds the start signal until the engine runs or its ECU's cranking limit passes; a stop order takes its key off.
+- **Seven scenarios in `scenarios/power/`** (blackout recovery, load-step sharing, standby start on load, set lost, close refused, switchboard status lost, TSC1 lost), in memory and on `vcan`, and **SR-26 to SR-35** in `docs/safety.md`.
+- **The oracle reads the switchboard** on `power`: a table of fifteen observables of its own (`oc_accept_init_power()`; open-tick allows sixteen per table), fed with the switchboard's frames as well as the PMS's, in memory and on `vcan` (`docs/acceptance.md`).
+- **The PMS's columns in the trace** of a machine with a switchboard: `pms_alarm`, `pms_trim_rpm`, `pms_shed`, and each set's `setN.state` and `setN.request_rpm`. `power` is in CI's `traces` job and in `OC_MULTI_MACHINES`.
+- `tests/test_pms_ctrl.c`, the panels in `tests/test_switchboard.c`, the power table in `tests/test_accept.c`, and 22 mutations (185 in all).
 
 ### Changed
 
+- **`power`'s traces changed** (v0.7 step 4, `behaviour-change`): the PMS now runs on it, and its trace has the PMS's columns. Every other machine's trace is byte-identical.
+- **The in-memory loop always runs a device under test:** the machine controller, the propulsion controller or the PMS, chosen by the machine. `power`'s run without one is gone, and so is its test.
+- **The vcan job is six jobs** instead of four: `power`'s seven scenarios add about 700 s of real time.
+- `open-crank-run --help` names the PMS as `power`'s device under test.
 - **CI is faster; it checks the same things.**
   - **The vcan job is four jobs**, each with its own `vcan0`. `tools/accept_vcan.sh` takes `OC_ACCEPT_SHARD=<i>/<n>` and deals the scenarios to the shards by length, longest first. The suite runs in real time, about 1220 s of scenarios, so each shard gets about 300 s.
   - **The mutation job is four jobs**, and `tools/mutation_check.sh` takes `OC_MUTATION_SHARD=<i>/<n>`.
@@ -35,6 +52,10 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
   - The host and sanitizer jobs run `ctest -j`.
 - **`tools/mutation_check.sh` requires each pattern to match exactly once** in its file, and reports one that matches more often as `AMBIGUOUS`. The pattern of "plant: combustion torque on a stationary shaft" matched twice in `plant.c`. It now includes the next line, and the mutation is the same as before.
 - **The tests that killed a mutation now include those that crashed** (a segfault, a timeout), not only those reported as `Failed`. Tests that did not run because their fixture failed are still left out.
+
+### Fixed
+
+- **`open-crank-sil` and `open-crank-accept` dropped frames** when the bench sent more than eight in one step: their buffer was `tx[8]`. On `twin` the operator frame was lost at each whole second, when the engines' ET1, EFL/P1 and DM1 fall in the same step; `power` sends up to 17. The buffer is now `OC_BENCH_TX_MAX` (32), the bench's own limit.
 
 ## v0.6.0: A marine two-stroke, and the plant interface (2026-12-04)
 
