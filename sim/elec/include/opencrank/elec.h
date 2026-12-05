@@ -35,7 +35,9 @@
  * a set more than 90 electrical degrees from the bus has slipped a pole,
  * which the linear model cannot represent, so its breaker is opened at once
  * (a limit of the model, reported as such). Overload (the load above the
- * connected sets' rating) is reported, not acted on: shedding is the PMS's.
+ * connected sets' rating) is reported; a load above the overload setting
+ * for its delay opens one breaker, the most loaded set's (the overload
+ * trip, v0.7 step 3). Shedding load before that happens is the PMS's job.
  *
  * Host code: double, no I/O, no clock, no allocation, deterministic.
  */
@@ -64,6 +66,8 @@ typedef struct {
     double dead_bus_max_dev_pct; /**< a close onto a dead bus: the set within this of rated frequency */
     double reverse_power_pct;    /**< reverse power above this, percent of rated kW, ... */
     uint32_t reverse_power_ms;   /**< ... for this long, opens the breaker */
+    double overload_pct;         /**< load above this, percent of the closed sets' rated kW, ... */
+    uint32_t overload_ms;        /**< ... for this long, opens the most loaded set's breaker */
     double load_freq_factor;     /**< the load's dP/P per df/f (0: independent of frequency) */
 } ElecParams;
 
@@ -79,7 +83,8 @@ typedef enum {
     ELEC_EVENT_NONE = 0,
     ELEC_EVENT_REFUSED = 1,       /**< a close order outside the synchronism window */
     ELEC_EVENT_REVERSE_POWER = 2, /**< opened by reverse power */
-    ELEC_EVENT_POLE_SLIP = 3      /**< opened: more than 90 degrees from the bus (the model's limit) */
+    ELEC_EVENT_POLE_SLIP = 3,     /**< opened: more than 90 degrees from the bus (the model's limit) */
+    ELEC_EVENT_OVERLOAD = 4       /**< opened by the overload trip */
 } ElecEvent;
 
 /** @brief Inputs sampled every step. */
@@ -96,6 +101,7 @@ typedef struct {
     ElecBreaker breaker[ELEC_MAX_GENERATORS];
     uint32_t closing_ms[ELEC_MAX_GENERATORS];
     uint32_t reverse_ms[ELEC_MAX_GENERATORS];
+    uint32_t overload_ms;                  /**< how long the load has been above the overload setting */
     ElecEvent event[ELEC_MAX_GENERATORS];
     bool shed;                             /**< non-essential load shed */
     double speed_pu[ELEC_MAX_GENERATORS];  /**< each set's speed at the last step, per unit of rated */
@@ -120,6 +126,10 @@ void elec_order_shed(ElecState *s, bool shed);
 
 /** @brief Advances one step of @p dt_ms: angles, breakers, protections, powers and torques. */
 void elec_step(ElecState *s, const ElecParams *p, const ElecInputs *in, uint32_t dt_ms);
+
+/** @brief True if an order to close breaker @p i would be accepted now: its synchronism check (onto a live
+ *         bus) or the dead-bus rule, at the speeds of the last step. False for a breaker not open. */
+bool elec_close_permitted(const ElecState *s, const ElecParams *p, size_t i);
 
 /** @brief Each generator's rated active power [kW]. */
 double elec_rated_kw(const ElecParams *p);

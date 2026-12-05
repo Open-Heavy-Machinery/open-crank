@@ -3,7 +3,7 @@
 otk-profile: 1
 kind: machine
 name: power
-description: "Four aux4s generator sets on the main switchboard msb; until the PMS comes (v0.7 step 4) the scenario drives the breakers and the sets hold their rated speed."
+description: "Four aux4s generator sets on the main switchboard msb, which is on the bus (OC_EP_*); until the PMS comes (v0.7 step 4) the scenario drives the breakers and the sets hold their rated speed."
 
 bench:
   engines:
@@ -79,6 +79,10 @@ bench:
     value: msb
     provenance: Choice
     note: The main switchboard; generator N is engine N's.
+  switchboard:
+    value: msb
+    provenance: Choice
+    note: "The switchboard on the bus: it takes the PMS's OC_EP_BREAKER and sends OC_EP_STATUS and OC_EP_GEN (docs/bus-interface.md)."
   step_ms:
     value: 10
     provenance: Choice

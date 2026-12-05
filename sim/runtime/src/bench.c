@@ -58,6 +58,9 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
     if (cfg->elec != NULL) {
         oc_load_init_elec(&b->loads[b->n_loads++], cfg->elec);
     }
+    if (cfg->elec != NULL && cfg->switchboard != NULL) {
+        oc_switchboard_init(&b->switchboard, cfg->switchboard);
+    }
     otk_link_init(&b->mc_link, OTK_CAN_QUEUE_MAX, OC_BENCH_LINK_MC_SEED);
     for (size_t i = 0U; i < b->n_engines; i++) {
         otk_link_init(&b->engine[i].link, OTK_CAN_QUEUE_MAX, ENGINE_LINK_SEED[i]);
@@ -110,12 +113,18 @@ static void apply_due_events(OcBench *b) {
     for (size_t i = 0U; i < b->n_engines; i++) {
         otk_link_set_faults(&b->engine[i].link, (i == 0U) ? &b->sig.link_engine : &b->sig.engine[i].link);
     }
+    if (b->switchboard.cfg != NULL) {
+        otk_link_set_faults(&b->switchboard.link, &b->sig.link_switchboard);
+    }
 }
 
 uint32_t oc_bench_link_overflows(const OcBench *b) {
     uint32_t n = b->mc_link.overflows;
     for (size_t i = 0U; i < b->n_engines; i++) {
         n += b->engine[i].link.overflows;
+    }
+    if (b->switchboard.cfg != NULL) {
+        n += b->switchboard.link.overflows;
     }
     return n;
 }
@@ -148,6 +157,16 @@ static void hear(OcBench *b, const J1939Frame *f, const OcEngine *from) {
     }
 }
 
+/* The electrical plant behind the load port, or NULL. */
+static OcLoad *elec_load(OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_ELEC) {
+            return &b->loads[k];
+        }
+    }
+    return NULL;
+}
+
 /* A frame from the device under test, as the machine receives it. */
 static void apply_rx(OcBench *b, const J1939Frame *f) {
     /* An engine's order (TSC1, OC_ME_TELEGRAPH) is read by the engines only. */
@@ -160,6 +179,8 @@ static void apply_rx(OcBench *b, const J1939Frame *f) {
     OcPumpCmd pump;
     if (order) {
         /* taken, or refused, by the engines */
+    } else if (b->switchboard.cfg != NULL && oc_switchboard_rx(&b->switchboard, elec_load(b), b->n_engines, f)) {
+        /* the PMS's order to the switchboard, taken or refused */
     } else if (b->cfg->pump != NULL && oc_decode_pump_cmd(f, &pump)) {
         b->pump_cmd_pct = pump.displacement_valid ? (double)pump.displacement_pct : 0.0;
         b->pump_cmd_seen = true;
@@ -263,6 +284,24 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
             }
         }
     }
+    /* The switchboard (v0.7 step 3), through its own link. */
+    if (b->switchboard.cfg != NULL) {
+        OcSwitchboard *sb = &b->switchboard;
+        oc_switchboard_transmit(sb, elec_load(b), b->n_engines, cfg->step_ms, &b->sig, t, b->frames);
+        OtkCanFrame o;
+        OtkLinkInfo info;
+        while (otk_link_pop_ex(&sb->link, otk_ns_from_ms(t), &o, &info)) {
+            if (info.lost != OTK_LINK_LOST_NONE) {
+                log_row(b, info.pushed, OTK_FRAMELOG_NO_TIME, OTK_FRAME_TO_DUT, "switchboard", &o,
+                        otk_frame_fault_from_link(&info));
+                continue; /* due while the bus is off: lost, counted by the link */
+            }
+            if (oc_frame_from_otk(&o, &f)) {
+                const OcBenchTxInfo what = { info.pushed, "switchboard", otk_frame_fault_from_link(&info) };
+                n = push(tx, txi, n, cap, &f, &what);
+            }
+        }
+    }
     const OcBenchTxInfo direct = { otk_ns_from_ms(t), NULL, OTK_FRAME_OK }; /* no link */
 
     /* The operator panel. */
@@ -351,6 +390,10 @@ const ElecState *oc_bench_elec(const OcBench *b) {
         }
     }
     return NULL;
+}
+
+const OcSwitchboard *oc_bench_switchboard(const OcBench *b) {
+    return (b->switchboard.cfg != NULL) ? &b->switchboard : NULL;
 }
 
 size_t oc_bench_step(OcBench *b, J1939Frame *tx, size_t cap) {

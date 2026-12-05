@@ -14,6 +14,7 @@ set(OC_TESTS
     test_two_stroke
     test_engine_ecs
     test_oc_me_msgs
+    test_oc_ep_msgs
     test_propulsion_ctrl
     test_propeller
     test_engine_ecu
@@ -21,6 +22,7 @@ set(OC_TESTS
     test_two_engines
     test_four_engines
     test_elec
+    test_switchboard
     test_vessel
     test_scenario
     test_closed_loop

@@ -22,6 +22,7 @@ add_library(opencrank_sim STATIC
     elec/src/elec.c
     runtime/src/bench.c
     runtime/src/load.c
+    runtime/src/switchboard.c
     runtime/src/machines.c
     runtime/src/signals.c
     runtime/src/scenario.c

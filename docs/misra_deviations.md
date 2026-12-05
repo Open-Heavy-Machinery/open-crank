@@ -19,6 +19,7 @@ This file documents every finding that `tools/check_misra.sh` still reports and 
 | 8.7, `portable/j1939/src/j1939.c` | 5 | DEV-001 |
 | 8.7, `portable/j1939/src/j1939_81.c` | 2 | DEV-001 |
 | 8.7, `portable/j1939/src/oc_me_msgs.c` | 4 | DEV-001 |
+| 8.7, `portable/j1939/src/oc_ep_msgs.c` | 7 | DEV-001 |
 | 8.7, `portable/j1939/src/oc_msgs.c` | 2 | DEV-001 |
 | 8.7, `portable/machine_ctrl/src/machine_ctrl.c` | 6 | DEV-001 |
 | 8.7, `portable/propulsion_ctrl/src/propulsion_ctrl.c` | 3 | DEV-001 |
@@ -36,18 +37,19 @@ All four rules are advisory.
 ## DEV-001: Public API functions called from outside the analysed code
 
 - **Rule:** MISRA C:2012 Rule 8.7 (Advisory): limiting external linkage to what is referenced from more than one translation unit.
-- **Scope:** the 31 functions declared in the public headers `portable/j1939/include/opencrank/j1939.h`, `j1939_81.h`, `oc_msgs.h`, `oc_me_msgs.h`, `portable/machine_ctrl/include/opencrank/machine_ctrl.h`, `portable/engine_ecu/include/opencrank/ecu.h` and `portable/propulsion_ctrl/include/opencrank/propulsion_ctrl.h` that cppcheck reports:
+- **Scope:** the 38 functions declared in the public headers `portable/j1939/include/opencrank/j1939.h`, `j1939_81.h`, `oc_msgs.h`, `oc_me_msgs.h`, `oc_ep_msgs.h`, `portable/machine_ctrl/include/opencrank/machine_ctrl.h`, `portable/engine_ecu/include/opencrank/ecu.h` and `portable/propulsion_ctrl/include/opencrank/propulsion_ctrl.h` that cppcheck reports:
   - `portable/j1939/src/j1939.c`: `j1939_id_priority`, `j1939_encode_et1`, `j1939_decode_et1`, `j1939_encode_eflp1`, `j1939_decode_eflp1`
   - `portable/j1939/src/j1939_81.c` (since v0.5, the J1939-81 codec; `portable/` changed with the maintainer's yes, 2026-12-03): `j1939_name_pack`, `j1939_name_unpack`. The simulated engines and the tests call them. `j1939_name_wins`, `j1939_encode_cannot_claim`, `j1939_decode_address_claimed`, `j1939_encode_request` and `j1939_decode_request` left this list in v0.5 step 5: the reference controller calls them.
   - `portable/j1939/src/oc_msgs.c`: `oc_encode_operator`, `oc_decode_pump_cmd`
   - `portable/j1939/src/oc_me_msgs.c` (since v0.6 step 2, the two-stroke engine's interface; extended with the maintainer's approval, 2026-12-04): `oc_decode_me_telegraph`, `oc_me_telegraph_checksum_ok`, `oc_encode_me_status`, `oc_encode_me_bridge`: the bench and the tests call them. `oc_encode_me_telegraph`, `oc_decode_me_status` and `oc_decode_me_bridge` left this list in v0.6 step 3: the reference propulsion controller calls them.
+  - `portable/j1939/src/oc_ep_msgs.c` (since v0.7 step 3, the power management interface; extended with the maintainer's approval, 2026-12-05): `oc_encode_ep_breaker`, `oc_decode_ep_breaker`, `oc_ep_breaker_checksum_ok`, `oc_encode_ep_status`, `oc_decode_ep_status`, `oc_encode_ep_gen`, `oc_decode_ep_gen`: the bench's switchboard and the tests call them. The reference PMS controller (`portable/pms_ctrl`, v0.7 step 4 *(planned)*) is to call `oc_encode_ep_breaker`, `oc_decode_ep_status` and `oc_decode_ep_gen`, which then leave this list.
   - `portable/machine_ctrl/src/machine_ctrl.c`: `mc_init`, `mc_handle_frame`, `mc_clear_fault`, `mc_step`, `mc_state_name`, `mc_fault_name`
   - `portable/propulsion_ctrl/src/propulsion_ctrl.c` (since v0.6 step 3, the reference propulsion controller; extended with the maintainer's approval, 2026-12-04): `pc_init`, `pc_handle_frame`, `pc_step`
   - `portable/engine_ecu/src/ecu.c` (since v0.4, the reference engine ECU; extended with the maintainer's approval, 2026-11-28): `ecu_wheel_tooth`, `ecu_wheel_cam`, `ecu_wheel_poll`, `ecu_wheel_set_width`, `ecu_wheel_status`, `ecu_init`, `ecu_handle_frame`, `ecu_step`, `ecu_width_ticks`
   - `j1939_decode_tsc1` and `j1939_encode_eec1` left this list in v0.4: the engine ECU calls them.
 - **Justification:** `portable/` is a pair of libraries. Their purpose is to be linked with code that the check does not analyse: the simulator (`sim/runtime/src/bench.c`, `loop.c`, `trace.c`), the platforms (`platforms/host/run_main.c`, `platforms/linux-socketcan/mc_main.c`), the tests, from v0.2 the board firmware and anyone's own firmware, and from v0.4 the engine ECU's board firmware and the in-memory Level 2 loop *(planned)*. cppcheck sees only `portable/`, so a function that the library itself does not call looks as if it had a single user. Giving these functions internal linkage would remove the API.
-- **Risk and mitigation:** the risk the rule addresses, an identifier visible more widely than needed, does not apply to an interface that exists to be visible. Each function has a prototype in a public header, is documented there, and is exercised by `tests/test_j1939.c`, `tests/test_machine_ctrl.c`, `tests/test_ecu.c` `tests/test_oc_me_msgs.c` or `tests/test_propulsion_ctrl.c`. Functions that are not part of the API stay `static` (for example `clampf`, `override_rejected`, `enter_run`).
-- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) approved on 2026-12-03, and those of v0.6 steps 2 and 3 (`oc_me_msgs`, `propulsion_ctrl`) on 2026-12-04.
+- **Risk and mitigation:** the risk the rule addresses, an identifier visible more widely than needed, does not apply to an interface that exists to be visible. Each function has a prototype in a public header, is documented there, and is exercised by `tests/test_j1939.c`, `tests/test_machine_ctrl.c`, `tests/test_ecu.c` `tests/test_oc_me_msgs.c`, `tests/test_oc_ep_msgs.c` or `tests/test_propulsion_ctrl.c`. Functions that are not part of the API stay `static` (for example `clampf`, `override_rejected`, `enter_run`).
+- **Status:** approved by the maintainer; the additions of v0.5 step 3 (`j1939_81`) approved on 2026-12-03, those of v0.6 steps 2 and 3 (`oc_me_msgs`, `propulsion_ctrl`) on 2026-12-04, and that of v0.7 step 3 (`oc_ep_msgs`) on 2026-12-05.
 
 ## DEV-002: Public macros used outside the analysed code
 

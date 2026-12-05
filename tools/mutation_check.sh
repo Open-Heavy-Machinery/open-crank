@@ -432,6 +432,44 @@ mutate "elec: no torque floor at low speed" $ELEC \
         }" "        if (w < 0.0) {
             w = min_w;
         }"
+mutate "elec: no overload trip" $ELEC \
+    "    if (overload_trip(s, p, n, dt_ms)) {" "    if (false) {"
+mutate "elec: the overload trip does not wait for its delay" $ELEC \
+    "    if (s->overload_ms < p->overload_ms) {" "    if (false) {"
+mutate "elec: the overload trip at the rating, not its setting" $ELEC \
+    "    const double setting_kw = p->overload_pct / 100.0 * (double)closed * elec_rated_kw(p);" \
+    "    const double setting_kw = (double)closed * elec_rated_kw(p);"
+mutate "elec: the overload trip opens the first set, not the most loaded" $ELEC \
+    "            if (most == n || s->gen_kw[i] > s->gen_kw[most]) {" "            if (most == n) {"
+mutate "elec: the overload delay does not start over when the load dips" $ELEC \
+    "        s->overload_ms = 0U;
+        return false;" "        return false;"
+
+# The switchboard on the bus (v0.7 step 3): open-crank's power management
+# interface, caught by tests/test_switchboard.c and tests/test_oc_ep_msgs.c.
+SB=sim/runtime/src/switchboard.c
+EPCODEC=portable/j1939/src/oc_ep_msgs.c
+mutate "ep codec: any checksum matches" $EPCODEC \
+    "    return j1939_tsc1_checksum(f, counter) == received;" "    (void)received; return true;"
+mutate "switchboard: a wrong checksum is taken" $SB \
+    "    if (!oc_ep_breaker_checksum_ok(f) || repeated) {" "    if (repeated) {"
+mutate "switchboard: a repeated counter is taken" $SB \
+    "    const bool repeated = sb->counter_seen && (m.counter == sb->last_counter);" "    const bool repeated = false;"
+mutate "switchboard: an open order on an open breaker clears its last event" $SB \
+    "    } else if (order == OC_EP_ORDER_OFF && now != ELEC_BREAKER_OPEN) {" "    } else if (order == OC_EP_ORDER_OFF) {"
+mutate "switchboard: the shed order is ignored" $SB \
+    "        oc_load_elec_shed(elec, true);" "        /* mutated */"
+mutate "switchboard: generator N's frame one step early, with the status" $SB \
+    "            if (phase == (uint32_t)(i + 1U) * step_ms) {" "            if (phase == (uint32_t)i * step_ms) {"
+mutate "switchboard: the status never reports a blackout" $SB \
+    "    m.blackout = s->blackout;" "    m.blackout = false;"
+mutate "switchboard: fault.switchboard_tx_lost is ignored" $SB \
+    "    if (sig->fault_switchboard_tx_lost) {" "    if (false) {"
+mutate "bench: the switchboard's link takes no faults" sim/runtime/src/bench.c \
+    "        otk_link_set_faults(&b->switchboard.link, &b->sig.link_switchboard);" "        /* mutated */"
+mutate "bench: the PMS's orders never reach the switchboard" sim/runtime/src/bench.c \
+    "    } else if (b->switchboard.cfg != NULL && oc_switchboard_rx(&b->switchboard, elec_load(b), b->n_engines, f)) {" \
+    "    } else if (false) {"
 mutate "load port: the switchboard's close signals are ignored" sim/runtime/src/load.c \
     "            elec_order_breaker(&e->state, e->params, i, sig->elec_close[i]);" "            /* mutated */"
 mutate "load port: the generators load no engine" sim/runtime/src/load.c \

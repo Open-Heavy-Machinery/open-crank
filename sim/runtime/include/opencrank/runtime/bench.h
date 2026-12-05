@@ -32,6 +32,11 @@
  * OC_ENGINE_TWO_STROKE) on the engine link, with the propeller on its shaft;
  * the bench sends the bridge lever's OC_ME_BRIDGE directly.
  *
+ * The machine power (v0.7): four engines, each a generator set, and the
+ * electrical plant behind the load port (load.h). With `switchboard` set the
+ * switchboard is on the bus (switchboard.h): it takes the PMS's OC_EP_BREAKER
+ * from the mc link and sends OC_EP_STATUS and OC_EP_GEN through its own link.
+ *
  * Time: the bench owns simulated time as an integer millisecond count and
  * never reads a clock. Whoever calls oc_bench_step() decides how fast time
  * passes: a free-running loop (tests, CI), a wall-clock-paced loop (SIL demo)
@@ -58,6 +63,7 @@
 #include <opencrank/runtime/load.h>
 #include <opencrank/runtime/scenario.h>
 #include <opencrank/runtime/signals.h>
+#include <opencrank/runtime/switchboard.h>
 #include <opencrank/runtime/vessel.h>
 #include <opentick/framelog.h>
 #include <opentick/link.h>
@@ -98,6 +104,7 @@ typedef struct OcBenchConfig {
     bool address_claiming;          /**< the engines claim their addresses (J1939-81) */
     const HydraulicPumpParams *pump; /**< NULL: no hoist pump (vessel, power) */
     const ElecParams *elec;          /**< the electrical plant (v0.7): one generator per engine; NULL otherwise */
+    const OcSwitchboardBus *switchboard; /**< the switchboard on the bus (v0.7 step 3), with elec; NULL: not on the bus */
     uint32_t step_ms;               /**< physics step */
     uint32_t pump_cmd_timeout_ms;   /**< a stale pump command counts as zero (solenoid de-energised) */
     uint32_t eec1_period_ms;
@@ -147,6 +154,8 @@ typedef struct {
      * every frame of its direction. With no fault set, every link is transparent.
      */
     OtkLink mc_link;
+
+    OcSwitchboard switchboard;   /**< the switchboard on the bus (v0.7 step 3), when cfg->switchboard is set */
 
     /* Frame log (optional): the bus times of the frames in the mc link. */
     OtkFrameLog *frames;
@@ -218,6 +227,9 @@ const HydraulicPumpState *oc_bench_pump(const OcBench *b);
 
 /** @brief The electrical plant's state (v0.7), or NULL if the machine has none. */
 const ElecState *oc_bench_elec(const OcBench *b);
+
+/** @brief The switchboard on the bus (v0.7 step 3), or NULL if the machine has none. */
+const OcSwitchboard *oc_bench_switchboard(const OcBench *b);
 
 /** @brief Simulated time in seconds. */
 double oc_bench_time_s(const OcBench *b);

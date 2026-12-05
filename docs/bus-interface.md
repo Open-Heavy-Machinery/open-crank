@@ -4,7 +4,7 @@ This is the contract between the simulated machine and a **Level 1 device under 
 
 Everything travels as 29-bit CAN frames with J1939 framing, so the same controller works against the SIL on `vcan`, in an emulator, and (from v0.2) on a real board.
 
-**Machine-readable form: [`open-crank.dbc`](../open-crank.dbc).** Every message below, with its signals, scaling, value tables, period (`GenMsgCycleTime`) and, for each field this page gives an SPN, that SPN (the signal attribute `SPN`), as a DBC for cantools, SavvyCAN or Vector tools (`ProtocolType "J1939"`, `VFrameFormat` J1939PG; identifiers with the nominal source addresses). **This page is the contract; the DBC must agree with it**, and CI checks that it agrees with the code that puts the frames on the bus: `tests/dbc_vectors.c` encodes frames with open-crank's encoders and `tools/check_dbc.py` decodes them with the DBC, signal by signal (`tools/check_dbc.sh`, which also checks that fourteen deliberate errors in the DBC are caught). It also checks each signal's SPN against this page. DBC cannot describe J1939 transport: a DM1 with two codes or more travels as a BAM (TP_CM_BAM, TP_DT), and a reader reassembles it itself.
+**Machine-readable form: [`open-crank.dbc`](../open-crank.dbc).** Every message below, with its signals, scaling, value tables, period (`GenMsgCycleTime`) and, for each field this page gives an SPN, that SPN (the signal attribute `SPN`), as a DBC for cantools, SavvyCAN or Vector tools (`ProtocolType "J1939"`, `VFrameFormat` J1939PG; identifiers with the nominal source addresses). **This page is the contract; the DBC must agree with it**, and CI checks that it agrees with the code that puts the frames on the bus: `tests/dbc_vectors.c` encodes frames with open-crank's encoders and `tools/check_dbc.py` decodes them with the DBC, signal by signal (`tools/check_dbc.sh`, which also checks that 26 deliberate errors in the DBC are caught). It also checks each signal's SPN against this page. DBC cannot describe J1939 transport: a DM1 with two codes or more travels as a BAM (TP_CM_BAM, TP_DT), and a reader reassembles it itself.
 
 > **Verify against your copy of SAE J1939-71.** The J1939 layouts below are original work from public sources. The repository ships no spec text.
 
@@ -273,12 +273,84 @@ Stands in for the lever's own wiring to the remote control.
 | 0-1 | The lever's speed order | signed speed, as above |
 | 2, bits 0-1 | Fault-reset button | `00` released, `01` pressed |
 
+## The power management interface (v0.7)
+
+**Not part of J1939.** The machine `power` is four generator sets on one main switchboard, after the SHUREI II's electrical plant. Its device under test is a **power management system (PMS)**. The PMS commands each set's engine with standard TSC1, in speed mode, at the engine's own address. It commands the switchboard with open-crank's own messages, `OC_EP_*`. J1939 has generator-set messages: the Basler DGC-2020 manual (9400200990 Rev X, table 4-5) lists PGNs 65018, 65028, 65029 and 65030 with their byte positions, but not their resolutions, and SAE J1939-75, the generator-set application layer, was not read. So open-crank defines its own three messages. They use J1939's 29-bit framing in the Proprietary B range, broadcast, as `OC_ME_*` does. The codec is `portable/j1939` (`opencrank/oc_ep_msgs.h`), and the switchboard's side is `sim/runtime/src/switchboard.c`.
+
+| Node | Address | Sends |
+|---|---|---|
+| PMS (device under test) | `0x27` | TSC1 to each set (`0x00`–`0x03`), OC_EP_BREAKER |
+| Generator sets 1–4 (simulated engine ECUs) | `0x00`–`0x03` | EEC1, ET1, EFL/P1, DM1, Address Claimed, as engines A–D |
+| Main switchboard (simulated) | `0x50` | OC_EP_STATUS, OC_EP_GEN |
+
+The switchboard's address is open-crank's choice: no other node of open-crank uses it. No public source read here assigns an address to a switchboard. The switchboard does not claim it (J1939-81). It is always powered: in a blackout it reports the blackout instead of going silent. Generator N is engine N's. Two-bit orders are `00` off (open, restore), `01` on (close, shed), `11` no order; `10` reads as no order. Two-bit flags are `00` off, `01` on. Powers are signed: two bytes, little-endian, 0.5 kW/bit, offset −16,000 kW, so `0x7D00` is 0 kW. A negative power is a set driven as a motor.
+
+### OC_EP_BREAKER, the PMS's order to the switchboard (open-crank, PGN 65344 / `0xFF40`, `0x0CFF4027`), sent when the PMS has an order
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0 | Breaker orders: generator 1 in bits 0-1, 2 in bits 2-3, 3 in bits 4-5, 4 in bits 6-7 | two-bit order: open, close, no order |
+| 1, bits 0-1 | Non-essential load: shed or restore | two-bit order |
+| 7, bits 0-3 | Message counter: the sender adds 1 per frame, 15 wraps to 0 | |
+| 7, bits 4-7 | Checksum: the algorithm of TSC1's SPN 4207 (J1939-71) over bytes 0-6, the counter and the four bytes of the identifier | |
+
+The message has no period: the PMS sends one when it has an order. The switchboard takes it from any source address. It **refuses** a frame whose checksum does not match, or whose counter is the counter of the last order it took. A refused frame is counted and changes nothing. A counter that jumps, because frames were lost on the way, is accepted. An order it takes acts once:
+- **close** on an open breaker goes to the synchronism check. Onto a live bus, the set's slip and phase angle must be inside the window. Onto a dead bus, the set must be near its rated frequency, with no other breaker already closing. A refused close is latched as the breaker's event `1` until the breaker's next order. An accepted close closes after the breaker's closing time;
+- **open** on a closing or closed breaker opens it at once;
+- **shed** and **restore** switch the non-essential load off and on;
+- an order that changes nothing (close on a closed breaker, open on an open one, no order) is ignored, and leaves the breaker's last event as it is. To try a refused close again, send close again.
+
+Orders for a generator the machine does not have are ignored. The switchboard's own controls, the scenario signals `elec.genN.close` and `elec.shed`, still work beside the PMS's orders, as a hand on the switchboard would.
+
+### OC_EP_STATUS, the switchboard's status (open-crank, PGN 65345 / `0xFF41`, `0x0CFF4150`), every 100 ms
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0-1 | Bus frequency; 0 in a blackout | 0.01 Hz/bit |
+| 2 | Breaker states: generator 1 in bits 0-1 … generator 4 in bits 6-7 | `00` open, `01` closed, `10` closing, `11` no such generator |
+| 3, bits 0-1 | Blackout: no breaker closed | flag |
+| 3, bits 2-3 | Non-essential load shed | flag |
+| 3, bits 4-5 | Overload: the load above the closed sets' rated kW | flag |
+| 4-5 | Load drawn from the bus | signed power, as above |
+| 6, bits 0-3 / 4-7, 7, bits 0-3 / 4-7 | Each breaker's last event, generators 1 to 4 | `0` none, `1` close refused, `2` opened by reverse power, `3` opened by a pole slip, `4` opened by the overload trip, `15` no such generator |
+
+It goes out at every whole 100 ms of simulated time. The switchboard's protections, each reported as its breaker's event:
+- **reverse power:** a set driven as a motor beyond its setting, for its delay, has its breaker opened;
+- **overload trip** (since v0.7 step 3): a load above `overload_pct` of the closed sets' rated kW, for `overload_ms`, opens the most loaded set's breaker. The delay starts over for the sets left. Shedding load before this happens is the PMS's job. The overload flag is set as soon as the load passes the closed sets' rating;
+- **pole slip:** a set more than 90° from the bus has its breaker opened at once. This is the limit of the linear model, not a relay.
+
+The settings are in [parameters.md](parameters.md) (switchboard `msb`).
+
+### OC_EP_GEN, one generator's measurements (open-crank, PGN 65346 / `0xFF42`, `0x0CFF4250`), every 100 ms per generator
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0 | Generator, 1 to 4 | |
+| 1-2 | Active power the set delivers | signed power, as above |
+| 3-4 | Slip: the set's frequency minus the bus's; not available on a dead bus | 0.001 Hz/bit, offset −32 Hz; a larger slip saturates at −32 or +32.255 Hz |
+| 5-6 | Phase angle: the set's minus the bus's, −180° to +180°; not available on a dead bus | 0.01 °/bit, offset −180° |
+| 7, bits 0-1 | Close permitted: the switchboard would accept a close order now (synchronism check, or the dead-bus rule) | flag |
+
+Generator N's frame goes out N steps of 10 ms after each status, so the switchboard sends at most one frame per step. At the synchronism check's slip window, 0.1 Hz, the phase angle moves 3.6° between two frames of one generator. That is well inside the 10° window.
+
+**Faults:** `fault.switchboard_tx_lost` stops the switchboard's frames at the source. `fault.link.switchboard.*` act on its own link, the six link faults as on every link. The PMS's orders travel on the controller's link (`fault.link.mc.*`, `fault.mc_tx_lost`).
+
+**Bus load** (at 250 kbit/s, counting 128 to 152 bits per 29-bit 8-byte frame). With TSC1 to each set every 20 ms, as the v0.7 design sets it, the frames per second are:
+
+| Frames | Per second | Bus load |
+|---|---|---|
+| Four EEC1 every 10 ms, two TSC1 every 10 ms, the status every 100 ms (the design's count) | 610 | 31.2–37.1 % |
+| The same, plus each generator's OC_EP_GEN every 100 ms | 650 | 33.3–39.5 % |
+| The same, plus the four engines' ET1, EFL/P1 and DM1 | 666 | 34.1–40.5 % |
+
+This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an order. It is a count, not a measurement: the board measures it in v0.7 step 5 *(planned)*.
+
 ## How the simulated engine behaves
 
 - **Starting** is the operator's job (scenario signals `key_on`, `start`); the engine ECU cranks, fuels above 100 rpm and hands over to its governor above 500 rpm.
 - **Speed control.** A TSC1 in speed-control mode with a valid requested speed moves the governor setpoint, clamped to 750–2100 rpm. The engine then reports your address in EEC1 byte 5.
 - **Other override modes** (torque control, limits) are treated as "override disabled" in v0.1: the engine returns to its fallback speed (low idle on every engine so far).
-- **Stale requests.** If no TSC1 arrives for 200 ms the engine drops the request and returns to its fallback speed on its own governor (`fallback_rpm`): low idle on every engine so far; a generator set's rated speed in v0.7 *(planned)*.
+- **Stale requests.** If no TSC1 arrives for 200 ms the engine drops the request and returns to its fallback speed on its own governor (`fallback_rpm`): low idle on every engine but the generator set `aux4s`, whose fallback is its rated speed, 1800 rpm (since v0.7), so that a set on a live bus holds it.
 - **Integrity (since v0.3.1).** The engine refuses a TSC1 whose checksum (SPN 4207) is wrong, or whose counter (SPN 4206) is the same as that of the last TSC1 it accepted. A refused TSC1 counts as a lost one. A counter that jumps (frames lost on the way) is accepted. A device under test written before v0.3.1 sends byte 7 as `0xFF`: its counter never moves, so the engine refuses every TSC1 after the first. It never gets speed control and fails criterion G3.
 - **Overspeed.** Above 2400 rpm the engine cuts fuel and stays tripped until the shaft has stopped. It does not restart by itself.
 - **Pump.** A displacement command older than 200 ms counts as zero.

@@ -30,6 +30,7 @@
 #include <opencrank/j1939_diag.h>
 #include <opencrank/j1939_diag_tx.h>
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/oc_ep_msgs.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opencrank/propulsion_ctrl.h>
@@ -316,6 +317,60 @@ static void me_bridge(float rpm, bool reset) {
     end();
 }
 
+/* The power management interface (v0.7): orders, states, events, signed powers, slip and angle. */
+static void ep_breaker(OcEpOrder g1, OcEpOrder g2, OcEpOrder g3, OcEpOrder g4, OcEpOrder shed, uint8_t counter) {
+    const OcEpBreaker m = { .breaker = { g1, g2, g3, g4 }, .shed = shed, .counter = counter };
+    J1939Frame f;
+    oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
+    OcEpBreaker d;
+    (void)oc_decode_ep_breaker(&f, &d);
+    frame_head("OC_EP_BREAKER", &f);
+    sig("Gen1BreakerOrder", d.breaker[0]);
+    sig("Gen2BreakerOrder", d.breaker[1]);
+    sig("Gen3BreakerOrder", d.breaker[2]);
+    sig("Gen4BreakerOrder", d.breaker[3]);
+    sig("ShedOrder", d.shed);
+    sig("MessageCounter", d.counter);
+    sig("MessageChecksum", (double)(f.data[7] >> 4));
+    end();
+}
+
+static void ep_status(const OcEpStatus *m, uint8_t src) {
+    J1939Frame f;
+    oc_encode_ep_status(m, src, &f);
+    OcEpStatus d;
+    (void)oc_decode_ep_status(&f, &d);
+    frame_head("OC_EP_STATUS", &f);
+    sig("BusFrequency", (double)d.bus_hz);
+    sig("Gen1Breaker", d.breaker[0]);
+    sig("Gen2Breaker", d.breaker[1]);
+    sig("Gen3Breaker", d.breaker[2]);
+    sig("Gen4Breaker", d.breaker[3]);
+    sig("Blackout", d.blackout ? 1.0 : 0.0);
+    sig("Shed", d.shed ? 1.0 : 0.0);
+    sig("Overload", d.overload ? 1.0 : 0.0);
+    sig("Load", (double)d.load_kw);
+    sig("Gen1Event", d.event[0]);
+    sig("Gen2Event", d.event[1]);
+    sig("Gen3Event", d.event[2]);
+    sig("Gen4Event", d.event[3]);
+    end();
+}
+
+static void ep_gen(const OcEpGen *m, uint8_t src) {
+    J1939Frame f;
+    oc_encode_ep_gen(m, src, &f);
+    OcEpGen d;
+    (void)oc_decode_ep_gen(&f, &d);
+    frame_head("OC_EP_GEN", &f);
+    sig("Generator", d.generator);
+    sig("ActivePower", (double)d.kw);
+    sig("Slip", (double)d.slip_hz);
+    sig("PhaseAngle", (double)d.angle_deg);
+    sig("ClosePermitted", d.close_permitted ? 1.0 : 0.0);
+    end();
+}
+
 int main(void) {
     tsc1(J1939_OVERRIDE_SPEED, 1500.0f, 0.0f, 0U, 3U);
     tsc1(J1939_OVERRIDE_DISABLED, 850.125f, -125.0f, 7U, 0U);
@@ -369,6 +424,35 @@ int main(void) {
     me_bridge(101.0f, false);
     me_bridge(-80.0f, true);
 
+    /* The power management interface (v0.7), from the machine power's switchboard. */
+    const OcSwitchboardBus *msb = oc_bench_machine("power")->switchboard;
+    ep_breaker(OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, 0U);
+    ep_breaker(OC_EP_ORDER_NONE, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, 9U);
+    ep_breaker(OC_EP_ORDER_OFF, OC_EP_ORDER_OFF, OC_EP_ORDER_ON, OC_EP_ORDER_ON, OC_EP_ORDER_OFF, 15U);
+    {
+        const OcEpStatus live = { .bus_hz_valid = true, .bus_hz = 59.73f,
+                                  .breaker = { OC_EP_BREAKER_CLOSED, OC_EP_BREAKER_CLOSING, OC_EP_BREAKER_OPEN,
+                                               OC_EP_BREAKER_CLOSED },
+                                  .shed = true, .overload = true, .load_valid = true, .load_kw = 2017.5f,
+                                  .event = { OC_EP_EVENT_NONE, OC_EP_EVENT_REFUSED, OC_EP_EVENT_REVERSE_POWER,
+                                             OC_EP_EVENT_OVERLOAD } };
+        const OcEpStatus dead = { .bus_hz_valid = true, .bus_hz = 0.0f,
+                                  .breaker = { OC_EP_BREAKER_OPEN, OC_EP_BREAKER_OPEN, OC_EP_BREAKER_NA,
+                                               OC_EP_BREAKER_NA },
+                                  .blackout = true, .load_valid = true, .load_kw = 0.0f,
+                                  .event = { OC_EP_EVENT_POLE_SLIP, OC_EP_EVENT_NONE, OC_EP_EVENT_NA,
+                                             OC_EP_EVENT_NA } };
+        ep_status(&live, msb->address);
+        ep_status(&dead, msb->address);
+        const OcEpGen driving = { .generator = 2U, .kw_valid = true, .kw = 903.5f, .slip_valid = true,
+                                  .slip_hz = -0.047f, .angle_valid = true, .angle_deg = 7.25f,
+                                  .close_permitted = true };
+        const OcEpGen motoring = { .generator = 4U, .kw_valid = true, .kw = -74.0f, .slip_valid = true,
+                                   .slip_hz = 31.5f, .angle_valid = true, .angle_deg = -179.5f };
+        ep_gen(&driving, msb->address);
+        ep_gen(&motoring, msb->address);
+    }
+
     /* The periods the bench and the controller really use. */
     const OcBenchConfig *c = &OC_BENCH_SINGLE;
     static OcLoop loop; /* large: keep it off the stack */
@@ -385,5 +469,7 @@ int main(void) {
     const OcVesselConfig *vessel = oc_bench_machine("vessel")->vessel; /* the machine vessel's bench, v0.6 */
     printf("cycle,OC_ME_STATUS,%u\n", (unsigned)vessel->status_period_ms);
     printf("cycle,OC_ME_BRIDGE,%u\n", (unsigned)vessel->bridge_period_ms);
+    printf("cycle,OC_EP_STATUS,%u\n", (unsigned)msb->status_period_ms); /* the machine power's switchboard, v0.7 */
+    printf("cycle,OC_EP_GEN,%u\n", (unsigned)msb->gen_period_ms);
     return 0;
 }

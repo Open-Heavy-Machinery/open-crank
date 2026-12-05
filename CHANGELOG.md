@@ -16,6 +16,15 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
   - Overload is reported; the load follows the frequency and its non-essential part can be shed.
 - **The machine `power`**: four generator sets of the SHUREI II on the switchboard `msb`. New profiles: the engine `aux4s` (the `d936la6` scaled to a 1,155 kVA generator, an Estimate) and the switchboard `msb` (new kind `switchboard`). The machine kind gains an optional `elec`, its `pump` became optional, and `operator_period_ms` may be 0 (no panel). In memory it runs with no device under test until the PMS (step 4); the scenario drives the breakers (`elec.gen1.close` … `elec.gen4.close`) and the load (`elec.essential_kw`, `elec.nonessential_kw`, `elec.shed`). Trace columns: `bus_hz`, `load_kw`, `blackout`, `overload`, `shed`, and `genN.kw`, `genN.breaker`, `genN.event`.
 - `tests/test_elec.c`, and 20 mutations.
+- **The switchboard on the bus** (v0.7 step 3): open-crank's power management interface, `OC_EP_*` (`opencrank/oc_ep_msgs.h`, in `portable/j1939`), not J1939's: no public source read gives the generator-set PGNs' resolutions.
+  - `OC_EP_BREAKER` (PGN `0xFF40`), from the PMS when it has an order: close or open each breaker, shed or restore the non-essential load, with a counter and the checksum of TSC1's SPN 4207.
+  - `OC_EP_STATUS` (`0xFF41`, every 100 ms): the bus frequency, each breaker's state and last event, blackout, shed, overload and the load.
+  - `OC_EP_GEN` (`0xFF42`, every 100 ms per generator, one step apart): each set's power, its slip and phase angle against the bus, and whether a close would be accepted now.
+  - In `docs/bus-interface.md`, with the bus load counted (34.1–40.5 % with TSC1 to each set every 20 ms), and in the DBC, with vectors and seven new DBC mutations.
+  - The switchboard in the bench (`sim/runtime/src/switchboard.c`), at `0x50`, refuses an order with a wrong checksum or a repeated counter, acts on each order once, and sends through its own link (`fault.link.switchboard.*`, `fault.switchboard_tx_lost`).
+  - The switchboard profile `msb` gains a section `bus` (address, periods), and the machine kind an optional `switchboard`.
+- **The overload trip** (v0.7 step 3): a load above `overload_pct` of the closed sets' rated kW for `overload_ms` opens the most loaded set's breaker (event `OVERLOAD`). The settings are Estimates: 102 % and 10 s. The design's example, 110 %, could never be reached: an `aux4s` at full fuel gives at most about 104 % of its generator's rating, and a larger load pulls the frequency down and the load with it.
+- `tests/test_oc_ep_msgs.c`, `tests/test_switchboard.c`, the overload trip in `tests/test_elec.c`, and 15 mutations.
 
 ### Changed
 

@@ -32,6 +32,10 @@ bench:
     value: null
     provenance: Choice
     note: No electrical plant (v0.7's machine power has one).
+  switchboard:
+    value: null
+    provenance: Choice
+    note: No switchboard on the bus.
   step_ms:
     value: 10
     provenance: Choice
