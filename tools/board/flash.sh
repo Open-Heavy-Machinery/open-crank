@@ -5,12 +5,14 @@
 # NUCLEO-G431KB through its ST-LINK: program, verify, reset. No CubeIDE and no
 # button.
 #
-# Usage: tools/board/flash.sh [demo|demo-claim|propulsion|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest] [--no-build]
+# Usage: tools/board/flash.sh [demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest] [--no-build]
 #   demo        the reference controller (default)
 #   demo-claim  the reference controller claiming its address (J1939-81), for
 #               the two-engine machines (bench.sh --machine twin)
 #   propulsion  the reference propulsion controller, for the machine vessel
 #               (bench.sh --machine vessel; v0.6)
+#   pms         the reference power management system, for the machine power
+#               (bench.sh --machine power; v0.7)
 #   echo        the round-trip echo for tools/can_rtt.py
 #   wirecheck   the Level 2 harness check (tools/board/wirecheck.py)
 #   ecu         the Level 2 reference engine ECU
@@ -30,7 +32,7 @@ app=demo
 build=1
 for arg in "$@"; do
     case $arg in
-        demo|demo-claim|propulsion|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest)  app=$arg ;;
+        demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest)  app=$arg ;;
         --no-build) build=0 ;;
         -h|--help)  sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)          echo "flash.sh: unknown argument '$arg'" >&2; exit 2 ;;

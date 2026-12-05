@@ -18,6 +18,7 @@ Python 3 standard library only.
 """
 import argparse
 import csv
+import json
 import os
 import re
 import sys
@@ -26,6 +27,7 @@ STEP_MS = 10            # the controller's step (portable/machine_ctrl)
 RTT_P99_MAX_MS = 5.0    # half a step: a round trip above this can move reactions by more than one step
 RTT_LOST_MAX = 0
 CPU_HZ = 170_000_000    # the demo's system clock (platforms/stm32g4/README.md)
+BITRATE = 250_000       # the bus (docs/bus-interface.md)
 
 SUMMARY = re.compile(r"^open-crank-accept: (PASS|FAIL|INVALID)\b.*?(\d+) late steps?")
 SUMMARY_COUNTS = re.compile(r"\((\d+) of (\d+) criteria(?: failed)?\)")
@@ -85,8 +87,9 @@ def read_scenario(path):
 
 
 # The controller's step whose worst time bench.sh reads: the machine
-# controller's mc_step, or the propulsion controller's pc_step (v0.6, vessel).
-STEP_FNS = ("mc_step", "pc_step")
+# controller's mc_step, the propulsion controller's pc_step (v0.6, vessel) or
+# the PMS's pms_step (v0.7, power).
+STEP_FNS = ("mc_step", "pc_step", "pms_step")
 
 
 def read_step(run_dir, name):
@@ -103,6 +106,28 @@ def read_step(run_dir, name):
         except OSError:
             continue
     return None, None
+
+
+def read_counters(run_dir, name):
+    """The PMS firmware's counters from <scenario>.pms_step.txt (power): name -> int or None."""
+    out = {}
+    try:
+        with open(os.path.join(run_dir, "%s.pms_step.txt" % name)) as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                if k in ("tx_queue_max", "tx_dropped", "rx_fifo_lost"):
+                    out[k] = int(v) if v.isdigit() else None
+    except OSError:
+        pass
+    return out
+
+
+def read_busload(run_dir, name):
+    try:
+        with open(os.path.join(run_dir, "%s.busload.json" % name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def fmt_us(cycles):
@@ -225,6 +250,37 @@ def main(argv):
                "after the scenario without halting the core. It is the worst observed time, not a proven bound, "
                "and it is not a criterion of BENCH OK." % (step_fn, step_fn, CPU_HZ // 1_000_000))
     out.append("")
+
+    # 2b. The PMS's counters and the bus load (power, v0.7)
+    loads = [(n, read_busload(args.run_dir, n), read_counters(args.run_dir, n)) for n in names]
+    loads = [x for x in loads if x[1] is not None or x[2]]
+    if loads:
+        out.append("## 2b. Bus load and the board's queues")
+        out.append("")
+        out.append("| Scenario | Frames/s | Bus load, mean (largest second) | With the intermission | "
+                   "TX queue max | TX dropped | RX FIFO lost |")
+        out.append("|---|---|---|---|---|---|---|")
+        for name, bl, cnt in loads:
+            def c(k):
+                v = cnt.get(k)
+                return "not read" if v is None else str(v)
+            for k in ("tx_dropped", "rx_fifo_lost"):
+                if cnt.get(k):
+                    problems.append("%s: %s %d" % (name, k, cnt[k]))
+            if bl is None:
+                out.append("| `%s` | not measured | | | %s | %s | %s |" % (
+                    name, c("tx_queue_max"), c("tx_dropped"), c("rx_fifo_lost")))
+                continue
+            out.append("| `%s` | %.1f | %.1f %% (%.1f %%) | %.1f %% (%.1f %%) | %s | %s | %s |" % (
+                name, bl["frames_per_s"], bl["load_pct_mean"], bl["load_pct_max_1s"],
+                bl["load_pct_mean_with_intermission"], bl["load_pct_max_1s_with_intermission"],
+                c("tx_queue_max"), c("tx_dropped"), c("rx_fifo_lost")))
+        out.append("")
+        out.append("Bus load: every frame of the scenario's candump log (the first second left out), each counted "
+                   "bit by bit with its stuff bits (tools/board/busload.py), over %d bit/s; the largest one-second "
+                   "window in brackets. A measurement, not a criterion of BENCH OK. A frame the board dropped "
+                   "(TX dropped) or could not receive (RX FIFO lost) is a problem." % BITRATE)
+        out.append("")
 
     out.append("## Verdict")
     out.append("")
