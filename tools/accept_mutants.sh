@@ -8,6 +8,10 @@
 # scenario with open-crank-accept-loop (the in-memory loop: deterministic,
 # fast, no vcan) and must fail the criteria listed with it.
 #
+# Level 2's scenarios (scenarios/l2) run too, with open-crank-l2-run: since
+# v0.8 their LV criteria grade the controller in the same run (the lever
+# steps, SR-36 and SR-37). In a failure list they read l2/<scenario>.
+#
 # Every mutant runs all the scenarios, without stopping at the first failure:
 # the full list says which criteria have teeth.
 #
@@ -36,6 +40,11 @@ SCENARIOS=()
 for criteria in "$WORK"/scenarios/*.accept.csv; do
     SCENARIOS+=("$(basename "$criteria" .accept.csv)")
 done
+L2_RUNNER="$WORK/build/open-crank-l2-run"
+L2_SCENARIOS=()
+for criteria in "$WORK"/scenarios/l2/*.accept.csv; do
+    L2_SCENARIOS+=("$(basename "$criteria" .accept.csv)")
+done
 if [[ ${#SCENARIOS[@]} -eq 0 ]]; then
     echo "no scenarios/*.accept.csv found" >&2
     exit 2
@@ -49,14 +58,18 @@ grade() {
     failed_list=""
     errors=""
     local name code ids
-    for name in "${SCENARIOS[@]}"; do
+    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}"; do
         code=0
-        "$RUNNER" "$WORK/scenarios/$name.csv" >"$WORK/$name.out" 2>&1 || code=$?
+        if [[ $name == l2/* ]]; then
+            "$L2_RUNNER" "$WORK/scenarios/$name.csv" --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
+        else
+            "$RUNNER" "$WORK/scenarios/$name.csv" >"$WORK/${name//\//_}.out" 2>&1 || code=$?
+        fi
         if [[ $code -ne 0 && $code -ne 1 ]]; then
             errors="$errors $name (exit $code)"
             continue
         fi
-        ids=$(sed -n 's/^FAIL  \([^ ]*\)  .*$/\1/p' "$WORK/$name.out" | tr '\n' ' ')
+        ids=$(sed -n 's/^FAIL  \([^ ]*\)  .*$/\1/p' "$WORK/${name//\//_}.out" | tr '\n' ' ')
         ids=${ids% }
         if [[ -n $ids ]]; then
             failed_ids="$failed_ids $ids"
@@ -158,7 +171,7 @@ mutate "controller: operator target not clamped to the governed range" $MC \
 mutate "controller: speed request not slew-limited" $MC \
     "c->requested_rpm += clampf(c->target_rpm - c->requested_rpm, -max_delta, max_delta);" \
     "c->requested_rpm = c->target_rpm; (void)max_delta;" \
-    accepted
+    "A3 H1"
 
 # One per link-fault scenario (open-crank v0.3).
 mutate "controller: EEC1 timeout multiplied by 5" $MC \
@@ -204,6 +217,25 @@ mutate "controller: its own DM1 sent only every 5 s" $MC \
 mutate "controller: its own DM1's SPN does not say which fault" $MC \
     "dm1.dtc[0].spn = MC_DM1_SPN_BASE + (uint32_t)c->fault;" "dm1.dtc[0].spn = MC_DM1_SPN_BASE;" \
     "F1"
+
+# v0.8: anti-stall, the pump ramp and the work speed, graded on Level 2's lever steps (SR-36, SR-37).
+mutate "controller: no anti-stall (SR-36)" $MC \
+    "const float as_target = c->as_engaged ? p->as_floor_pct : 100.0f;" "const float as_target = 100.0f;" \
+    "LV4"
+mutate "controller: no pump ramp (SR-36)" $MC \
+    "    if (hoist_pct > rise_max) {
+        hoist_pct = rise_max;
+    }" "    (void)rise_max;" \
+    "LV2 LV6"
+mutate "controller: no work speed (SR-36)" $MC \
+    "if (flow_asked && (c->target_rpm < p->work_rpm)) {" "if (false && flow_asked) {" \
+    "LV2 LV5"
+mutate "controller: the pump command above the lever (SR-37)" $MC \
+    "c->pump_cmd_pct = run ? hoist_pct : 0.0f;" "c->pump_cmd_pct = run ? (hoist_pct * 1.05f) : 0.0f;" \
+    "LV3"
+mutate "controller: the limit does not win over the lever (SR-37)" $MC \
+    "hoist_pct = c->pump_limit_eff_pct; /* the limit wins over the lever (SR-37) */" "(void)0;" \
+    "LV4"
 
 echo
 echo "$killed mutants killed, $accepted accepted survivors, $problems problems"

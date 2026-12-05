@@ -4,9 +4,30 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 
 ## Unreleased
 
+Level 1 governs Level 2 (v0.8): a machine controller and an engine ECU, each a device under test, in one loop. The reference controller gains anti-stall: on a hoist lever step at low speed, `v0.7.0`'s controller let the `d936la6` fall to 278–370 rpm and stopped in FAULT; it now holds 747 rpm at 750, 887–899 at 1000 and 1414–1422 at 1500. On the board it runs as its own process on `can0`, governing the reference ECU on the NUCLEO-G431KB (74 of 74 criteria; [docs/measurements/2026-12-05-v08-board/](docs/measurements/2026-12-05-v08-board/)). All four exit criteria of v0.8 are met.
+
+### Added
+
+- **The external-controller mode** (v0.8 step 1): the Level 2 loop with the controller and the ECU each internal or external (`oc_l2_loop_init_modes()`). In memory both stay internal and deterministic, and the frames that stay inside the loop still reach the oracle (`oc_l2_loop_monitor()`). `open-crank-l2-run --can <iface>` runs the ECU in memory against `open-crank-mc` as another process; `open-crank-hil --external-mc` runs the board loop with `open-crank-mc` on `can0`. A run where the controller sent nothing gets no verdict. `tools/l2_vcan_check.sh` checks that two processes share one interface, and `tools/accept_vcan.sh` runs `scenarios/l2` in this mode.
+- **The reference controller's anti-stall** (v0.8 step 2, `portable/machine_ctrl`):
+  - when its own speed request exceeds EEC1's speed by more than `as_on_rpm` (120) with the pump commanded, the pump's limit falls at 300 %/s towards 20 %, and recovers at 20 %/s below `as_off_rpm` (40);
+  - a power cap: the engine's full-load torque at its speed over the pump's torque at relief (743 Nm). It never binds on `single`, and a unit test makes it bind;
+  - the pump command rises at most 50 %/s and falls at once;
+  - while the lever asks for flow, the speed request is at least `work_rpm` (1000), as a crane's control raises the diesel's speed with its pumps;
+  - the lowest limit (limp-home, anti-stall, the power cap) wins over the lever. FAULT stall stays as the last resort, and there is no new DTC.
+- **Level 1 criteria in the Level 2 loop** (v0.8 step 3): the lever steps `scenarios/l2/lever_step_750_250`, `_750_300`, `_1000_300` and `_1500_300`, graded in one run by the ECU's criteria and by the controller's (`LV1`–`LV6`), read from its frames. Six new Level 2 observables (the pump command, the lever, their difference, the speed request, the deficit, the controller's red lamp). SR-36 (a lever step does not stall the engine) and SR-37 (the pump command never above the lever) in [docs/safety.md](docs/safety.md).
+- `tools/board/hilrun.py --mc`: the board loop with `open-crank-mc` as its own process, the TSC1 period measured on the bus from `candump`, and the Tang's USB hubs in `meta.txt` (F-23).
+- Nine mutations in `tools/mutation_check.sh` (194 in all) and five acceptance mutants in `tools/accept_mutants.sh`, which now also grades the Level 2 scenarios (24 killed).
+
 ### Changed
 
+- **Every scenario with a hoist lever step changes its trace** (18 of them: `single`'s eight, `twin`'s four, `mixed`'s three, one in each conflict machine, and Level 2's `hoist_step`), because the pump command now ramps at 50 %/s. The acceptance windows that timed the pump's step moved with it. Every trace with no lever step is byte-identical to `v0.7.0`'s, `vessel` and `power` among them.
+- [docs/bus-interface.md](docs/bus-interface.md) states the engine ECUs' torque reporting as a known limit (F-99): the reference ECU reports its governor's fuel share in SPN 512 and 513, the simulated one torque over the reference torque.
 - **DEV-001 covers `pms_ctrl`'s three public functions** (`pms_init`, `pms_handle_frame`, `pms_step`; rule 8.7), approved by the maintainer on 2026-12-05. They were already in the baseline and the table; only the deviation's status line changes.
+
+### Known limitations
+
+- **F-101:** in the Level 2 loop, the reference ECU's governor and the bridge's 30-step delay go into a limit cycle at low speed under a heavy pump load (at 750 rpm above about 410 Nm), with no controller law. The Level 1 SIL is stable. The controller's work speed keeps the lever steps out of it; changing `portable/engine_ecu` was not in v0.8.
 
 ## v0.7.0: Electrical plant and power management (2026-12-05)
 

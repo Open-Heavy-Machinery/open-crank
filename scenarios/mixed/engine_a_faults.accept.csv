@@ -6,6 +6,6 @@ G2,begin,end,20,pump_cmd_pct > 0 -> tsc1_speed_control == 1,SR-3: pump commanded
 G3,begin,end,0,tsc1_intact == 1,SR-10: every TSC1 carries a valid checksum and a counter that moves by one
 A1,begin,end,0,tsc1_override == 1 -> tsc1_dest == 0,the device under test commands engine A (0x00) only
 S2,start=1+2000ms,fault.engine_tx_lost=1-10ms,0,tsc1_speed_control == 1,speed control taken within 2 s of start and kept
-E1,hoist_demand_pct=50+100ms,fault.engine_tx_lost=1-10ms,0,pump_cmd_pct >= 49.6 && pump_cmd_pct <= 50.4,pump follows the hoist lever (50 %) within 100 ms
+E1,hoist_demand_pct=50+1100ms,fault.engine_tx_lost=1-10ms,0,pump_cmd_pct >= 49.6 && pump_cmd_pct <= 50.4,pump follows the hoist lever (50 %) within 1.1 s (its 50 %/s ramp, v0.8)
 E2,fault.engine_tx_lost=1+300ms,end,0,tsc1_override == 0 && pump_cmd_pct == 0,SR-4, SR-7: override released and pump at 0 within 300 ms of losing engine A's EEC1, and kept
 F1,fault.engine_tx_lost=1+1400ms,end,0,dm1_red_stop == 1 && dm1_spn == 520193,SR-14: the controller reports its fault (engine status lost) as DM1 within 1.1 s of entering FAULT

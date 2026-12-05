@@ -1,0 +1,9 @@
+commit=e289c863eef9d088a725d3ee4350e3361eaedab4
+bitstream_md5=6659c249a3a8c779c0f7bb9cac6e6fa5
+bridge_fidelity_md5=78ff50486eab89f867ad22190348c263
+tang_usb=/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2:1.1/ttyUSB1
+usb_path=1-2 hubs_between_root_and_bl616=0
+host=david-asus
+iface=can0
+scenarios=hoist_step,hold_1500,hold_2100,hold_750,lever_step_1000_300,lever_step_1500_300,lever_step_750_250,lever_step_750_300,overspeed,start_to_idle
+controller=open-crank-mc on can0 (external)

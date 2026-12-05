@@ -23,6 +23,7 @@ typedef struct {
     bool engine_sends;         /* EEC1 on the bus */
     bool engine_speed_na;      /* EEC1 sent, speed "not available" */
     bool engine_honours;       /* reports the controller in SPN 1483 when asked */
+    bool engine_follows;       /* its speed is the last TSC1's request (an ideal governor; v0.8's anti-stall sees no deficit) */
     bool operator_sends;
     float target_rpm;
     float hoist_pct;
@@ -42,6 +43,7 @@ static void h_init(Harness *h, uint32_t start_ms) {
     h->engine_sends = true;
     h->engine_speed_na = false;
     h->engine_honours = true;
+    h->engine_follows = false;
     h->operator_sends = true;
     h->target_rpm = 1500.0f;
     h->hoist_pct = 0.0f;
@@ -57,6 +59,9 @@ static void h_tick(Harness *h) {
     J1939Frame f;
     if (h->engine_sends) {
         const bool in_control = h->engine_honours && h->tsc1.override_mode == J1939_OVERRIDE_SPEED;
+        if (h->engine_follows && in_control) {
+            h->engine_rpm = h->tsc1.requested_speed_rpm;
+        }
         const J1939Eec1 e = { 0, true, 10.0f, true, 10.0f, !h->engine_speed_na, h->engine_rpm,
                               in_control ? P->source_address : J1939_ADDR_ENGINE_1 };
         j1939_encode_eec1(&e, J1939_ADDR_ENGINE_1, &f);
@@ -171,6 +176,8 @@ static void test_hoist_only_in_run(void) {
     h_run(&h, 200U);
     CHECK(h.pump.displacement_pct == 0.0f);
     h_to_run(&h);
+    h.engine_follows = true;
+    h_run(&h, 1300U); /* 60 % at the 50 %/s ramp (v0.8) */
     CHECK_NEAR(h.pump.displacement_pct, 60.0, 0.4);
     h.engine_sends = false;
     h_run(&h, 500U);
@@ -333,6 +340,7 @@ static void test_limp_home(void) {
     Harness h;
     h_init(&h, 0U);
     h_to_run(&h);
+    h.engine_follows = true;
     h.hoist_pct = 85.0f;
     h_run(&h, 3000U); /* at 1500 rpm, pump 85 % */
     CHECK_NEAR(h.mc.requested_rpm, 1500.0, 0.01);
@@ -359,6 +367,8 @@ static void test_limp_home(void) {
     CHECK(h.pump.displacement_pct == 0.0f);
     h.hoist_pct = 85.0f;
     h_run(&h, 20U);
+    CHECK(h.pump.displacement_pct > 0.0f && h.pump.displacement_pct < 2.0f); /* the 50 %/s ramp (v0.8) */
+    h_run(&h, 1100U);
     CHECK_NEAR(h.pump.displacement_pct, P->limp_pump_pct, 0.4);
 
     /* The lamp goes off: back to the operator's values, ramped, on its own. */
@@ -479,6 +489,164 @@ static void test_time_wraps(void) {
     CHECK(h.mc.fault == MC_FAULT_ENGINE_STATUS_LOST);
 }
 
+/* ---- v0.8: anti-stall, power cap, ramp, work speed ------------------------------------------ */
+
+/* Brings the controller to RUN at 1500 rpm with the lever at @p lever, the engine following, the
+ * pump at the lever after its ramp. */
+static void h_working(Harness *h, float lever) {
+    h_init(h, 0U);
+    h_to_run(h);
+    h->engine_follows = true;
+    h->hoist_pct = lever;
+    h_run(h, 4000U);
+    CHECK_NEAR(h->mc.requested_rpm, 1500.0, 0.01);
+    CHECK_NEAR(h->pump.displacement_pct, lever, 0.4);
+}
+
+/* SR-36 */
+/* A deficit above as_on_rpm lowers the pump to the floor at as_down; within the hysteresis it
+ * stays; below as_off_rpm it recovers at as_up, back to the lever. */
+static void test_anti_stall(void) {
+    Harness h;
+    h_working(&h, 100.0f);
+    CHECK(!h.mc.as_engaged);
+    h.engine_follows = false;
+    h.engine_rpm = 1500.0f - P->as_on_rpm + 1.0f; /* just inside the hysteresis: not engaged */
+    h_run(&h, 200U);
+    CHECK(!h.mc.as_engaged);
+    CHECK_NEAR(h.pump.displacement_pct, 100.0, 0.4);
+    h.engine_rpm = 1500.0f - P->as_on_rpm - 10.0f;
+    h_run(&h, 20U); /* the first step sees the deficit, the next one sends a lower command */
+    CHECK(h.mc.as_engaged);
+    CHECK(h.pump.displacement_pct < 100.0f);
+    h_run(&h, 80U); /* 100 ms in: down by as_down * 0.1 */
+    CHECK_NEAR(h.pump.displacement_pct, 100.0 - P->as_down_pct_per_s * 0.1, 3.5);
+    h_run(&h, 400U);
+    CHECK_NEAR(h.pump.displacement_pct, P->as_floor_pct, 0.4);
+    h.engine_rpm = 1500.0f - (P->as_on_rpm + P->as_off_rpm) / 2.0f; /* within the hysteresis */
+    h_run(&h, 1000U);
+    CHECK(h.mc.as_engaged);
+    CHECK_NEAR(h.pump.displacement_pct, P->as_floor_pct, 0.4);
+    h.engine_rpm = 1500.0f - P->as_off_rpm + 10.0f; /* released */
+    h_run(&h, 1000U);
+    CHECK(!h.mc.as_engaged);
+    CHECK_NEAR(h.pump.displacement_pct, P->as_floor_pct + P->as_up_pct_per_s * 1.0, 0.8);
+    h_run(&h, 4000U);
+    CHECK_NEAR(h.pump.displacement_pct, 100.0, 0.4);
+    CHECK(h.mc.state == MC_STATE_RUN);
+}
+
+/* Anti-stall unloads a pump: with the pump at 0 a deficit (a speed raise) does not engage it. */
+static void test_anti_stall_needs_a_pump(void) {
+    Harness h;
+    h_init(&h, 0U);
+    h_to_run(&h); /* the engine at 750 while the request climbs to 1500: a deficit of up to 750 rpm */
+    h_run(&h, 2000U);
+    CHECK(h.mc.requested_rpm - h.engine_rpm > P->as_on_rpm);
+    CHECK(!h.mc.as_engaged);
+    CHECK_NEAR(h.mc.as_limit_pct, 100.0, 0.01);
+}
+
+/* The power cap (WO 2013/007120): with the reference pump and engine it never binds from 600 rpm up;
+ * with a pump that can absorb more than the engine gives, it does (F-93: a test where it acts). */
+static void test_power_cap(void) {
+    Harness h;
+    for (float rpm = 600.0f; rpm <= 2300.0f; rpm += 50.0f) {
+        h_working(&h, 0.0f);
+        h.engine_follows = false;
+        h.engine_rpm = rpm;
+        h_run(&h, 20U);
+        CHECK(h.mc.power_cap_pct >= 100.0f);
+    }
+    static McParams big;
+    big = MC_DEFAULT_PARAMS;
+    big.pump_full_torque_nm = 1900.0f; /* at 1500 rpm the engine gives 1408 Nm: 74.1 % */
+    h_init(&h, 0U);
+    h.mc.p = &big;
+    h_to_run(&h);
+    h.engine_follows = true;
+    h.hoist_pct = 100.0f;
+    h_run(&h, 4000U);
+    CHECK_NEAR(h.mc.power_cap_pct, 100.0 * 1408.0 / 1900.0, 0.1);
+    CHECK_NEAR(h.pump.displacement_pct, 100.0 * 1408.0 / 1900.0, 0.4);
+    CHECK(!h.mc.as_engaged);
+    big.pump_full_torque_nm = 1900.0f;
+    h.engine_follows = false;
+    h.engine_rpm = 2200.0f; /* beyond the last point: flat, 1090 Nm */
+    h_run(&h, 20U);
+    CHECK_NEAR(h.mc.power_cap_pct, 100.0 * 1090.0 / 1900.0, 0.1);
+    h.engine_rpm = 500.0f; /* below the first: 950 Nm */
+    h_run(&h, 20U);
+    CHECK_NEAR(h.mc.power_cap_pct, 100.0 * 950.0 / 1900.0, 0.1);
+    h.engine_rpm = 1000.0f; /* on a point */
+    h_run(&h, 20U);
+    CHECK_NEAR(h.mc.power_cap_pct, 100.0 * 1280.0 / 1900.0, 0.1);
+}
+
+/* SR-36 */
+/* The pump command rises at pump_rate_pct_per_s and falls at once. */
+static void test_pump_ramp(void) {
+    Harness h;
+    h_working(&h, 0.0f);
+    h.hoist_pct = 100.0f;
+    float last = 0.0f;
+    for (int i = 0; i < 100; i++) { /* 1 s */
+        h_run(&h, 10U);
+        CHECK(h.pump.displacement_pct - last <= P->pump_rate_pct_per_s * 0.01f + 0.4f);
+        last = h.pump.displacement_pct;
+    }
+    CHECK_NEAR(h.pump.displacement_pct, P->pump_rate_pct_per_s * 1.0, 1.0);
+    h_run(&h, 2000U);
+    CHECK_NEAR(h.pump.displacement_pct, 100.0, 0.4);
+    h.hoist_pct = 10.0f;
+    h_run(&h, 20U);
+    CHECK_NEAR(h.pump.displacement_pct, 10.0, 0.4);
+}
+
+/* SR-37 */
+/* The pump command never exceeds the lever, whatever the speed does. */
+static void test_pump_never_above_lever(void) {
+    Harness h;
+    h_init(&h, 0U);
+    h_to_run(&h);
+    uint32_t seed = 12345U;
+    int above = 0;
+    for (int i = 0; i < 3000; i++) { /* 30 s */
+        seed = seed * 1103515245U + 12345U;
+        if ((i % 50) == 0) {
+            h.hoist_pct = (float)((seed >> 16) % 101U);
+        }
+        h.engine_rpm = h.mc.requested_rpm - (float)((seed >> 8) % 300U);
+        h_tick(&h);
+        above += h.pump.displacement_pct > h.hoist_pct + 0.4f;
+    }
+    CHECK(above == 0);
+    CHECK(h.mc.state == MC_STATE_RUN);
+}
+
+/* SR-36 */
+/* Work speed: while the lever asks for flow, at least work_rpm; back to the operator's when released. */
+static void test_work_speed(void) {
+    Harness h;
+    h_init(&h, 0U);
+    h.target_rpm = 750.0f;
+    h_to_run(&h);
+    h.engine_follows = true;
+    h_run(&h, 1000U);
+    CHECK_NEAR(h.mc.requested_rpm, 750.0, 0.01);
+    h.hoist_pct = 50.0f;
+    h_run(&h, 1000U);
+    CHECK_NEAR(h.mc.target_rpm, P->work_rpm, 0.01);
+    CHECK_NEAR(h.mc.requested_rpm, P->work_rpm, 0.01);
+    h.hoist_pct = 0.0f;
+    h_run(&h, 1000U);
+    CHECK_NEAR(h.mc.requested_rpm, 750.0, 0.01);
+    h.target_rpm = 1800.0f; /* above work_rpm: the operator's */
+    h.hoist_pct = 50.0f;
+    h_run(&h, 3000U);
+    CHECK_NEAR(h.mc.requested_rpm, 1800.0, 0.01);
+}
+
 int main(void) {
     RUN_TEST(test_waits_for_engine);
     RUN_TEST(test_run_after_confirmation);
@@ -496,5 +664,11 @@ int main(void) {
     RUN_TEST(test_operator_timeout);
     RUN_TEST(test_time_wraps);
     RUN_TEST(test_own_dm1);
+    RUN_TEST(test_anti_stall);
+    RUN_TEST(test_anti_stall_needs_a_pump);
+    RUN_TEST(test_power_cap);
+    RUN_TEST(test_pump_ramp);
+    RUN_TEST(test_pump_never_above_lever);
+    RUN_TEST(test_work_speed);
     return check_report();
 }

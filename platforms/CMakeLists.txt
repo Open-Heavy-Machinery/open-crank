@@ -13,6 +13,10 @@ target_link_libraries(open-crank-accept-loop PRIVATE opencrank_sim opencrank_acc
 
 # Linux SocketCAN: the SIL executables, paced by the wall clock.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # open-crank-l2-run --can: the machine controller as another process on the bus (v0.8).
+    target_compile_definitions(open-crank-l2-run PRIVATE OC_HAVE_SOCKETCAN)
+    target_link_libraries(open-crank-l2-run PRIVATE opentick::host)
+
     add_executable(open-crank-sil linux-socketcan/sil_main.c linux-socketcan/frames_sock.c)
     target_link_libraries(open-crank-sil PRIVATE opencrank_sim opentick::host)
 

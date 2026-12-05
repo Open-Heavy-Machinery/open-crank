@@ -27,6 +27,15 @@
  * controller puts on the bus (TSC1, its DM1) are what oc_l2_loop_step()
  * returns. The machine side is the same code in both modes.
  *
+ * With an external controller (v0.8; oc_l2_loop_init_modes(): open-crank-mc
+ * on vcan0 with open-crank-l2-run --can, or on can0 with open-crank-hil
+ * --external-mc) the controller's half of 4 is left out: the operator panel's
+ * frame goes onto the bus (oc_l2_loop_step() returns it), and the controller's
+ * TSC1 and OC_PUMP_CMD come back through oc_l2_loop_rx(): TSC1 to the ECU in
+ * memory at its next step, the pump command to the pump. The four modes are
+ * the controller internal or external by the ECU internal or external; in
+ * memory both stay internal, the deterministic loop.
+ *
  * The bridge's crank output follows its gateware (open-tick rotary.v): tooth i
  * of a revolution begins where the top 32 bits of the accumulator, less
  * crank_offset, reach ceil(i * 2^31 / 60); the cam where they reach cam_start.
@@ -50,6 +59,9 @@
 
 /** @brief The reference board's HSI against a host clock (F-22 in the project's notes; WIRING-L2.md). */
 #define OC_L2_HSI_BIAS_DEFAULT (-2658e-6)
+
+/** @brief Frames a step can exchange inside the loop: the operator's, and the controller's four. */
+#define OC_L2_MONITOR 8U
 
 /** @brief Captures in flight to the plant, at most. */
 #define OC_L2_CAPTURES 64U
@@ -133,7 +145,11 @@ typedef struct {
 
     /* With an external ECU (a hard run). */
     bool external_ecu;
-    OtkCanQueue to_bus;       /**< the controller's frames for the bus (TSC1, its DM1), returned by the step */
+    /* With an external controller (v0.8): another process on the bus. */
+    bool external_mc;
+    uint32_t mc_frames;       /**< frames received from the controller's address (external controller) */
+    OtkCanFrame monitor[OC_L2_MONITOR]; /**< this step's bus frames that stayed inside the loop (oc_l2_loop_monitor()) */
+    size_t n_monitor;
     uint32_t capture_lag_max; /**< the most steps between a capture's start and the step it was handed in */
 
     /* For the jitter budget: every counted injection after the first second of FULL sync. */
@@ -155,6 +171,14 @@ void oc_l2_loop_init(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *s
 void oc_l2_loop_init_external(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *scenario);
 
 /**
+ * @brief The loop in one of its four modes (v0.8): the ECU and the machine
+ *        controller each in memory or on the bus. Both false is
+ *        oc_l2_loop_init(); @p external_ecu alone is oc_l2_loop_init_external().
+ */
+void oc_l2_loop_init_modes(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *scenario, bool external_ecu,
+                           bool external_mc);
+
+/**
  * @brief An injection the bridge captured (external ECU): @p start_tick in
  *        bridge ticks from the beginning of step 0, @p width_ticks, on capture
  *        channel @p channel (0-5). It reaches the plant at the next step; it is
@@ -164,7 +188,12 @@ void oc_l2_loop_init_external(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcSc
  */
 bool oc_l2_loop_capture(OcL2Loop *l, unsigned channel, uint64_t start_tick, uint32_t width_ticks);
 
-/** @brief A frame from the bus (external ECU): to the controller at its next step; an EEC1 also gives ecu_rpm. */
+/**
+ * @brief A frame from the bus. With the controller in memory: to the controller
+ *        at its next step. With an external controller: OC_PUMP_CMD to the
+ *        pump, and with the ECU in memory every frame to the ECU at its next
+ *        step (it takes TSC1). With an external ECU its EEC1 also gives ecu_rpm.
+ */
 void oc_l2_loop_rx(OcL2Loop *l, const OtkCanFrame *f);
 
 /** @brief Keeps every injection's start error in @p buf (up to @p cap) for the jitter budget. */
@@ -172,10 +201,22 @@ void oc_l2_loop_keep_errors(OcL2Loop *l, double *buf, size_t cap);
 
 /**
  * @brief One 1 ms step. Returns in @p ecu_tx, at most @p cap, the frames the
- *        ECU sent this step (EEC1); with an external ECU, the frames the
- *        controller sends on the bus this step (TSC1, its DM1).
+ *        loop puts on the bus this step: the ECU's in memory (EEC1); the
+ *        controller's in memory with an external ECU (TSC1, its DM1); the
+ *        operator panel's with an external controller (OC_OPERATOR). Every
+ *        frame is sent on a step that is a multiple of 10 ms.
  */
 size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap);
+
+/**
+ * @brief The frames of the last step that would be on a bus but stayed inside
+ *        the loop, so that the oracle can read them (v0.8, the Level 1
+ *        criteria): the operator's with the controller in memory, the
+ *        controller's OC_PUMP_CMD, and its TSC1 and DM1 with the ECU in
+ *        memory too. Frames the step returned, or that come from the bus, are
+ *        not repeated here. Copies at most @p cap.
+ */
+size_t oc_l2_loop_monitor(const OcL2Loop *l, OtkCanFrame *out, size_t cap);
 
 /** @brief True once the scenario's `end` is reached. */
 bool oc_l2_loop_done(const OcL2Loop *l);

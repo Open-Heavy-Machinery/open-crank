@@ -211,6 +211,15 @@ The power management system for the machine `power` ([safety.md](safety.md), SR-
 | `limp_rpm` | 1200 rpm | Choice (David, 2026-11-25) | Limp-home on the engine's amber lamp: requested speed at most this. Reached at the slew limit. |
 | `limp_pump_pct` | 50 % | Choice (David, 2026-11-25) | Limp-home: pump command at most this. |
 | `limp_pump_rate_pct_per_s` | 100 %/s | Choice | How fast the pump limit moves into and out of limp-home: 85 % to 50 % in 0.35 s, no step. |
+| `work_rpm` | 1000 rpm | Choice (David, 2026-12-05) | v0.8: while the hoist lever asks for flow, the speed request is at least this, as a crane's control raises the diesel's speed with the pumps (LTM 1130-5.1, LICCON). The lowest speed at which the Level 2 loop holds the pump's full 743 Nm: below it the reference ECU's governor and the bridge's delay go into a limit cycle (F-101). |
+| `pump_rate_pct_per_s` | 50 %/s | Choice | v0.8: the pump command rises at most this fast, and falls at once. Full flow in 2 s. Swept on the lever steps: at 100 %/s the 1000 rpm steps still stall; at 50 %/s they dip to 887–906 rpm, and the dip at 1500 rpm (86 rpm) stays under `as_on_rpm`. |
+| `as_on_rpm` | 120 rpm | Choice | v0.8 anti-stall: engaged when the request exceeds EEC1's speed by more than this, with the pump commanded. Above the ramp's dip at 1000 and 1500 rpm, so the limit engages only where it must (SR-36). |
+| `as_off_rpm` | 40 rpm | Choice | Released below this deficit: 80 rpm of hysteresis. |
+| `as_down_pct_per_s` | 300 %/s | Choice | The anti-stall limit falls from 100 % to its floor in about 0.27 s, within the turbocharger's lag (`boost_tau_s` 1.2 s). |
+| `as_up_pct_per_s` | 20 %/s | Choice | It recovers as boost builds; with the work speed, the 750 rpm steps reach full flow in 4.5–5.4 s in the Level 2 loop. |
+| `as_floor_pct` | 20 % | Choice | Some flow is always kept. |
+| `pump_full_torque_nm` | 743 Nm | Derived | The hoist pump at full displacement and relief: 140 cm³ × 300 bar / (2π × 0.90) (`profiles/loads/hoist.yml`). The power cap's denominator; the pressure is not on the bus, so the worst case. |
+| `full_load_rpm`, `full_load_nm` | 600–2100 rpm, 950–1450 Nm (six points) | Derived | The `d936la6`'s full-load brake torque (`profiles/engines/d936la6.yml`), copied into the controller for the power cap. Over 743 Nm it is above 100 % at every speed from 600 rpm, so the cap never binds on `single`. |
 | watchdog timeout (`OC_WDG_TIMEOUT_MS`, reference board) | 100 ms | Choice | 10 control periods. Below the engine's 200 ms request timeout, so a hung controller is restarted before its last TSC1 would expire on its own. LSI 32 kHz / 32, reload 99 (`platforms/stm32g4/board/watchdog.c`). |
 | `running_rpm` | 600 rpm | Choice | Between the ECU's running threshold (500) and low idle (750). |
 | `stall_rpm` | 400 rpm | Choice | Above the ECU's own stall threshold (300), so the controller notices first. |

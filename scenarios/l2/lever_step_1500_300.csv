@@ -1,0 +1,16 @@
+# Level 2 and Level 1 in one run (v0.8): at 1500 rpm, with 300 bar on the
+# hook, the operator pulls the hoist lever from 0 to 100 % at once, brings it
+# back to 50 % at 15 s and releases it at 18 s. The control: the anti-stall
+# limit does not engage, and the pump follows the lever after its ramp. The
+# lever at 50 % shows the pump command against a lever that is neither 0 nor
+# 100 % (SR-37).
+time_s,signal,value
+0.0,key_on,1
+0.0,target_rpm,1500
+0.0,hoist_load_bar,300
+0.5,start,1
+3.0,start,0
+8.0,hoist_demand_pct,100
+15.0,hoist_demand_pct,50
+18.0,hoist_demand_pct,0
+25.0,end,0

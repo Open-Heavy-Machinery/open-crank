@@ -86,6 +86,9 @@ typedef enum {
 } McFault;
 
 /** @brief Controller configuration. Provenance: docs/parameters.md. */
+/** @brief Points of the engine's full-load curve in McParams (the power cap). */
+#define MC_FULL_LOAD_POINTS 6U
+
 typedef struct {
     uint8_t source_address;
     uint8_t engine_address;
@@ -105,6 +108,17 @@ typedef struct {
     bool address_claiming;          /**< J1939-81: claim source_address and follow the engine by NAME */
     uint64_t name;                  /**< this controller's NAME (address_claiming) */
     uint64_t engine_name;           /**< its engine's NAME (address_claiming); engine_address is then unused */
+    /* v0.8: the pump is limited so that the engine does not stall (docs/safety.md, SR-36, SR-37). */
+    float work_rpm;                 /**< while the lever asks for flow, the speed request is at least this (0: off) */
+    float as_on_rpm;                /**< anti-stall: engaged when the request exceeds EEC1's speed by more than this */
+    float as_off_rpm;               /**< anti-stall: released when the deficit falls below this (hysteresis) */
+    float as_down_pct_per_s;        /**< anti-stall: how fast its limit falls while engaged */
+    float as_up_pct_per_s;          /**< anti-stall: how fast its limit recovers once released */
+    float as_floor_pct;             /**< anti-stall: the lowest its limit goes */
+    float pump_rate_pct_per_s;      /**< the pump command rises at most this fast (falls at once) */
+    float pump_full_torque_nm;      /**< the pump's torque at full displacement and relief pressure (power cap) */
+    float full_load_rpm[MC_FULL_LOAD_POINTS]; /**< the engine's full-load curve: speeds, rising */
+    float full_load_nm[MC_FULL_LOAD_POINTS];  /**< brake torque at each speed (power cap) */
 } McParams;
 
 /** @brief The reference configuration; address_claiming off (the machine `single`, Level 2). */
@@ -143,7 +157,11 @@ typedef struct {
     J1939BamRx engine_bam;  /**< the engine's multi-packet DM1 (BAM) */
     bool engine_red_stop;   /**< the engine's last DM1 shows the red stop lamp */
     bool engine_amber;      /**< the engine's last DM1 shows the amber warning lamp: limp-home */
-    float pump_limit_pct;   /**< pump command limit: 100, or moving towards limp_pump_pct */
+    float pump_limit_pct;   /**< limp-home's pump limit: 100, or moving towards limp_pump_pct */
+    bool as_engaged;        /**< anti-stall engaged (the speed deficit above as_on_rpm with the pump commanded, not yet below as_off_rpm) */
+    float as_limit_pct;     /**< anti-stall's pump limit: 100, or moving towards as_floor_pct */
+    float power_cap_pct;    /**< the power cap at the engine's last speed: may be above 100 */
+    float pump_limit_eff_pct; /**< the limit applied: the lowest of limp-home, anti-stall and the power cap */
 
     bool dm1_sent;   /**< this controller's DM1 has been sent at least once */
     uint32_t dm1_ms; /**< when it was last sent */
