@@ -55,6 +55,7 @@ tools/board/reset.sh          # resets the board, as the reset button does
 - `flash.sh echo` programs the round-trip echo instead. `--no-build` programs what is already built.
 - `flash.sh demo-claim` (v0.5) programs `oc-stm32g4-demo-claim`, the reference controller built with `OC_MC_ADDRESS_CLAIMING`. It claims `0x27` and follows its engine by NAME (J1939-81), as the two-engine machines (`twin`, `mixed`, …) expect. `oc-stm32g4-demo` does not claim, as the machine `single` expects.
 - `flash.sh propulsion` (v0.6) programs `oc-stm32g4-propulsion`, the reference propulsion controller (`portable/propulsion_ctrl`) for the machine `vessel`: it follows the bridge lever (OC_ME_BRIDGE) and sends OC_ME_TELEGRAPH to the two-stroke engine.
+- `flash.sh pms` (v0.7) programs `oc-stm32g4-pms`, the reference power management system (`portable/pms_ctrl`) for the machine `power`: it sends TSC1 to the four generator sets (two per 10 ms step, each set every 20 ms) and OC_EP_BREAKER to the switchboard. `pms_step` returns up to four frames and the FDCAN has three transmit buffers, so the frames wait in a queue of the firmware's own (eight frames) and go into the buffers as they free, in order; the loop never blocks. The firmware counts the queue's deepest point (`tx_queue_max`), frames lost because it was full (`tx_dropped`) and frames the FDCAN lost because RX FIFO 0 was full (`rx_fifo_lost`).
 - Programming and reset go through the Nucleo's on-board ST-LINK with OpenOCD (`interface/stlink.cfg`, `target/stm32g4x.cfg`); the reset is a system reset over SWD, no wire to add.
 
 Or by hand, with the pinned toolchain first on `PATH`:
@@ -147,6 +148,8 @@ It writes, per speed, the captures (`captures_<rpm>rpm.csv`, one row per injecti
 
 **`--machine vessel`** (v0.6) programs `oc-stm32g4-propulsion` and runs the nine scenarios of `scenarios/vessel/`, reported as `vessel/<name>`. The alive check waits for its OC_ME_TELEGRAPH (`0x0CFF3027`), which it sends every 100 ms from the start. After each scenario the script reads `pc_step_cycles_max`, the worst observed `pc_step`, instead of `mc_step_cycles_max`. The vessel's scenarios last up to 110 s, (745 s in all), so a full run takes about 13 minutes. Its reactions have no reference either.
 
+**`--machine power`** (v0.7) programs `oc-stm32g4-pms` and runs the seven scenarios of `scenarios/power/`, reported as `power/<name>`. The alive check waits for its TSC1 to set 1 (`0x0C000027`), which it sends from its first step. After each scenario the script reads `pms_step_cycles_max` and the firmware's three counters, and measures the scenario's bus load: `candump -L` records the bus while the scenario runs, and [`tools/board/busload.py`](../../tools/board/busload.py) counts every frame bit by bit (stuff bits included) and gives the mean and the largest one-second load. `report.md` adds a table of them; a frame the board dropped or lost is a problem. **The CAN interface's transmit queue must hold 32 frames or more** (`sudo ip link set can0 txqueuelen 64`; the default is 10): the bench sends up to 17 frames in one step, and a shorter queue loses the rest at the source. The script refuses to start otherwise. The scenarios last up to 140 s (705 s in all), so a full run takes about 13 minutes.
+
 Exit 0 **BENCH OK**, 1 the bench does not match (the report lists why), 2 the PC or the CAN interface is not ready. A full run takes about 5 minutes with the fifteen scenarios. On the reference bench, on v0.3.1's code (`7a8dccb`, 2026-11-25): BENCH OK; round trip 0 lost, p99 1.900 ms; fifteen PASS, 0 late steps, every reaction within one step of the reference. Earlier, on v0.2.2's commit (2026-11-24): BENCH OK; round trip 0 lost, p99 1.895 ms; seven PASS, 0 late steps, every reaction within one step.
 
 ### Where each piece comes from
@@ -210,7 +213,7 @@ Only the *Nominal* fields count in Classic mode; leave the *Data* fields as Cube
 
 ```sh
 sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0
-sudo ip link set can0 up
+sudo ip link set can0 up txqueuelen 64   # 64 frames: power's bench sends up to 17 in one step (v0.7)
 ./build/open-crank-sil can0 scenarios/hoist_step.csv
 candump can0
 ```

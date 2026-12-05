@@ -1,0 +1,11 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,0.000000,140.000000,,,,,,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,PASS,ok,0.000000,140.000000,,,,,,SR-27: no close order for a breaker the switchboard would refuse
+G3,PASS,ok,1.000000,140.000000,,,,,,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,PASS,ok,1.000000,140.000000,,,,,,SR-28: every set's speed request stays within 1700 and 1900 rpm
+T1,PASS,ok,30.000000,44.000000,,,,,,the third set waits for the 5 s delay
+T2,PASS,ok,70.000000,89.990000,elec.essential_kw=1400,40.000000,measured,20130,,SR-31: 1700 kW on two sets (92 %): a third set is on the bus and sharing within 30 s
+T3,PASS,ok,90.000000,109.000000,,,,,,SR-31: the third set stays for the 20 s stop delay
+T4,PASS,ok,120.000000,140.000000,elec.essential_kw=500,90.000000,measured,23200,,SR-31: 800 kW: the third set is unloaded and opened within 30 s
+T5,PASS,ok,25.000000,140.000000,,,,,,no blackout and no protection trip on the way
+F1,PASS,ok,2.000000,140.000000,,,,,,no alarm (from 2 s: on a bus the PMS may start before the switchboard talks)

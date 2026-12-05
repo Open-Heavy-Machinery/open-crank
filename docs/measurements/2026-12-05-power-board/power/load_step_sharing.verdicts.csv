@@ -1,0 +1,11 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,0.000000,90.000000,,,,,,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,PASS,ok,0.000000,90.000000,,,,,,SR-27: no close order for a breaker the switchboard would refuse
+G3,PASS,ok,1.000000,90.000000,,,,,,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,PASS,ok,1.000000,90.000000,,,,,,SR-28: every set's speed request stays within 1700 and 1900 rpm
+S1,PASS,ok,30.000000,39.990000,,,,,,SR-30: before the step, 60 Hz and the load shared within 30 kW
+S2,PASS,ok,40.000000,45.000000,,,,,,the bus stays within 2 Hz through the 600 kW step
+S3,PASS,ok,50.000000,64.990000,elec.essential_kw=1200,40.000000,measured,2900,,SR-30: within 10 s of the step up, 60 Hz and the load shared again
+S4,PASS,ok,75.000000,90.000000,elec.essential_kw=300,65.000000,measured,1400,,SR-30: and within 10 s of the step down
+S5,PASS,ok,30.000000,90.000000,,,,,,no standby start: 1500 kW is below 85 % of two sets
+F1,PASS,ok,2.000000,90.000000,,,,,,no alarm (from 2 s: on a bus the PMS may start before the switchboard talks)

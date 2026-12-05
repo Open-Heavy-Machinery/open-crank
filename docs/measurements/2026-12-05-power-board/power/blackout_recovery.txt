@@ -1,0 +1,13 @@
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/blackout_recovery.csv, criteria scenarios/power/blackout_recovery.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 95.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 95.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 95.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 95.00 s]
+PASS  B1  SR-29: the non-essential load is shed on the dead bus at power-up  [0.50 s .. 5.00 s]
+PASS  B2  SR-29: the first set is on the bus within 10 s of power-up  [10.00 s .. 59.99 s]
+PASS  B3  SR-29: two sets on the bus at 60 Hz and the load restored within 30 s  [30.00 s .. 59.99 s]
+PASS  B4  SR-29: the non-essential load is shed after the blackout  [61.00 s .. 65.00 s]  reaction: 200 ms after elec.gen1.close=0
+PASS  B5  SR-29: a set is back on the bus within 5 s of the blackout (the sets still run)  [65.00 s .. 95.00 s]  reaction: 200 ms after elec.gen1.close=0
+PASS  B6  SR-29: two sets and the load back within 25 s  [85.00 s .. 95.00 s]  reaction: 14900 ms after elec.gen1.close=0
+PASS  F1  no alarm: breakers opened from outside are not a set's failure (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 95.00 s]
+open-crank-accept: PASS (11 of 11 criteria), 0 late steps

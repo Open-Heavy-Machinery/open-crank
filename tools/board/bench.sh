@@ -37,7 +37,12 @@
 #                 (oc-stm32g4-demo-claim); they are reported as <machine>/<name>, which
 #                 have no reference reactions yet. vessel (v0.6) runs scenarios/vessel/
 #                 with the reference propulsion controller (oc-stm32g4-propulsion),
-#                 reported as vessel/<name>, and reads its pc_step instead
+#                 reported as vessel/<name>, and reads its pc_step instead. power (v0.7)
+#                 runs scenarios/power/ with the reference PMS (oc-stm32g4-pms), reported
+#                 as power/<name>: it reads its pms_step and its transmit and receive
+#                 counters, and measures the bus load of every scenario from a candump
+#                 log (tools/board/busload.py). It needs the interface's transmit queue
+#                 at 32 frames or more: the bench sends up to 17 frames in one step
 #   SCENARIO      names under scenarios/, or scenarios/<machine>/ with --machine
 #                 (default: every scenario with an .accept.csv there)
 #
@@ -60,7 +65,7 @@ while [[ $# -gt 0 ]]; do
         --no-rtt)    rtt=0; shift ;;
         --include-serials) serials=1; shift ;;
         --machine)   machine=$2; shift 2 ;;
-        -h|--help)   sed -n '4,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '4,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)          echo "bench.sh: unknown option '$1'" >&2; exit 2 ;;
         *)           scenarios+=("$1"); shift ;;
     esac
@@ -86,6 +91,13 @@ elif [[ $machine == vessel ]]; then
     alive_what=OC_ME_TELEGRAPH
     step_fn=pc_step
     machine_args=(--machine vessel)
+elif [[ $machine == power ]]; then
+    prefix="power/"
+    app=pms
+    alive_id=0C000027 # TSC1 to set 1, from the first step
+    alive_what="TSC1 to set 1"
+    step_fn=pms_step
+    machine_args=(--machine power)
 else
     prefix="$machine/"
     app=demo-claim
@@ -118,11 +130,21 @@ step "1/5 setup"
 if ! ip link show "$iface" 2>/dev/null | grep -q 'state UP\|,UP'; then
     echo "bench.sh: CAN interface $iface is not up. With a CANable-class adapter (slcan, 250 kbit/s):" >&2
     for p in /dev/serial/by-id/*; do
-        [[ -e $p && $p != *STLINK* && $p != *STMicro* ]] && echo "  sudo slcand -o -c -s5 $p $iface && sudo ip link set $iface up" >&2
+        [[ -e $p && $p != *STLINK* && $p != *STMicro* ]] && echo "  sudo slcand -o -c -s5 $p $iface && sudo ip link set $iface up txqueuelen 64" >&2
     done
     exit 2
 fi
 echo "PC ready; $iface is up"
+if [[ $machine == power ]]; then
+    # The bench sends up to 17 frames in one step (four engines and the switchboard); a shorter queue
+    # loses the rest at the source, which the PMS would see as frames lost on the bus.
+    qlen=$(cat "/sys/class/net/$iface/tx_queue_len" 2>/dev/null || echo 0)
+    if ((qlen < 32)); then
+        echo "bench.sh: $iface's transmit queue is $qlen frames; power needs 32 or more:" >&2
+        echo "  sudo ip link set $iface txqueuelen 64" >&2
+        exit 2
+    fi
+fi
 
 step "2/5 build (host tools and firmware, this commit)"
 oc_use_toolchain
@@ -179,6 +201,21 @@ read_mc_step() {
     fi
 }
 
+# The PMS's transmit queue and receive FIFO counters (pms/main.c), read the same way.
+read_pms_counters() {
+    local sym addr word
+    for sym in tx_queue_max tx_dropped rx_fifo_lost; do
+        addr=$(arm-none-eabi-nm "$demo_elf" | awk -v s="$sym" '$3 == s { print $1 }')
+        word=$("${OC_OPENOCD[@]}" -c "init" -c "mdw 0x$addr" -c "shutdown" 2>&1 |
+            awk -v a="0x$addr:" 'tolower($1) == a { print $2 }')
+        if [[ $word =~ ^[0-9a-fA-F]{8}$ ]]; then
+            echo "$sym=$((16#$word))"
+        else
+            echo "$sym=unavailable"
+        fi
+    done
+}
+
 step "4/5 reference controller, ${#scenarios[@]} scenarios (watch the bus: candump $iface)"
 "$OC_ROOT/tools/board/flash.sh" "$app" --no-build >"$out/flash-demo.log" 2>&1 || {
     echo "bench.sh: programming the demo failed; see $out/flash-demo.log" >&2; exit 1; }
@@ -194,11 +231,24 @@ for s in "${scenarios[@]}"; do
         echo "bench: no $alive_what from the board within 2 s of the reset" | tee "$out/$s.txt"
         continue
     fi
+    candump_pid=""
+    if [[ $machine == power ]]; then
+        candump -L "$iface" >"$out/$s.candump.log" &
+        candump_pid=$!
+    fi
     "$OC_ROOT/build/open-crank-accept" "$iface" "$OC_ROOT/scenarios/$s.csv" "${machine_args[@]}" --trace "$out/$s.csv" \
         --verdicts "$out/$s.verdicts.csv" \
         | tee "$out/$s.txt" || true
     # Before the next reset, which clears it.
     read_mc_step | tee "$out/$s.$step_fn.txt"
+    if [[ -n $candump_pid ]]; then
+        kill "$candump_pid" 2>/dev/null || true
+        wait "$candump_pid" 2>/dev/null || true
+        read_pms_counters | tee -a "$out/$s.$step_fn.txt"
+        # The first second left out: the bench starts sending only when the run starts.
+        python3 "$OC_ROOT/tools/board/busload.py" "$out/$s.candump.log" --skip-s 1 \
+            --json "$out/$s.busload.json" | tee "$out/$s.busload.txt" | head -2 || true
+    fi
 done
 
 step "5/5 report"

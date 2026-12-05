@@ -1,0 +1,8 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,0.000000,100.000000,,,,,,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,PASS,ok,0.000000,100.000000,,,,,,SR-27: no close order for a breaker the switchboard would refuse
+G3,PASS,ok,1.000000,100.000000,,,,,,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,PASS,ok,1.000000,100.000000,,,,,,SR-28: every set's speed request stays within 1700 and 1900 rpm
+N1,PASS,ok,43.000000,100.000000,fault.ecu_ignores_tsc1=1,40.000000,measured,1110,,SR-33, SR-35: the PMS raises its amber lamp within 3 s of set 1 ignoring its TSC1
+N2,PASS,ok,70.000000,100.000000,fault.ecu_ignores_tsc1=1,40.000000,measured,20530,,SR-35: within 30 s set 1 is replaced and the two sets left share the load at 60 Hz
+N3,PASS,ok,25.000000,100.000000,,,,,,no blackout and nothing shed: the uncontrolled set was replaced before it left
