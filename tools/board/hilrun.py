@@ -20,6 +20,12 @@ play), this script:
     hard run;
   - keeps the ECU's USART2 lines received during the run next to them.
 A hard run that is not ok (exit 3) is retried once; both outputs are kept.
+
+With --mc (v0.8), the machine controller is not the loop's: open-crank-mc
+runs as its own process on the CAN interface for each run, open-crank-hil
+gets --external-mc, and candump logs the bus with the kernel's timestamps.
+The period of the controller's TSC1 to the ECU is measured from that log
+(the controller's own 10 ms period, as the bus saw it).
 The BL616 on the Tang resets its USB now and then (about every 15 min of
 running on the reference bench, 2026-11-28): such a run ends aborted with
 abort=io in its budget, and the next load of the bridge is retried.
@@ -31,7 +37,7 @@ Usage:
   tools/board/hilrun.py --hil build/open-crank-hil \\
       --bitstream <open-tick>/build-gateware/bridge.fs [--scenarios a,b,...]
       [--bridge-fidelity external/open-tick/gateware/tang_nano_20k/fidelity.csv]
-      [--iface can0] [--no-flash] [--out DIR]
+      [--iface can0] [--no-flash] [--mc build/open-crank-mc] [--out DIR]
 
 Needs openFPGALoader on PATH (open-tick: eval "$(tools/fpga_toolchain.sh)"),
 the CAN interface up, and the tools of tools/board/setup.sh. Python standard
@@ -78,6 +84,38 @@ def budget_row(path, quantity):
     return None
 
 
+def usb_topology(tty):
+    """The sysfs path of the Tang's USB device, its port path (as 3-2) and the hubs between the root and it (F-23)."""
+    dev = os.path.realpath(f"/sys/class/tty/{os.path.basename(os.path.realpath(tty))}/device")
+    port = os.path.basename(os.path.dirname(dev)).split(":")[0]  # 3-2 or 1-5.3.4
+    return dev, port, port.count(".")
+
+
+def tsc1_periods(path, mc_address, ecu_address):
+    """The periods (s) between the controller's TSC1 frames to the ECU in a candump -L log."""
+    t_prev, out = None, []
+    if not os.path.exists(path):
+        return out
+    with open(path) as f:
+        for line in f:
+            m = re.match(r"\((\d+\.\d+)\) \S+ ([0-9A-Fa-f]{8})#", line)
+            if not m:
+                continue
+            ident = int(m.group(2), 16)
+            pf, da, sa = (ident >> 16) & 0xFF, (ident >> 8) & 0xFF, ident & 0xFF
+            if pf != 0 or da != ecu_address or sa != mc_address:  # TSC1 is PGN 0, peer to peer
+                continue
+            t = float(m.group(1))
+            if t_prev is not None:
+                out.append(t - t_prev)
+            t_prev = t
+    return out
+
+
+def pct(sorted_values, q):
+    return sorted_values[max(0, int(-(-q * len(sorted_values) // 1)) - 1)]
+
+
 def load_bridge(bitstream):
     """Loads the bridge fresh. The BL616 sometimes resets its USB (it is gone for about a second), so a
     failed load is tried again, up to three times."""
@@ -101,10 +139,15 @@ def main():
     ap.add_argument("--scenarios", help="comma-separated names in scenarios/l2 (default every one the board can play)")
     ap.add_argument("--iface", default="can0")
     ap.add_argument("--no-flash", action="store_true", help="the NUCLEO already runs oc-stm32g4-ecu")
+    ap.add_argument("--mc", help="open-crank-mc: the machine controller as its own process on the interface (v0.8)")
+    ap.add_argument("--mc-address", type=lambda x: int(x, 0), default=0x27, help="its source address (default 0x27)")
     ap.add_argument("--out", default="hilrun-out")
     a = ap.parse_args()
     if not os.access(a.hil, os.X_OK) or not os.path.isfile(a.bitstream) or not os.path.isfile(a.bridge_fidelity):
         print("hilrun: --hil must be an executable, --bitstream and --bridge-fidelity files", file=sys.stderr)
+        return 2
+    if a.mc and not os.access(a.mc, os.X_OK):
+        print("hilrun: --mc must be an executable", file=sys.stderr)
         return 2
     if not os.path.exists(f"/sys/class/net/{a.iface}"):
         print(f"hilrun: no {a.iface}; bring it up first", file=sys.stderr)
@@ -124,10 +167,14 @@ def main():
     tang = one("/dev/serial/by-id/usb-SIPEED_USB_Debugger_*-if01-port0", "Tang Nano 20K UART")
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
     bmd5 = md5(a.bitstream)
-    usb = os.path.realpath(f"/sys/class/tty/{os.path.basename(os.path.realpath(tang))}/device")
+    usb, port, hubs = usb_topology(tang)
+    if hubs:
+        print(f"hilrun: warning: the Tang is behind {hubs} hub(s) (usb_path={port}), not on a root port (F-23)", flush=True)
     with open(os.path.join(a.out, "meta.txt"), "w") as f:
         f.write(f"commit={commit}\nbitstream_md5={bmd5}\nbridge_fidelity_md5={md5(a.bridge_fidelity)}\n"
-                f"tang_usb={usb}\nhost={os.uname().nodename}\niface={a.iface}\nscenarios={','.join(names)}\n")
+                f"tang_usb={usb}\nusb_path={port} hubs_between_root_and_bl616={hubs}\n"
+                f"host={os.uname().nodename}\niface={a.iface}\nscenarios={','.join(names)}\n"
+                f"controller={'open-crank-mc on ' + a.iface + ' (external)' if a.mc else 'in the loop'}\n")
 
     if not a.no_flash:
         run([os.path.join(HERE, "flash.sh"), "ecu"], "build and program oc-stm32g4-ecu")
@@ -149,10 +196,24 @@ def main():
                    "--trace", o + ".trace.csv", "--frames", o + ".frames.csv", "--verdicts", o + ".verdicts.csv",
                    "--jitter", o + ".jitter.csv", "--budget", o + ".budget.csv",
                    "--bitstream-md5", bmd5, "--commit", commit]
+            side = []
+            if a.mc:
+                cmd.append("--external-mc")
+                dump = open(o + ".candump.log", "w")
+                mclog = open(o + ".mc.log", "w")
+                side = [subprocess.Popen(["candump", "-L", a.iface], stdout=dump, stderr=subprocess.STDOUT),
+                        subprocess.Popen([os.path.abspath(a.mc), a.iface], stdout=mclog, stderr=subprocess.STDOUT)]
+                time.sleep(0.5)  # the controller is up and sending before the plant starts
             t0 = time.monotonic()
             r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
             t1 = time.monotonic()
             time.sleep(0.3)
+            for p in reversed(side):
+                p.terminate()
+                p.wait()
+            if a.mc:
+                dump.close()
+                mclog.close()
             with open(o + ".txt", "w") as f:
                 f.write(r.stdout)
             with open(o + ".usart2.log", "w") as f:
@@ -164,6 +225,7 @@ def main():
                 break
             print("   the hard run was not ok (exit 3); " + ("retrying once" if attempt == 1 else "giving up"), flush=True)
         crit = re.findall(r"^(PASS|FAIL)  ", r.stdout, re.M)
+        per = sorted(tsc1_periods(o + ".candump.log", a.mc_address, 0x00)) if a.mc else []
         results.append({
             "name": name, "rc": r.returncode, "attempt": attempt,
             "hard": field(r"hard run (\w+):", r.stdout, str, "?"),
@@ -175,19 +237,22 @@ def main():
             "p99": budget_row(o + ".jitter.csv", "soi_err_p99_deg"),
             "max": budget_row(o + ".jitter.csv", "soi_err_max_deg"),
             "rtt": budget_row(o + ".budget.csv", "rtt_p99_ns"),
+            "tsc1": (len(per), pct(per, 0.50), pct(per, 0.99), per[-1]) if per else None,
         })
     reader.stop = True
     reader.join()
 
     lines = ["scenario | criteria | hard run | injections | misplaced | first injection | capture lag max | "
-             "start of injection p99 / max | round trip p99"]
+             "start of injection p99 / max | round trip p99" + (" | TSC1 period p50 / p99 / max (n)" if a.mc else "")]
     for x in results:
         p99 = f"{x['p99']:.4f}" if x["p99"] is not None else "-"
         mx = f"{x['max']:.4f}" if x["max"] is not None else "-"
         rtt = f"{x['rtt'] / 1e6:.2f} ms" if x["rtt"] is not None else "-"
         retry = " (retried)" if x["attempt"] == 2 else ""
         lines.append(f"{x['name']} | {x['pass']} of {x['n']} | {x['hard']}{retry} | {x['inj']} | {x['misplaced']} | "
-                     f"{x['first_rev']:.2f} rev | {x['lag']} steps | {p99} / {mx} deg | {rtt}")
+                     f"{x['first_rev']:.2f} rev | {x['lag']} steps | {p99} / {mx} deg | {rtt}"
+                     + ((f" | {x['tsc1'][1] * 1e3:.2f} / {x['tsc1'][2] * 1e3:.2f} / {x['tsc1'][3] * 1e3:.2f} ms"
+                         f" ({x['tsc1'][0]})" if x["tsc1"] else " | -") if a.mc else ""))
     failed = [x["name"] for x in results if x["rc"] != 0]
     lines.append("hilrun: " + ("every scenario passed" if not failed else f"FAILED: {', '.join(failed)}"))
     lines.append("the NUCLEO runs oc-stm32g4-ecu")

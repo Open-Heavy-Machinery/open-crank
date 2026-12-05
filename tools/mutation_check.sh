@@ -267,7 +267,7 @@ mutate "L2 observables: misplaced always 0" $L2ACC \
 mutate "L2 observables: no gap before the first injection" $L2ACC \
     "obs(&out[3], OC_L2_OBS_FIRST_INJECTION_REV, !l->first_injection_seen, l->first_injection_rev);" "obs(&out[3], OC_L2_OBS_FIRST_INJECTION_REV, false, l->first_injection_rev);"
 mutate "L2 observables: another node's EEC1 is taken as the ECU's" $L2ACC \
-    "j1939_id_source(jf.id) == ecu && j1939_decode_eec1(&jf, &m)" "(ecu == ecu) && j1939_decode_eec1(&jf, &m)"
+    "if (src == ecu && j1939_decode_eec1(&jf, &m)) {" "if (j1939_decode_eec1(&jf, &m)) {"
 mutate "engine ECU: stale speed requests never time out" $ECU \
     "age_ms <= p->request_timeout_ms" "(age_ms <= p->request_timeout_ms || true)"
 mutate "engine ECU: overspeed never trips" $ECU \
