@@ -17,7 +17,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.4** (done, `v0.4.0`) | Level 2: your firmware as the engine ECU | 2 |
 | **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
 | **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
-| **v0.7** | Electrical plant and power management; the load port | 1 |
+| **v0.7** (done, `v0.7.0`) | Electrical plant and power management; the load port | 1 |
 | **v0.8** *(planned)* | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
 | **v0.9** *(planned)* | The crane's kinematics | 1 and 2 |
 | **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
@@ -360,14 +360,28 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 **Not in scope:** voltage and reactive power (the voltage regulator is taken as ideal); a shaft generator (a milestone of its own later: it would put the two-stroke and four-stroke kinds on one machine); more than one bus (no bus-tie, no shore connection, no emergency generator); electrical transients (short circuits, motor starting, harmonics); generator protections other than reverse power and overload; Level 2; changes to open-tick.
 
+**Status:** done, released as `v0.7.0` (2026-12-05), on open-tick v0.5.0 (unchanged). All six exit criteria are met.
+- **Up to four engines and the fallback speed** ([#73](https://github.com/Open-Heavy-Machinery/open-crank/pull/73)).
+- **The load port, the electrical plant and the machine `power`** ([#74](https://github.com/Open-Heavy-Machinery/open-crank/pull/74)).
+- **The `OC_EP_*` interface, the switchboard on the bus and the overload trip** ([#75](https://github.com/Open-Heavy-Machinery/open-crank/pull/75)).
+- **The reference PMS** in `portable/pms_ctrl`, start and stop orders, and seven scenarios ([#76](https://github.com/Open-Heavy-Machinery/open-crank/pull/76)). Requirements SR-26 to SR-35 ([docs/safety.md](docs/safety.md)).
+- **The PMS on the board, with the bus load measured** ([#77](https://github.com/Open-Heavy-Machinery/open-crank/pull/77)).
+- **Stated limits:**
+  - active power only, the voltage regulators taken as ideal;
+  - one bus;
+  - no protection for a set that cannot hold the bus: a set stalled by an overload keeps its breaker closed (#75, Proposal 1);
+  - a FAILED set stays out of service until the PMS restarts;
+  - every figure of the sets and the PMS other than the register's 4 × 1,155 kVA is an Estimate or a Choice;
+  - Level 1 only.
+
 **Exit criteria**
 
-1. `power` runs on the same runtime and scenario runner: in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged.
-2. A written list of what the electrical plant forced to change in the core, and why.
-3. Tests for the new physics and each new safety requirement, each with a mutation the tests kill: the synchronising coupling and its stability at the 10 ms step, droop sharing (the steady-state split within a tolerance written before it is measured), the synchronism check, the breakers, the protections, the fallback speed.
-4. The blackout-and-recovery scenario passes its criteria, in memory and on `vcan`.
-5. The reference PMS controller passes `power`'s criteria on the board, with the bus load measured and written down.
-6. The load port is written in [ARCHITECTURE.md](ARCHITECTURE.md): the pump, the propeller and the electrical plant behind it, every earlier trace byte-identical, and what an external physics engine would need from it, marked *(planned)*.
+- [x] 1. `power` runs on the same runtime and scenario runner: in memory and on `vcan`, two runs of each scenario byte-identical, and every earlier machine's traces unchanged. *The seven scenarios of `power` pass in memory (`accept_power_<name>`) and on `vcan` (`tools/accept_vcan.sh`, CI's `vcan` job); `deterministic_power_<name>` runs each twice and compares; every trace of every earlier machine and of Level 2, 40 scenarios, is byte-identical to `v0.6.0`'s ([#76](https://github.com/Open-Heavy-Machinery/open-crank/pull/76)).*
+- [x] 2. A written list of what the electrical plant forced to change in the core, and why. *[ARCHITECTURE.md](ARCHITECTURE.md) §4.6, "What the electrical plant forced to change in the core, and why", ten items ([#76](https://github.com/Open-Heavy-Machinery/open-crank/pull/76)).*
+- [x] 3. Tests for the new physics and each new safety requirement, each with a mutation the tests kill: the synchronising coupling and its stability at the 10 ms step, droop sharing (the steady-state split within a tolerance written before it is measured), the synchronism check, the breakers, the protections, the fallback speed. *`tests/test_elec.c`, with its tolerances written before the first run: two undamped sets keep their swing within ±5 % over 60 s, and with the profile's damping it falls below 5 % within 5 s; four equal sets each carry their share within 2 % of rated kW ([#74](https://github.com/Open-Heavy-Machinery/open-crank/pull/74)). Also `test_switchboard.c`, `test_oc_ep_msgs.c` and `test_pms_ctrl.c` ([#75](https://github.com/Open-Heavy-Machinery/open-crank/pull/75), [#76](https://github.com/Open-Heavy-Machinery/open-crank/pull/76)). `tools/mutation_check.sh` has a mutation for each item and for each of SR-26 to SR-35, all killed (185 mutations in all), and `tools/check_requirements.py` traces every requirement.*
+- [x] 4. The blackout-and-recovery scenario passes its criteria, in memory and on `vcan`. *`blackout_recovery`, 11 of 11 criteria, in memory, on `vcan` ([#76](https://github.com/Open-Heavy-Machinery/open-crank/pull/76)) and on the board ([#77](https://github.com/Open-Heavy-Machinery/open-crank/pull/77)).*
+- [x] 5. The reference PMS controller passes `power`'s criteria on the board, with the bus load measured and written down. *`oc-stm32g4-pms` on the NUCLEO-G431KB (2026-12-05): seven of seven scenarios, 62 of 62 criteria, 0 late steps, BENCH OK. 666.5 frames/s, 36.9 % of 250 kbit/s, counted bit by bit, inside the 34.1–40.5 % counted beforehand ([measurements](docs/measurements/2026-12-05-power-board/README.md), [#77](https://github.com/Open-Heavy-Machinery/open-crank/pull/77)).*
+- [x] 6. The load port is written in [ARCHITECTURE.md](ARCHITECTURE.md): the pump, the propeller and the electrical plant behind it, every earlier trace byte-identical, and what an external physics engine would need from it, marked *(planned)*. *ARCHITECTURE §4.6, "The load port" and "What an external physics engine would need from the port" (planned); the pump and the propeller moved behind it with 40 scenarios byte-identical against `4235c73` ([#74](https://github.com/Open-Heavy-Machinery/open-crank/pull/74)).*
 
 ---
 
