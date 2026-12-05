@@ -289,7 +289,7 @@ Every scenario has G1 (SR-26: every breaker order intact), G2 (SR-27: no close t
 | `switchboard_status_lost` | the switchboard goes silent for 15 s (`fault.switchboard_tx_lost`) | W2 (SR-33, SR-34): within 2 s, the amber lamp with SPN 520241 while it is silent; W3: the alarm clears and the sets stayed on the bus |
 | `tsc1_lost` | set 1's engine ignores TSC1 (`fault.ecu_ignores_tsc1`) and holds its own 1800 rpm | N1 (SR-33, SR-35): the DM1 with SPN 520242; N2: within 30 s set 1 is replaced and the two sets left share at 60 Hz; N3: no blackout and nothing shed |
 
-The F1 windows start at 2 s: on a real bus the PMS may start before the switchboard first reports. CTest runs each scenario in memory (`accept_power_<name>`) and twice with `open-crank-run` (`deterministic_power_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 140 s each). On the board they are v0.7 step 5 *(planned)*.
+The F1 windows start at 2 s: on a real bus the PMS may start before the switchboard first reports. CTest runs each scenario in memory (`accept_power_<name>`) and twice with `open-crank-run` (`deterministic_power_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 140 s each). On the board, `tools/board/bench.sh --machine power` runs them against `oc-stm32g4-pms`: seven of seven PASS on 2026-12-05, with the bus load measured ([measurements](measurements/2026-12-05-power-board/README.md)).
 
 ## Level 2: the engine ECU (v0.4)
 

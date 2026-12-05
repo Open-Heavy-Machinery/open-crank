@@ -16,7 +16,7 @@ the host saw each frame (on reception for other nodes' frames, at the echo of
 its own), so the load is given over whole windows of one second, where that
 jitter does not matter, and as the mean over the run.
 
-Usage: busload.py LOG [--bitrate 250000] [--skip-s 0] [--json OUT]
+Usage: busload.py LOG[.xz] [--bitrate 250000] [--skip-s 0] [--json OUT]
 Prints the mean and the largest one-second load, with and without the
 intermission, the frames per second, and the frames per identifier.
 """
@@ -24,6 +24,7 @@ intermission, the frames per second, and the frames per identifier.
 import argparse
 import collections
 import json
+import lzma
 import re
 import sys
 
@@ -81,7 +82,8 @@ def main():
     args = ap.parse_args()
 
     frames = []
-    for line in open(args.log):
+    opener = lzma.open if args.log.endswith(".xz") else open
+    for line in opener(args.log, "rt"):
         m = LINE.match(line.strip())
         if not m:
             continue

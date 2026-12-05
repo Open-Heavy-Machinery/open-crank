@@ -356,7 +356,9 @@ What open-crank's own PMS does; a PMS under test may do it another way, and is j
 | The same, plus each generator's OC_EP_GEN every 100 ms | 650 | 33.3–39.5 % |
 | The same, plus the four engines' ET1, EFL/P1 and DM1 | 666 | 34.1–40.5 % |
 
-This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an order. The reference PMS sends exactly the design's TSC1 count. It is a count, not a measurement: the board measures it in v0.7 step 5 *(planned)*.
+This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an order. The reference PMS sends exactly the design's TSC1 count.
+
+**Measured on the board** (v0.7 step 5, 2026-12-05, [measurements](measurements/2026-12-05-power-board/README.md)): with the reference PMS on the NUCLEO-G431KB and every frame of each scenario counted bit by bit, stuff bits included ([`tools/board/busload.py`](../tools/board/busload.py)), `blackout_recovery` puts 666.5 frames/s on the bus, **36.9 % of 250 kbit/s** (37.7 % with the 3-bit intermission). The largest one-second load of any scenario is 37.3 % (38.1 %), in `load_step_sharing`. That is inside the count's 34.1–40.5 %. The mean frame is 138.6 bits, where the count's range is 128–152. A scenario in which a set stops sends fewer frames (`set_lost`, 33.7 % mean).
 
 ## How the simulated engine behaves
 

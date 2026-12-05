@@ -38,6 +38,8 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 - **The oracle reads the switchboard** on `power`: a table of fifteen observables of its own (`oc_accept_init_power()`; open-tick allows sixteen per table), fed with the switchboard's frames as well as the PMS's, in memory and on `vcan` (`docs/acceptance.md`).
 - **The PMS's columns in the trace** of a machine with a switchboard: `pms_alarm`, `pms_trim_rpm`, `pms_shed`, and each set's `setN.state` and `setN.request_rpm`. `power` is in CI's `traces` job and in `OC_MULTI_MACHINES`.
 - `tests/test_pms_ctrl.c`, the panels in `tests/test_switchboard.c`, the power table in `tests/test_accept.c`, and 22 mutations (185 in all).
+- **The reference PMS on the board** (v0.7 step 5): `oc-stm32g4-pms` (`platforms/stm32g4/pms/main.c`, `flash.sh pms`). Its frames wait in a queue of its own, because `pms_step` returns up to four frames and the FDCAN has three transmit buffers. It counts the queue's deepest point, frames dropped and received frames lost. `tools/board/bench.sh --machine power` runs `scenarios/power/` against it, reads those counters and measures each scenario's bus load. On 2026-12-05: BENCH OK, seven of seven PASS, 62 of 62 criteria, 0 late steps; 666.5 frames/s, **36.9 % of 250 kbit/s** with every set running, inside the 34.1–40.5 % counted in `docs/bus-interface.md`; worst observed `pms_step` 86.4 µs ([measurements](docs/measurements/2026-12-05-power-board/README.md)).
+- `tools/board/busload.py`: the bus load of a `candump -L` log, each frame counted bit by bit (CRC, stuff bits, tail), with the mean, the largest one-second load and the frames per identifier.
 
 ### Changed
 
