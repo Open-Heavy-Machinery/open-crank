@@ -128,6 +128,8 @@ const char *oc_elec_event_name(ElecEvent e) {
         return "REVERSE_POWER";
     case ELEC_EVENT_POLE_SLIP:
         return "POLE_SLIP";
+    case ELEC_EVENT_OVERLOAD:
+        return "OVERLOAD";
     default:
         return "?";
     }

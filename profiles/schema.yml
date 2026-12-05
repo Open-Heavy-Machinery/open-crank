@@ -185,7 +185,16 @@ kinds:
           dead_bus_max_dev_pct: {type: real, unit: "%", min: 0, max: 100}
           reverse_power_pct: {type: real, unit: "%", min: 0, max: 100}
           reverse_power_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          overload_pct: {type: real, unit: "%", min: 100, max: 1000}
+          overload_ms: {type: uint, unit: ms, min: 1, max: 600000}
           load_freq_factor: {type: real, min: 0, max: 10}
+      bus:
+        title: The switchboard on the bus (sim/runtime/src/switchboard.c, docs/bus-interface.md)
+        c: {type: OcSwitchboardBus, name: "OC_SWITCHBOARD_{NAME}"}
+        fields:
+          address: {type: uint, format: hex, max: 253}
+          status_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+          gen_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
   # v0.6: the machine vessel, one two-stroke engine on a propeller. A kind of its
   # own beside the machine kind, whose bench section has four-stroke engines and
   # a pump: the plant interface (sim/runtime/include/opencrank/runtime/engine.h)
@@ -238,6 +247,7 @@ kinds:
           address_claiming: {type: bool}
           pump: {type: ref, kind: load, section: pump, optional: true}
           elec: {type: ref, kind: switchboard, section: switchboard, optional: true}
+          switchboard: {type: ref, kind: switchboard, section: bus, optional: true}
           step_ms: {type: uint, unit: ms, min: 1, max: 1000}
           pump_cmd_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
           eec1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}

@@ -18,7 +18,8 @@
  * machine controller's command), the fixed-pitch propeller (v0.6), and the
  * electrical plant (v0.7, opencrank/elec.h: every engine of the machine, one
  * generator each). Orders a load takes from the device under test reach it
- * through its own calls (oc_load_pump_command(), oc_load_elec_breaker()),
+ * through its own calls (oc_load_pump_command(), oc_load_elec_breaker(),
+ * oc_load_elec_shed()),
  * as an engine's ECU takes TSC1.
  *
  * After v1.0 an external physics engine (MuJoCo first) is meant to enter
@@ -91,6 +92,9 @@ void oc_load_pump_command(OcLoad *l, double command_pct);
 
 /** @brief An order to the switchboard: close or open generator @p i's breaker. */
 void oc_load_elec_breaker(OcLoad *l, size_t i, bool close);
+
+/** @brief An order to the switchboard: shed (true) or restore (false) the non-essential load. */
+void oc_load_elec_shed(OcLoad *l, bool shed);
 
 /** @brief Advances the load by @p dt_ms and assigns the torque on each engine it turns. */
 void oc_load_step(OcLoad *l, const OcLoadView *v, uint32_t dt_ms, double torque[OC_SIG_MAX_ENGINES]);

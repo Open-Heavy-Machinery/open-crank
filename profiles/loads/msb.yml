@@ -72,9 +72,42 @@ switchboard:
     value: 3000
     provenance: Estimate
     note: See above.
+  overload_pct:
+    value: 102
+    provenance: Estimate
+    note: >-
+      The overload trip: a load above 102 % of the closed sets' rated kW for the time below opens the most
+      loaded set's breaker. Not read in a source. It sits below what the sets can carry: an aux4s at full
+      fuel gives at most about 960 kW (104 % of its generator's 924 kW) on the bench, at 57.6 Hz, and a
+      larger load pulls the frequency down, and the load with it (tests/test_switchboard.c). The 110 % of
+      the v0.7 design's example could never be reached in steady state. Shedding before it trips is the
+      PMS's job.
+  overload_ms:
+    value: 10000
+    provenance: Estimate
+    note: See above. Long enough for a PMS to shed non-essential load first; not read in a source.
   load_freq_factor:
     value: 1.0
     provenance: Estimate
     note: >-
       The load's relative change per relative change of frequency: 1 % less frequency, 1 % less load, as a
       mix of motors and resistive loads gives roughly. Not read in a source.
+
+bus:
+  address:
+    value: 0x50
+    provenance: Choice
+    note: >-
+      The switchboard's source address: no other node of open-crank uses it. Unverified as a J1939
+      preferred address; no public source read assigns one to a switchboard.
+  status_period_ms:
+    value: 100
+    provenance: Choice
+    note: OC_EP_STATUS, the bus and the breakers, as the v0.7 design set it. Ten times the physics step.
+  gen_period_ms:
+    value: 100
+    provenance: Choice
+    note: >-
+      Each generator's OC_EP_GEN, one step apart after the status, so the switchboard sends at most one
+      frame a step. At the synchronism check's 0.1 Hz slip the phase angle moves 3.6° between two frames,
+      inside its 10° window.

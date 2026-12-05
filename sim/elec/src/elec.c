@@ -48,6 +48,23 @@ static bool any_closing(const ElecState *s) {
     return false;
 }
 
+bool elec_close_permitted(const ElecState *s, const ElecParams *p, size_t i) {
+    if (i >= ELEC_MAX_GENERATORS || s->breaker[i] != ELEC_BREAKER_OPEN) {
+        return false;
+    }
+    bool ok;
+    if (s->blackout) {
+        /* A dead bus: the set near rated frequency, and no other set already closing onto it. */
+        ok = !any_closing(s) && (fabs(s->speed_pu[i] - 1.0) * 100.0 <= p->dead_bus_max_dev_pct);
+    } else {
+        double slip_hz = 0.0;
+        double angle_deg = 0.0;
+        (void)elec_sync_state(s, p, i, &slip_hz, &angle_deg);
+        ok = (fabs(slip_hz) <= p->sync_max_slip_hz) && (fabs(angle_deg) <= p->sync_max_angle_deg);
+    }
+    return ok;
+}
+
 void elec_order_breaker(ElecState *s, const ElecParams *p, size_t i, bool close) {
     if (i >= ELEC_MAX_GENERATORS) {
         return;
@@ -61,17 +78,7 @@ void elec_order_breaker(ElecState *s, const ElecParams *p, size_t i, bool close)
     if (s->breaker[i] != ELEC_BREAKER_OPEN) {
         return;
     }
-    bool ok;
-    if (s->blackout) {
-        /* A dead bus: the set near rated frequency, and no other set already closing onto it. */
-        ok = !any_closing(s) && (fabs(s->speed_pu[i] - 1.0) * 100.0 <= p->dead_bus_max_dev_pct);
-    } else {
-        double slip_hz = 0.0;
-        double angle_deg = 0.0;
-        (void)elec_sync_state(s, p, i, &slip_hz, &angle_deg);
-        ok = (fabs(slip_hz) <= p->sync_max_slip_hz) && (fabs(angle_deg) <= p->sync_max_angle_deg);
-    }
-    if (ok) {
+    if (elec_close_permitted(s, p, i)) {
         s->breaker[i] = ELEC_BREAKER_CLOSING;
         s->closing_ms[i] = 0U;
     } else {
@@ -156,6 +163,35 @@ static void solve_bus_protected(ElecState *s, const ElecParams *p, const ElecInp
     }
 }
 
+/* Counts the time the load has been above the overload setting, and opens
+ * one breaker when it reaches the delay. True if it opened one. */
+static bool overload_trip(ElecState *s, const ElecParams *p, size_t n, uint32_t dt_ms) {
+    size_t closed = 0U;
+    size_t most = n;
+    for (size_t i = 0U; i < n; i++) {
+        if (s->breaker[i] == ELEC_BREAKER_CLOSED) {
+            closed++;
+            if (most == n || s->gen_kw[i] > s->gen_kw[most]) {
+                most = i;
+            }
+        }
+    }
+    const double setting_kw = p->overload_pct / 100.0 * (double)closed * elec_rated_kw(p);
+    if (closed == 0U || s->load_kw <= setting_kw) {
+        s->overload_ms = 0U;
+        return false;
+    }
+    s->overload_ms += dt_ms;
+    if (s->overload_ms < p->overload_ms) {
+        return false;
+    }
+    s->breaker[most] = ELEC_BREAKER_OPEN;
+    s->event[most] = ELEC_EVENT_OVERLOAD;
+    s->reverse_ms[most] = 0U;
+    s->overload_ms = 0U;
+    return true;
+}
+
 void elec_step(ElecState *s, const ElecParams *p, const ElecInputs *in, uint32_t dt_ms) {
     const size_t n = (in->n > ELEC_MAX_GENERATORS) ? ELEC_MAX_GENERATORS : in->n;
     const double dt = (double)dt_ms / 1000.0;
@@ -198,7 +234,14 @@ void elec_step(ElecState *s, const ElecParams *p, const ElecInputs *in, uint32_t
         solve_bus_protected(s, p, in, n);
     }
 
-    /* 4. Torques on the engines: the mechanical power through the generator's efficiency. */
+    /* 4. The overload trip: the load above its setting for its delay opens the
+     *    most loaded set's breaker (the first one on a tie), then the bus is
+     *    solved again; the delay starts over for the sets left. */
+    if (overload_trip(s, p, n, dt_ms)) {
+        solve_bus_protected(s, p, in, n);
+    }
+
+    /* 5. Torques on the engines: the mechanical power through the generator's efficiency. */
     for (size_t i = 0U; i < ELEC_MAX_GENERATORS; i++) {
         s->torque_nm[i] = 0.0;
     }

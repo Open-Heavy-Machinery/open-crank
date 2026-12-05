@@ -43,6 +43,12 @@ void oc_load_elec_breaker(OcLoad *l, size_t i, bool close) {
     }
 }
 
+void oc_load_elec_shed(OcLoad *l, bool shed) {
+    if (l->kind == OC_LOAD_ELEC) {
+        elec_order_shed(&l->u.elec.state, shed);
+    }
+}
+
 /* The propeller's heavy-running factor: prop.heavy_factor, or its heavy curve's when that is 0. */
 static double heavy_factor(const PropellerParams *p, const OcSignals *sig) {
     return (sig->prop_heavy_factor > 0.0) ? sig->prop_heavy_factor : propeller_heavy_curve_factor(p);

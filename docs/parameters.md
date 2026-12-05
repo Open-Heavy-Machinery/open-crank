@@ -208,6 +208,7 @@ The machine of every scenario before v0.5: one engine, which does not claim its 
 | `address_claiming` | false | Choice | No J1939-81: the engine transmits from key-on, as every scenario before v0.5 expects. |
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -311,6 +312,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -356,6 +358,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -403,6 +406,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -450,6 +454,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -602,7 +607,7 @@ The four-stroke diesel of one generator set of the machine `power`. No public so
 
 ## Switchboard `msb` (`profiles/loads/msb.yml`, v0.7)
 
-The main switchboard and its four generators, `sim/elec/src/elec.c`: one bus, active power only (the voltage regulators are taken as ideal: no voltage, no reactive power), each closed generator held to the bus by a linearised synchronising power and a damping power, a breaker per generator behind a synchronism check, reverse-power and pole-slip trips, overload reported. Only the generators' total, 4,620 kVA, is read from a source (the ClassNK register); every other figure is an **Estimate** or a **Choice**, with its reasoning.
+The main switchboard and its four generators, `sim/elec/src/elec.c`: one bus, active power only (the voltage regulators are taken as ideal: no voltage, no reactive power), each closed generator held to the bus by a linearised synchronising power and a damping power, a breaker per generator behind a synchronism check, reverse-power and pole-slip trips, overload reported and, above its setting for its delay, tripped. Only the generators' total, 4,620 kVA, is read from a source (the ClassNK register); every other figure is an **Estimate** or a **Choice**, with its reasoning.
 
 <!-- profile:msb.switchboard -->
 | Parameter | Value | Provenance | Notes |
@@ -620,7 +625,19 @@ The main switchboard and its four generators, `sim/elec/src/elec.c`: one bus, ac
 | `dead_bus_max_dev_pct` | 5 % | Estimate | A close onto a dead bus needs the set within 5 % of rated frequency (Cummins's "first start" permission, without a number). |
 | `reverse_power_pct` | 8 % | Estimate | Reverse power above 8 % of rated kW for the time below opens the breaker; a common setting for diesel sets, not read in a source. |
 | `reverse_power_ms` | 3000 ms | Estimate | See above. |
+| `overload_pct` | 102 % | Estimate | The overload trip: a load above 102 % of the closed sets' rated kW for the time below opens the most loaded set's breaker. Not read in a source. It sits below what the sets can carry: an aux4s at full fuel gives at most about 960 kW (104 % of its generator's 924 kW) on the bench, at 57.6 Hz, and a larger load pulls the frequency down, and the load with it (tests/test_switchboard.c). The 110 % of the v0.7 design's example could never be reached in steady state. Shedding before it trips is the PMS's job. |
+| `overload_ms` | 10000 ms | Estimate | See above. Long enough for a PMS to shed non-essential load first; not read in a source. |
 | `load_freq_factor` | 1 | Estimate | The load's relative change per relative change of frequency: 1 % less frequency, 1 % less load, as a mix of motors and resistive loads gives roughly. Not read in a source. |
+<!-- /profile -->
+
+The switchboard on the bus (v0.7 step 3, `sim/runtime/src/switchboard.c`): its address and how often it sends `OC_EP_STATUS` and each generator's `OC_EP_GEN` ([bus-interface.md](bus-interface.md#the-power-management-interface-v07)).
+
+<!-- profile:msb.bus -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `address` | 0x50 | Choice | The switchboard's source address: no other node of open-crank uses it. Unverified as a J1939 preferred address; no public source read assigns one to a switchboard. |
+| `status_period_ms` | 100 ms | Choice | OC_EP_STATUS, the bus and the breakers, as the v0.7 design set it. Ten times the physics step. |
+| `gen_period_ms` | 100 ms | Choice | Each generator's OC_EP_GEN, one step apart after the status, so the switchboard sends at most one frame a step. At the synchronism check's 0.1 Hz slip the phase angle moves 3.6° between two frames, inside its 10° window. |
 <!-- /profile -->
 
 ## Machine `power` (`profiles/machines/power.yml`, `OC_BENCH_POWER`, v0.7)
@@ -689,6 +706,7 @@ Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Until the P
 | `address_claiming` | true | Choice | Every engine claims its address at key-on, as on the two-engine machines (docs/bus-interface.md, Address claiming). |
 | `pump` | none | Choice | No hoist pump. |
 | `elec` | `msb` | Choice | The main switchboard; generator N is engine N's. |
+| `switchboard` | `msb` | Choice | The switchboard on the bus: it takes the PMS's OC_EP_BREAKER and sends OC_EP_STATUS and OC_EP_GEN (docs/bus-interface.md). |
 | `step_ms` | 10 ms | Choice | Physics step, as every machine's. tests/test_elec.c checks the synchronising coupling is stable at it. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | Unused (no pump); kept at every machine's value. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |

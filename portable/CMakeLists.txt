@@ -19,6 +19,7 @@ add_library(opencrank_portable STATIC
     j1939/src/j1939_diag.c
     j1939/src/oc_msgs.c
     j1939/src/oc_me_msgs.c
+    j1939/src/oc_ep_msgs.c
     machine_ctrl/src/machine_ctrl.c
     propulsion_ctrl/src/propulsion_ctrl.c
     engine_ecu/src/ecu.c

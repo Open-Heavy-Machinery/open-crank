@@ -75,7 +75,10 @@ typedef enum {
     OC_SIG_ELEC_GEN2_CLOSE,               /**< elec.gen2.close */
     OC_SIG_ELEC_GEN3_CLOSE,               /**< elec.gen3.close */
     OC_SIG_ELEC_GEN4_CLOSE,               /**< elec.gen4.close */
-    OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
+    /* The switchboard's side of the bus (v0.7 step 3): what it sends to the PMS. */
+    OC_SIG_FAULT_SWITCHBOARD_TX_LOST,     /**< fault.switchboard_tx_lost: the switchboard stops transmitting, 0/1 */
+    OC_SIG_LINK_SWITCHBOARD,              /**< fault.link.switchboard.*: switchboard -> controller */
+    OC_SIG_END = OC_SIG_LINK_SWITCHBOARD + (int)OTK_LINK_SIGNAL_COUNT, /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
 
@@ -120,6 +123,8 @@ typedef struct {
     double elec_nonessential_kw;
     bool elec_shed;
     bool elec_close[OC_SIG_MAX_ENGINES]; /**< elec.gen1.close … elec.gen4.close: generator N is engine N's */
+    bool fault_switchboard_tx_lost;      /**< fault.switchboard_tx_lost */
+    OtkLinkFaults link_switchboard;      /**< fault.link.switchboard.*: what the switchboard sends to the controller */
 
     bool test_mc_address_claim;  /**< test.mc_address_claim */
 

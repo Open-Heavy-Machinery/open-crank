@@ -195,7 +195,7 @@ static void test_load(void) {
     in.essential_kw = 1.2 * elec_rated_kw(p);
     elec_step(&s, p, &in, DT_MS);
     CHECK(s.overload);
-    CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED); /* reported, not acted on */
+    CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED); /* reported at once; the trip waits for its delay */
 }
 
 /* Reverse power above its setting opens the breaker after its delay, not a step sooner. */
@@ -232,6 +232,102 @@ static void test_reverse_power(void) {
         step_all(&s, p, 2U, p->rated_rpm, 0.0);
     }
     CHECK(s.breaker[1] == ELEC_BREAKER_CLOSED);
+}
+
+/* The overload trip (v0.7 step 3): a load above overload_pct of the closed
+ * sets' rated kW for overload_ms opens one breaker, at the delay and not a
+ * step sooner; just under the setting it never trips. */
+static void test_overload_trip(void) {
+    const ElecParams *p = msb();
+    const double rated = elec_rated_kw(p);
+    const double above = (p->overload_pct + 2.0) / 100.0 * rated;
+    const double below = (p->overload_pct - 0.5) / 100.0 * rated;
+    const uint32_t steps = p->overload_ms / DT_MS;
+    ElecState s;
+    elec_init(&s);
+    step_all(&s, p, 1U, p->rated_rpm, 0.0);
+    close_set(&s, p, 1U, 0U, 0.0);
+    for (uint32_t k = 1U; k < steps; k++) {
+        step_all(&s, p, 1U, p->rated_rpm, above);
+        CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED);
+        CHECK(s.overload);
+    }
+    CHECK(s.overload_ms == (steps - 1U) * DT_MS);
+    step_all(&s, p, 1U, p->rated_rpm, above);
+    CHECK(s.breaker[0] == ELEC_BREAKER_OPEN);
+    CHECK(s.event[0] == ELEC_EVENT_OVERLOAD);
+    CHECK(s.blackout); /* solved again without it: the last set */
+    CHECK(s.torque_nm[0] == 0.0);
+    CHECK(s.overload_ms == 0U);
+
+    /* Just under the setting, for twice the delay: overloaded, never tripped. */
+    elec_init(&s);
+    step_all(&s, p, 1U, p->rated_rpm, 0.0);
+    close_set(&s, p, 1U, 0U, 0.0);
+    for (uint32_t k = 0U; k < 2U * steps; k++) {
+        step_all(&s, p, 1U, p->rated_rpm, below);
+    }
+    CHECK(s.overload);
+    CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED);
+    CHECK(s.event[0] == ELEC_EVENT_NONE);
+
+    /* A load that dips under the setting starts the delay over. */
+    elec_init(&s);
+    step_all(&s, p, 1U, p->rated_rpm, 0.0);
+    close_set(&s, p, 1U, 0U, 0.0);
+    for (uint32_t k = 1U; k < steps; k++) {
+        step_all(&s, p, 1U, p->rated_rpm, above);
+    }
+    step_all(&s, p, 1U, p->rated_rpm, below);
+    CHECK(s.overload_ms == 0U);
+    for (uint32_t k = 1U; k < steps; k++) {
+        step_all(&s, p, 1U, p->rated_rpm, above);
+    }
+    CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED);
+}
+
+/* The overload trip opens the most loaded set's breaker only; the others
+ * stay on, and the delay starts over for them. */
+static void test_overload_trips_most_loaded(void) {
+    const ElecParams *p = msb();
+    const double rated = elec_rated_kw(p);
+    ElecState s;
+    elec_init(&s);
+    step_all(&s, p, 3U, p->rated_rpm, 0.0);
+    close_set(&s, p, 3U, 0U, 0.0);
+    close_set(&s, p, 3U, 1U, 0.0);
+    close_set(&s, p, 3U, 2U, 0.0);
+    s.theta_rad[2] += 0.05; /* set 3 ahead of the others: it carries more */
+    const double load = (p->overload_pct + 5.0) / 100.0 * 3.0 * rated;
+    const uint32_t steps = p->overload_ms / DT_MS;
+    for (uint32_t k = 1U; k < steps; k++) {
+        step_all(&s, p, 3U, p->rated_rpm, load);
+    }
+    CHECK(s.gen_kw[2] > s.gen_kw[0] && s.gen_kw[2] > s.gen_kw[1]);
+    step_all(&s, p, 3U, p->rated_rpm, load);
+    CHECK(s.breaker[2] == ELEC_BREAKER_OPEN);
+    CHECK(s.event[2] == ELEC_EVENT_OVERLOAD);
+    CHECK(s.breaker[0] == ELEC_BREAKER_CLOSED && s.breaker[1] == ELEC_BREAKER_CLOSED);
+    CHECK(s.event[0] == ELEC_EVENT_NONE && s.event[1] == ELEC_EVENT_NONE);
+    CHECK(s.overload_ms == 0U);
+    CHECK_NEAR(s.gen_kw[0] + s.gen_kw[1], s.load_kw, 1e-6);
+}
+
+/* elec_close_permitted() is the rule elec_order_breaker() applies. */
+static void test_close_permitted(void) {
+    const ElecParams *p = msb();
+    ElecState s;
+    elec_init(&s);
+    step_all(&s, p, 2U, p->rated_rpm * 0.5, 0.0);
+    CHECK(!elec_close_permitted(&s, p, 0U)); /* a dead bus, far from rated */
+    step_all(&s, p, 2U, p->rated_rpm, 0.0);
+    CHECK(elec_close_permitted(&s, p, 0U));
+    close_set(&s, p, 2U, 0U, 0.0);
+    CHECK(!elec_close_permitted(&s, p, 0U)); /* not open */
+    CHECK(elec_close_permitted(&s, p, 1U));  /* in step with the bus */
+    s.theta_rad[1] = s.bus_theta_rad + 1.5 * p->sync_max_angle_deg * PI / 180.0;
+    CHECK(!elec_close_permitted(&s, p, 1U));
+    CHECK(!elec_close_permitted(&s, p, ELEC_MAX_GENERATORS));
 }
 
 /* More than 90 electrical degrees from the bus: opened at once, as the model's limit. */
@@ -541,6 +637,9 @@ int main(void) {
     RUN_TEST(test_power_balance);
     RUN_TEST(test_load);
     RUN_TEST(test_reverse_power);
+    RUN_TEST(test_overload_trip);
+    RUN_TEST(test_overload_trips_most_loaded);
+    RUN_TEST(test_close_permitted);
     RUN_TEST(test_pole_slip);
     RUN_TEST(test_torque_floor);
     RUN_TEST(test_coupling_stable_at_10ms);

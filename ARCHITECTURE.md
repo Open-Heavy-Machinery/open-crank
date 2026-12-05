@@ -154,7 +154,7 @@ The main switchboard of the machine `power`: one bus fed by up to four generator
 - **Coupling.** Each closed generator is held to the bus by a linearised synchronising power and a damping power, `P_i = P_s·(θ_i − θ_b) + P_d·(ω_i − ω_b)/ω_n`. The bus speed is the mean of the closed sets' speeds, and the bus angle is the one at which their powers add up to the load. So a set alone carries the whole load, and several share it as their governors' droop decides. The power becomes a torque on each set's engine through the generator's efficiency.
 - **Integration.** The angles move first, from the speeds before the step; the powers follow from the new angles; then the engines' physics moves their speeds. That is a symplectic Euler step: with the profile `msb`, two sets swing at 3.2 Hz, and at 10 ms the undamped swing neither grows nor decays (`tests/test_elec.c`).
 - **Breakers.** An order to close is checked at once. Onto a live bus it needs the slip and the phase angle within the synchronism window; onto a dead bus it needs the set near rated frequency, with no other set already closing. A refused order is reported (`REFUSED`); an accepted one closes after the breaker's closing time.
-- **Protections.** Reverse power opens a breaker after its delay. A set more than 90 electrical degrees from the bus has slipped a pole, which the linear model cannot represent, so its breaker opens at once (`POLE_SLIP`): a limit of the model, not a protection relay. Overload is reported, not acted on: shedding is the PMS's.
+- **Protections.** Reverse power opens a breaker after its delay. A set more than 90 electrical degrees from the bus has slipped a pole, which the linear model cannot represent, so its breaker opens at once (`POLE_SLIP`): a limit of the model, not a protection relay. Overload is reported as soon as the load passes the closed sets' rating; above its setting (`overload_pct`) for its delay (`overload_ms`), the most loaded set's breaker opens (`OVERLOAD`, v0.7 step 3). Shedding before that is the PMS's job.
 - **Load.** Essential and non-essential, each at rated frequency, scaled by the frequency (`load_freq_factor`); `shed` drops the non-essential part.
 
 ### 4.3 Simulated engine ECU (`sim/engine_ecu`)
@@ -165,7 +165,7 @@ The engine-side brain:
 - no fuel below the speed at which it can synchronise
 - low-idle governor, and a PI speed governor with anti-windup driven by external speed requests, clamped to the governed range
 - optional droop (`droop_pct`, 0 = isochronous), needed for generator-set load sharing in v0.7
-- stale requests ignored: after a timeout the engine returns on its own to its fallback speed (`fallback_rpm`, clamped to the governed range): low idle on every engine so far; a generator set's rated speed in v0.7 *(planned)*, so that a lost TSC1 does not drop the bus
+- stale requests ignored: after a timeout the engine returns on its own to its fallback speed (`fallback_rpm`, clamped to the governed range): low idle on every engine but the generator set `aux4s`, whose fallback is its rated speed (v0.7), so that a lost TSC1 does not drop the bus
 - overspeed trip, latched until the engine has stopped
 - stall detection
 - it reports who controls its speed (J1939 SPN 1483)
@@ -263,7 +263,7 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
 - **The pump:** only the engine marked `drives_pump` turns it.
 - **Claiming:** on a machine with `address_claiming`, each engine claims its address at key-on, waits 250 ms, and settles a conflict by NAME. The Address Claimed frames the engines put on the bus reach the other engines in the same step, as on a shared bus, and the device under test's reach them through the `mc` link.
 - **`single`** has one engine and no claiming, so its frames, and every trace before v0.5, are unchanged byte for byte.
-- **`power`** (v0.7) has four four-stroke engines (`aux4s`), each driving a generator of the switchboard `msb` (`OcBenchConfig.elec`, §4.2b), no pump and no operator panel. Until the PMS arrives (v0.7 step 4) the in-memory loop runs no device under test on it (`loop.c`): the scenario closes the breakers and sets the load, and the engines hold their fallback speed.
+- **`power`** (v0.7) has four four-stroke engines (`aux4s`), each driving a generator of the switchboard `msb` (`OcBenchConfig.elec`, §4.2b), no pump and no operator panel. Until the PMS arrives (v0.7 step 4) the in-memory loop runs no device under test on it (`loop.c`): the scenario closes the breakers and sets the load, and the engines hold their fallback speed. Since step 3 its switchboard is on the bus (`OcBenchConfig.switchboard`, `switchboard.c`): it takes the PMS's `OC_EP_BREAKER`, refusing a wrong checksum or a repeated counter, and sends `OC_EP_STATUS` and each generator's `OC_EP_GEN` through its own link ([bus-interface.md](docs/bus-interface.md#the-power-management-interface-v07)).
 - **`vessel`** (v0.6) has one engine of the other kind: `OcBenchConfig.vessel` names a two-stroke engine with its control system (`OC_ENGINE_TWO_STROKE`, `sim/runtime/src/engine_two_stroke.c`) and the propeller on its shaft; the bench sends the bridge lever.
 
 **The plant interface** (v0.6, `opencrank/runtime/engine.h`). What the bench needs from any engine, extracted from the code that ran `d936la6` and `s50me` side by side (v0.6 steps 1–4), with every trace, report, verdict file and frame log of every machine byte-identical before and after (D19):
@@ -285,7 +285,7 @@ The bench keeps the machine: the scenario's signals, the links and their faults,
 - **What it reads.** The engines' signed speeds as they were before the step, and the scenario's signals (`OcLoadView`).
 - **What it does.** It advances its own state by the bench's step and writes the torque it puts on each engine it turns. An engine is turned by at most one load, so a load *assigns* its engines' torques and leaves the others alone. Assigning keeps each torque exactly as the code before the port computed it, the sign of a zero included (`tests/test_elec.c` checks that no machine puts two loads on one engine).
 - **What it never does.** No I/O, no clock, no allocation; the same inputs give the same torques.
-- **Orders from the device under test** reach a load through its own calls, as TSC1 reaches an engine: `oc_load_pump_command()` (OC_PUMP_CMD) and `oc_load_elec_breaker()` (the PMS's breaker orders, v0.7 step 3 *(planned)*). The switchboard's own controls in a scenario (`elec.genN.close`, `elec.shed`) give an order on each change.
+- **Orders from the device under test** reach a load through its own calls, as TSC1 reaches an engine: `oc_load_pump_command()` (OC_PUMP_CMD) and `oc_load_elec_breaker()` and `oc_load_elec_shed()` (the PMS's OC_EP_BREAKER, through the switchboard on the bus, v0.7 step 3). The switchboard's own controls in a scenario (`elec.genN.close`, `elec.shed`) give an order on each change.
 - **The loads.** Three kinds, a tag and a union as the plant interface's (D20), stepped in a fixed order: the pump, on the engine that `drives_pump`; a propeller, on each engine that has one; the electrical plant, on every engine of the machine, one generator each.
 
 | Kind | Engines | Reads | Its own state |
@@ -375,6 +375,7 @@ time_s,signal,value
 | `engine3.*`, `engine4.*` | engines C and D (v0.7): engine B's signals (`key_on`, `start`, `fault.engine_tx_lost`, `fault.engine_dtc_red`, `fault.engine_dtc_amber`) and links (`fault.link.engine3.*`, `fault.link.engine4.*`) |
 | `elec.essential_kw`, `elec.nonessential_kw`, `elec.shed` | the machine `power` (v0.7): the switchboard's load at rated frequency, and the non-essential part shed |
 | `elec.gen1.close` … `elec.gen4.close` | `power`: a hand on the switchboard; on each change, an order to close (1) or open (0) that generator's breaker |
+| `fault.switchboard_tx_lost`, `fault.link.switchboard.*` | `power` (v0.7 step 3): the switchboard stops transmitting; its link's six faults |
 | `end` | end of the scenario |
 
 The parser is open-tick's; times are rounded to the nearest nanosecond, and `end` is reserved by open-tick. Unknown signals, bad numbers, decreasing times and events after `end` are errors with a line number: a typo must fail loudly, not run a different test.
