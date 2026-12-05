@@ -1,0 +1,14 @@
+# Acceptance criteria. Two sets in one run (docs/acceptance.md, "Level 1 governs Level 2").
+# The C, H and R criteria grade the engine ECU (Level 2); the L criteria grade the machine controller (Level 1).
+id,from,until,tolerance_ms,condition,text
+C1,begin,end,0,misplaced == 0,ECU: every injection in its own cylinder's window
+C2,start=1+3000ms,end,0,first_injection_rev <= 3.5,ECU: first injection within 3.5 revolutions from rest
+C3a,start=1+4000ms,hoist_demand_pct=0,0,misfires_1s == 0,ECU: no misfire once running, until the release
+C3b,hoist_demand_pct=0+2500ms,end,0,misfires_1s == 0,ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)
+H1,6.0,hoist_demand_pct=100-10ms,0,plant_rpm >= 995.00 && plant_rpm <= 1005.00,ECU: the plant holds the requested 1000 rpm within 0.5 % before the step
+R2,hoist_demand_pct=0+3000ms,end,0,plant_rpm >= 995.00 && plant_rpm <= 1005.00,ECU: back within 0.5 % of 1000 rpm within 3 s of the release
+LV1,start=1+4000ms,end,0,mc_fault == 0,SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall
+LV2,hoist_demand_pct=100,end,0,ecu_rpm >= 600,SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release
+LV3,begin,end,100,pump_excess_pct <= 0.4,SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)
+LV4,hoist_demand_pct=100,end,100,speed_deficit_rpm > 120 && lever_pct > 0 -> pump_excess_pct < -0.5,controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms
+LV5,hoist_demand_pct=100+8000ms,hoist_demand_pct=0-10ms,0,pump_excess_pct >= -0.5,controller: the lever's flow delivered within 8 s of the step

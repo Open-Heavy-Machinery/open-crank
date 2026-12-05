@@ -188,6 +188,12 @@ static void push(OtkCanQueue *q, const J1939Frame *f) {
     (void)otk_can_queue_push(q, &o);
 }
 
+static void monitor(OcL2Loop *l, const J1939Frame *f) {
+    if (l->n_monitor < OC_L2_MONITOR) {
+        oc_frame_to_otk(f, &l->monitor[l->n_monitor++]);
+    }
+}
+
 static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
     const uint32_t now = l->t_ms;
     size_t n_tx = 0U;
@@ -231,6 +237,7 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
         oc_encode_operator(&op, OC_ADDR_BENCH, &f);
         if (!l->external_mc) {
             push(&l->to_mc, &f);
+            monitor(l, &f);
         } else if (n_tx < cap) {
             oc_frame_to_otk(&f, &ecu_tx[n_tx++]); /* to the controller on the bus */
         } else {
@@ -257,12 +264,14 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
             l->pump_cmd_pct = pump.displacement_valid ? (double)pump.displacement_pct : 0.0;
             l->pump_cmd_seen = true;
             l->pump_cmd_ms = now;
+            monitor(l, &out[i]);
         } else if (l->external_ecu) {
             if (n_tx < cap) {
                 oc_frame_to_otk(&out[i], &ecu_tx[n_tx++]); /* TSC1 and its DM1, onto the bus */
             }
         } else {
             push(&l->to_ecu, &out[i]); /* TSC1 and the controller's DM1; the ECU takes TSC1 */
+            monitor(l, &out[i]);
         }
     }
     return n_tx;
@@ -361,6 +370,7 @@ size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
     const OcL2LoopConfig *cfg = l->cfg;
     const double dt = OC_L2_STEP_S;
 
+    l->n_monitor = 0U;
     deliver_captures(l);
     otk_player_advance(&l->player, otk_ns_from_ms(l->t_ms));
     if (l->sig.fault_crank_teeth_lost != l->last_drop_signal) {
@@ -399,6 +409,14 @@ size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
 
     l->t_ms++;
     return n_tx;
+}
+
+size_t oc_l2_loop_monitor(const OcL2Loop *l, OtkCanFrame *out, size_t cap) {
+    const size_t n = (l->n_monitor < cap) ? l->n_monitor : cap;
+    for (size_t i = 0U; i < n; i++) {
+        out[i] = l->monitor[i];
+    }
+    return n;
 }
 
 bool oc_l2_loop_done(const OcL2Loop *l) {

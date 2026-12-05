@@ -320,9 +320,34 @@ A running set whose EEC1 names another controlling address than the PMS's for `c
 
 Checked by: criteria N1 and N2 (`tsc1_lost`); unit test `test_set_not_controlled`.
 
+## The reference controller's anti-stall (v0.8)
+
+Until v0.8 no scenario drove the engine into a stall under control. Then a run on `v0.7.0` showed one: the hoist lever stepped from 0 to 100 % at 750 or 1000 rpm, with 250 or 300 bar on the hook, pulled the `d936la6` below 400 rpm within about a second, before its turbocharger built boost, and the controller stopped in FAULT stall. These requirements are graded in the Level 2 loop, in the same run as the engine ECU's criteria (`scenarios/l2/lever_step_*`; [acceptance.md](acceptance.md), "Level 1 governs Level 2"). FAULT stall (`stall_rpm`, 400 rpm) stays as the last resort.
+
+### SR-36: A lever step does not stall the engine
+
+On a hoist lever step from 0 to 100 % with up to 300 bar on the hook, at any governed speed, the controller limits the pump so that the engine's speed in EEC1 stays at or above `rpm_min`, 600 rpm (the controller's `running_rpm`), and the controller does not enter FAULT. The lever's flow is delivered within 8 s. It does so in four ways:
+
+- **Work speed:** while the lever asks for flow, the speed request is at least `work_rpm`, 1000 rpm.
+- **Ramp:** the pump command rises at most `pump_rate_pct_per_s`, 50 %/s; it falls at once.
+- **Anti-stall:** when the request exceeds EEC1's speed by more than `as_on_rpm` (120 rpm) with the pump commanded, the pump limit falls at 300 %/s towards 20 %. Below `as_off_rpm` (40 rpm) it recovers at 20 %/s.
+- **Power cap:** the limit never exceeds the engine's full-load torque at its speed over the pump's torque at full displacement and relief pressure. With the `d936la6` and the hoist pump it is above 100 % at every speed from 600 rpm, so it never binds on `single`.
+
+**Why.** A crane's controller limits the engine's load at the pump, not at the engine: the speed is an indirect measure of the power available (EP 0 497 293), and the pump's displacement is held to what the engine gives at its speed (WO 2013/007120; LTM 1130-5.1's pump power control). The controller also raises the engine's speed with the pumps, as LICCON does. At 750 rpm, the Level 2 loop cannot hold the pump's full load at all: the reference ECU's governor and the bridge's delay go into a limit cycle there (finding F-101). The limit acts only on the pump command; the reported torque is not used (bus-interface.md, "Engine torque").
+
+Checked by: criteria LV1 and LV2 in the four `lever_step_*` scenarios; unit tests `test_anti_stall`, `test_pump_ramp` and `test_work_speed`.
+
+### SR-37: The pump command never exceeds the lever
+
+The pump command (OC_PUMP_CMD) is never above the hoist lever the controller received. The lowest of its limits (limp-home, anti-stall, the power cap) always wins over the lever, and a lever below the limit passes unchanged.
+
+**Why.** The operator's lever is the most the machine may move. A limit may hold the hook back, but it may never move it faster than asked. The limit shows on the bus as the pump command falling below the lever, which the operator's frame and OC_PUMP_CMD both carry, so it needs no DTC of its own.
+
+Checked by: criterion LV3 in the four `lever_step_*` scenarios (with 100 ms for a new lever value to reach the controller and come back on the bus); unit test `test_pump_never_above_lever`.
+
 ## What is not specified yet
 
-- **Stall**: the controller enters FAULT below `stall_rpm` (unit test `test_overspeed_and_stall`), but no scenario drives the engine into a stall under control, so there is no acceptance criterion and no requirement for it.
+- **Stall beyond a lever step:** SR-36 covers a hoist lever step at up to 300 bar. A stall from other causes (an external torque, a faulty engine) is still caught only by FAULT stall (`stall_rpm`, unit test `test_overspeed_and_stall`).
 - **A DM1 that stops arriving.** The controller keeps the lamps of the last DM1 it received. An engine that stops sending altogether is caught by the EEC1 timeout (SR-4).
 - **The PMS's FAILED sets** stay out of service until the PMS restarts: there is no reset on the bus for them yet, so its SET_FAILED alarm (SR-33) lasts as long.
 - **Under-frequency load shedding.** The PMS sheds on a set lost, a blackout or the switchboard's overload flag, not on the bus frequency itself; in `set_lost` the bus falls to about 57.5 Hz for the second it takes to see the lost engine status.

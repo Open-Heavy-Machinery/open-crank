@@ -503,7 +503,8 @@ static void h_working(Harness *h, float lever) {
     CHECK_NEAR(h->pump.displacement_pct, lever, 0.4);
 }
 
-/* SR-36: a deficit above as_on_rpm lowers the pump to the floor at as_down; within the hysteresis it
+/* SR-36 */
+/* A deficit above as_on_rpm lowers the pump to the floor at as_down; within the hysteresis it
  * stays; below as_off_rpm it recovers at as_up, back to the lever. */
 static void test_anti_stall(void) {
     Harness h;
@@ -582,6 +583,7 @@ static void test_power_cap(void) {
     CHECK_NEAR(h.mc.power_cap_pct, 100.0 * 1280.0 / 1900.0, 0.1);
 }
 
+/* SR-36 */
 /* The pump command rises at pump_rate_pct_per_s and falls at once. */
 static void test_pump_ramp(void) {
     Harness h;
@@ -601,7 +603,8 @@ static void test_pump_ramp(void) {
     CHECK_NEAR(h.pump.displacement_pct, 10.0, 0.4);
 }
 
-/* SR-37: the pump command never exceeds the lever, whatever the speed does. */
+/* SR-37 */
+/* The pump command never exceeds the lever, whatever the speed does. */
 static void test_pump_never_above_lever(void) {
     Harness h;
     h_init(&h, 0U);
@@ -621,6 +624,7 @@ static void test_pump_never_above_lever(void) {
     CHECK(h.mc.state == MC_STATE_RUN);
 }
 
+/* SR-36 */
 /* Work speed: while the lever asks for flow, at least work_rpm; back to the operator's when released. */
 static void test_work_speed(void) {
     Harness h;

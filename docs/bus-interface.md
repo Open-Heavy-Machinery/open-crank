@@ -66,6 +66,12 @@ Identifier example: priority 3, from `0x27` to `0x00` → `0x0C000027`.
 
 Percent torque is relative to the engine reference torque, 1600 Nm for `d936la6`.
 
+**Engine torque: a known limit (v0.8, finding F-99).** The two engine ECUs fill SPN 512 and 513 differently:
+- The simulated ECU (`sim/runtime/src/engine_four_stroke.c`) sends what J1939 defines. SPN 513 is the indicated torque over the reference torque. SPN 512 is the fuel's share of the full-load indicated torque, over the same reference.
+- The reference engine ECU on the board (`portable/engine_ecu/src/ecu.c`) has no torque model: no reference torque and no full-load curve in its parameters. It sends its governor's fuel percentage in both.
+
+So a controller that reads the reported torque sees different numbers from the two ECUs at the same operating point. The reference controller does not read them: its anti-stall uses the speed in SPN 190 (SR-36). Whether the reference ECU should report torque as J1939 defines it is decided in v1.0, with the embedded API.
+
 ### ET1, Engine Temperature 1 (PGN 65262), every 1000 ms
 
 | Byte | Content | Scaling |
@@ -379,6 +385,7 @@ The reference controller does the following, and the closed-loop tests check it.
 - Check that it is actually in control: EEC1 byte 5 must show its address within 500 ms.
 - On loss of EEC1 (200 ms), overspeed (2300 rpm), stall (below 400 rpm) or a rejected override: release the override (TSC1 mode `00`), command zero displacement, and stay in FAULT until the operator presses fault reset.
 - Report its own state as DM1 once a second: in FAULT, the red stop lamp and which fault.
+- Keep the engine from stalling under the hoist (v0.8, SR-36 and SR-37). While the lever asks for flow it asks for at least 1000 rpm, and the pump command rises at most 50 %/s. When its request exceeds EEC1's speed by more than 120 rpm with the pump commanded, it lowers the pump's limit (to 20 % at 300 %/s; it recovers at 20 %/s once the deficit is below 40 rpm). The limit is also capped by the engine's full-load curve over the pump's torque at relief. The pump command never exceeds the lever. The limit shows on the bus only as OC_PUMP_CMD below the lever in OC_OPERATOR: there is no DTC for it.
 - On a two-engine machine (v0.5): claim `0x27`, find its engine by NAME, and command no engine while it has none (see "Address claiming").
 
 This section describes the reference controller. What any controller must do to pass the acceptance suite, judged only by the frames it sends, is in [acceptance.md](acceptance.md).

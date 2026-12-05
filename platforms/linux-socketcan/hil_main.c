@@ -439,8 +439,8 @@ int main(int argc, char **argv) {
     oc_l2_loop_keep_errors(&g_loop, g_soi, SOI_KEEP);
 
     OtkOracleTable table;
-    const uint8_t ecu_address = g_cfg.ecu->source_address;
-    oc_l2_accept_init(&table, &ecu_address);
+    static OcL2Accept accept;
+    oc_l2_accept_init(&table, &accept, g_cfg.ecu->source_address, g_cfg.mc->source_address);
     if (criteria_path != NULL &&
         !otk_oracle_load(&g_oracle, criteria_path, &table, &g_scenario, &OC_SIGNAL_TABLE, otk_ns_from_ms(1U), err,
                          sizeof(err))) {
@@ -503,6 +503,16 @@ int main(int argc, char **argv) {
         const size_t n_tx = oc_l2_loop_step(&g_loop, tx, 4U);
         for (size_t i = 0; i < n_tx; i++) {
             (void)otk_hard_loop_can_at(&g_hard, &tx[i], k);
+        }
+        if (criteria_path != NULL) { /* what the loop sends, and what stayed inside it, as the controller sees it */
+            OtkCanFrame mon[OC_L2_MONITOR];
+            const size_t n_mon = oc_l2_loop_monitor(&g_loop, mon, OC_L2_MONITOR);
+            for (size_t i = 0; i < n_tx; i++) {
+                otk_oracle_frame(&g_oracle, &tx[i], otk_ns_from_ms(g_loop.t_ms));
+            }
+            for (size_t i = 0; i < n_mon; i++) {
+                otk_oracle_frame(&g_oracle, &mon[i], otk_ns_from_ms(g_loop.t_ms));
+            }
         }
         OtkBridgeSetpoint sp;
         memset(&sp, 0, sizeof(sp));

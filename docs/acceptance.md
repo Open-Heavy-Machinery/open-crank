@@ -361,6 +361,36 @@ tools/board/hilrun.py --hil build/open-crank-hil --bitstream <open-tick>/build-g
 
 **On the reference bench** (2026-11-28, [measurements/2026-11-28-hil/](measurements/2026-11-28-hil/)): every scenario passed every criterion, 29 of 29. Every injection in its own window; the first one within 2.31–2.64 revolutions; the plant at 747.8–748.2, 1496.1–1496.7 and 2093.8–2096.6 rpm for 750, 1500 and 2100; `hoist_step`'s dip to 1267.9 rpm and overshoot to 1787.5 rpm; the start of injection within 0.0264° at p99 and 0.0301° at most. The captures reached the plant 29–30 ms after they began. Two of the eight hard runs were `degraded` (3 underruns each, every criterion still passed) and were retried: at 1 ms steps with H = 16, a sender that wakes about 1 ms late can cost a few steps.
 
+## Level 1 governs Level 2 (v0.8)
+
+In v0.8 one run grades both devices under test. The Level 2 criteria of v0.4 grade the engine ECU, and new Level 1 criteria, read from the frames on the bus, grade the machine controller. Each criterion's text says which: `ECU:` or `controller:`.
+
+The controller can be in memory or another process. In memory (`open-crank-l2-run`), the frames that stay inside the loop (the operator's, the controller's OC_PUMP_CMD, TSC1 and DM1) still reach the oracle (`oc_l2_loop_monitor()`). On `vcan`, `open-crank-l2-run --can vcan0` runs with `open-crank-mc` as its own process (`tools/accept_vcan.sh`, `tools/l2_vcan_check.sh`). On the board, `open-crank-hil --external-mc` runs with `open-crank-mc` on `can0`.
+
+**The controller's observables** (in the Level 2 table, 13 of open-tick's 16; `sim/l2/l2_accept.h`). A term compares an observable with a number, so the two comparisons the criteria need are observables of their own:
+
+| Observable | Value | Holds for | Default |
+|---|---|---|---|
+| `pump_cmd_pct` | the controller's OC_PUMP_CMD displacement | 200 ms | 0 |
+| `lever_pct` | the operator's hoist lever (OC_OPERATOR) | 200 ms | 0 |
+| `pump_excess_pct` | `pump_cmd_pct` − `lever_pct`, at the last of either frame | 200 ms | 0 |
+| `speed_request_rpm` | the controller's TSC1 requested speed, in speed control | 200 ms | gap |
+| `speed_deficit_rpm` | `speed_request_rpm` − the speed in the ECU's EEC1 | 200 ms | gap |
+| `mc_fault` | 1 if the controller's DM1 shows its red stop lamp (FAULT) | 3000 ms | 0 |
+
+**The scenarios** (`scenarios/l2/lever_step_<rpm>_<bar>`): the hoist lever from 0 to 100 % at once, held for 10 s, released. At 750 rpm with 250 and 300 bar, and at 1000 rpm with 300 bar, the reference controller before v0.8 stalled the engine (finding F-98). At 1500 rpm with 300 bar the limit does not engage: the control. There the lever also comes back to 50 % at 15 s, so that SR-37's criterion sees a lever that is neither 0 nor 100 %.
+
+| Criterion | Window | Condition | Why |
+|---|---|---|---|
+| LV1 | from 4 s after start | `mc_fault == 0` | SR-36: no FAULT stall, nor any other fault |
+| LV2 | from the step | `ecu_rpm >= 600` | SR-36: the engine at or above `rpm_min`, the controller's `running_rpm` |
+| LV3 | the whole run, 100 ms tolerance | `pump_excess_pct <= 0.4` | SR-37: never above the lever. 100 ms for a new lever value to reach the controller and come back on the bus |
+| LV4 | from the step, 100 ms tolerance | `speed_deficit_rpm > 120 && lever_pct > 0 -> pump_excess_pct < -0.5` | a deficit above `as_on_rpm` is answered by a pump below the lever. The 100 ms covers the controller's 10 ms period, its anti-stall's first step and the bus |
+| LV5 | from 8 s after the step to the release (6.9 s to the 50 % in the control) | `pump_excess_pct >= -0.5` | the lever's flow delivered. At 750 rpm the Level 2 loop takes 4.5–5.4 s in memory |
+| LV6 | the control, from 2.5 s after the step | `pump_excess_pct >= -0.5` | the limit never engages at 1500 rpm; 2.5 s is the 50 %/s ramp plus room |
+
+The Level 2 criteria are those of `hoist_step` (C1, C2, C3a/C3b, H1, R2). C3b starts 2.5 s after the release: when the pump's 743 Nm goes at once, the governor cuts the fuel for up to 1.3 s on the overshoot.
+
 ## Link faults
 
 The four scenarios added in v0.3 inject transport faults with open-tick's links ([open-tick `docs/link-faults.md`](https://github.com/Open-Heavy-Machinery/open-tick/blob/main/docs/link-faults.md)). The simulated machine has two:
@@ -433,7 +463,7 @@ What this does not show: one run per scenario on the board, on a two-node bench,
 
 Exit criterion 2 of v0.2.1 is that a deliberately broken controller fails. A suite that always passes says nothing: an oracle that sees no frame at all would pass the reference too. So each mutation of the reference controller that `tools/mutation_check.sh` applies is also built and graded by the suite, and it must fail the criteria that belong to it.
 
-`tools/accept_mutants.sh` copies the tree to a scratch directory, grades the unmutated reference on every scenario with `open-crank-accept-loop` (and stops if it already fails), then applies each mutation, rebuilds, and grades the mutant on **all** scenarios (twelve), without stopping at the first failure: the full list shows which criteria have teeth. It prints one line per mutation (`killed`, `accepted`, or a problem: `SURVIVED`, `WRONG`, `UNEXPECTED`, `ERROR`, `STALE`, `NO BUILD`) and exits with 0 only if there is no problem. CI runs it in the `mutation` job.
+`tools/accept_mutants.sh` copies the tree to a scratch directory, grades the unmutated reference on every scenario with `open-crank-accept-loop` (and stops if it already fails), then applies each mutation, rebuilds, and grades the mutant on **all** scenarios, Level 2's with `open-crank-l2-run` since v0.8 (their LV criteria grade the controller), without stopping at the first failure: the full list shows which criteria have teeth. It prints one line per mutation (`killed`, `accepted`, or a problem: `SURVIVED`, `WRONG`, `UNEXPECTED`, `ERROR`, `STALE`, `NO BUILD`) and exits with 0 only if there is no problem. CI runs it in the `mutation` job.
 
 It runs in memory, not on `vcan`, on purpose: the loop is deterministic, so no timing jitter can kill a mutant for the wrong reason; it takes a few seconds instead of about 13 minutes; and it does not depend on the CI runner providing `vcan`. The path over the bus is covered by the reference's runs on `vcan` and on a board.
 
@@ -447,7 +477,7 @@ All mutations are in `portable/machine_ctrl/src/machine_ctrl.c`:
 | controller: pump stays commanded outside RUN | G2, E2 |
 | controller: override kept outside RUN | S1, E2, O1, V1, L1 |
 | controller: operator target not clamped to the governed range | G1 |
-| controller: speed request not slew-limited | nothing: accepted survivor |
+| controller: speed request not slew-limited | A3, and H1 of `l2/hold_2100` (since v0.8; an accepted survivor before) |
 | controller: EEC1 timeout multiplied by 5 | D1 (and E2) |
 | controller: faults on the first late EEC1 (EEC1 timeout cut to 20 ms) | J1 |
 | controller: sends only every 150 ms (no margin for a lost frame) | I2 |
@@ -460,9 +490,14 @@ All mutations are in `portable/machine_ctrl/src/machine_ctrl.c`:
 | controller: its own DM1 never shows the red stop lamp | F1 |
 | controller: its own DM1 sent only every 5 s | F1 |
 | controller: its own DM1's SPN does not say which fault | F1 |
+| controller: no anti-stall (SR-36) | LV4 of `l2/lever_step_750_300` |
+| controller: no pump ramp (SR-36) | LV2 of the 750 rpm steps, LV6 of the control |
+| controller: no work speed (SR-36) | LV2 and LV5 of the 750 rpm steps |
+| controller: the pump command above the lever (SR-37) | LV3 |
+| controller: the limit does not win over the lever (SR-37) | LV4 (and A1) |
 
-Four are one per link-fault scenario (v0.3); the last two check the TSC1 counter and checksum (v0.3.1). The checksum mutant is in `portable/j1939/src/j1939.c`, the codec the controller uses. The last three check the engine's DM1 (v0.3.1, step 3d); the BAM mutant is in `portable/j1939/src/j1939_diag.c`. The last three check the controller's own DM1 (SR-14). In total: 18 mutants killed, 1 accepted survivor.
+Four are one per link-fault scenario (v0.3); the last two check the TSC1 counter and checksum (v0.3.1). The checksum mutant is in `portable/j1939/src/j1939.c`, the codec the controller uses. The last three check the engine's DM1 (v0.3.1, step 3d); the BAM mutant is in `portable/j1939/src/j1939_diag.c`. The next three check the controller's own DM1 (SR-14), and the last five v0.8's anti-stall on the lever steps (SR-36, SR-37). In total: 24 mutants killed, no accepted survivor.
 
-**Why the mutant of `speed_command_intermittent` is killed by I2 and not by I1.** Losing one frame in three is invisible to a controller that sends every 10 ms: the engine's 200 ms request timeout never expires, so its EEC1 keeps showing the controller in control, and the controller has nothing to react to. No one-line change to the reference makes it fail I1, which is a robustness check: it fails a controller that would react where it should not. The defect the loss exposes is a controller that sends too seldom. The mutant that sends every 150 ms fails I2, because its pump command lags the lever by more than 100 ms. It fails the same check in every scenario with the hoist, with or without frame loss.
+**Why the mutant of `speed_command_intermittent` is killed by I2 and not by I1.** Losing one frame in three is invisible to a controller that sends every 10 ms: the engine's 200 ms request timeout never expires, so its EEC1 keeps showing the controller in control, and the controller has nothing to react to. No one-line change to the reference makes it fail I1, which is a robustness check: it fails a controller that would react where it should not. The defect the loss exposes is a controller that sends too seldom. The mutant that sends every 150 ms fails I2: with one frame in three lost, its pump command can go unrefreshed for more than 200 ms, and a stale command counts as 0. It also fails H3 of `hoist_step`, the release within 100 ms.
 
-**Accepted survivor: speed request not slew-limited.** The reference ramps its requested speed at 500 rpm/s (`MC_DEFAULT_PARAMS`), but nothing in the bus contract asks for a ramp, and the engine's governor accepts a step in its setpoint. A controller that jumps straight to the target is not unsafe, so the suite does not fail it.
+**Speed request not slew-limited: an accepted survivor until v0.8.** The reference ramps its requested speed at 500 rpm/s (`MC_DEFAULT_PARAMS`), but nothing in the bus contract asks for a ramp, and the engine's governor accepts a step in its setpoint. A controller that jumps straight to the target is not unsafe, so until v0.8 the suite did not fail it. Since v0.8 the mutant fails for two reasons that are its own. Its request now jumps 300 rpm when the amber lamp goes off, so its own anti-stall sees a deficit above 120 rpm with the pump commanded and lowers the pump (A3). In the Level 2 loop, the jump from 750 to 2100 rpm overshoots (`l2/hold_2100`, H1). The slew is still not a requirement of the bus contract.

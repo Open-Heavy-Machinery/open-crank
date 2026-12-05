@@ -60,6 +60,9 @@
 /** @brief The reference board's HSI against a host clock (F-22 in the project's notes; WIRING-L2.md). */
 #define OC_L2_HSI_BIAS_DEFAULT (-2658e-6)
 
+/** @brief Frames a step can exchange inside the loop: the operator's, and the controller's four. */
+#define OC_L2_MONITOR 8U
+
 /** @brief Captures in flight to the plant, at most. */
 #define OC_L2_CAPTURES 64U
 
@@ -145,6 +148,8 @@ typedef struct {
     /* With an external controller (v0.8): another process on the bus. */
     bool external_mc;
     uint32_t mc_frames;       /**< frames received from the controller's address (external controller) */
+    OtkCanFrame monitor[OC_L2_MONITOR]; /**< this step's bus frames that stayed inside the loop (oc_l2_loop_monitor()) */
+    size_t n_monitor;
     uint32_t capture_lag_max; /**< the most steps between a capture's start and the step it was handed in */
 
     /* For the jitter budget: every counted injection after the first second of FULL sync. */
@@ -202,6 +207,16 @@ void oc_l2_loop_keep_errors(OcL2Loop *l, double *buf, size_t cap);
  *        frame is sent on a step that is a multiple of 10 ms.
  */
 size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap);
+
+/**
+ * @brief The frames of the last step that would be on a bus but stayed inside
+ *        the loop, so that the oracle can read them (v0.8, the Level 1
+ *        criteria): the operator's with the controller in memory, the
+ *        controller's OC_PUMP_CMD, and its TSC1 and DM1 with the ECU in
+ *        memory too. Frames the step returned, or that come from the bus, are
+ *        not repeated here. Copies at most @p cap.
+ */
+size_t oc_l2_loop_monitor(const OcL2Loop *l, OtkCanFrame *out, size_t cap);
 
 /** @brief True once the scenario's `end` is reached. */
 bool oc_l2_loop_done(const OcL2Loop *l);

@@ -137,8 +137,8 @@ static void test_observables(void) {
     L.last.valid = false;
     L.first_injection_seen = false;
     OtkOracleTable table;
-    const uint8_t ecu = 0x00u;
-    oc_l2_accept_init(&table, &ecu);
+    static OcL2Accept acc;
+    oc_l2_accept_init(&table, &acc, 0x00u, 0x27u);
     OtkCanFrame f[8];
     const size_t n = oc_l2_observation_frames(&L, f, 8u);
     CHECK(n == 6u);
@@ -174,12 +174,87 @@ static void test_observables(void) {
     j1939_encode_eec1(&m, 0x00u, &jf);
     OtkCanFrame o;
     oc_frame_to_otk(&jf, &o);
-    CHECK(table.decode(table.ctx, &o, u, 2u) == 1u && u[0].observable == OC_L2_OBS_ECU_RPM);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 2u && u[0].observable == OC_L2_OBS_ECU_RPM);
     CHECK_NEAR(u[0].value.value, 1501.0, 0.2);
+    CHECK(u[1].observable == OC_L2_OBS_SPEED_DEFICIT_RPM && u[1].value.gap); /* no TSC1 yet */
     /* another node's EEC1 */
     j1939_encode_eec1(&m, 0x01u, &jf);
     oc_frame_to_otk(&jf, &o);
     CHECK(table.decode(table.ctx, &o, u, 2u) == 0u);
+
+    /* v0.8: the controller's frames and the operator's */
+    const J1939Tsc1 t = { .override_mode = J1939_OVERRIDE_SPEED, .requested_speed_valid = true,
+                          .requested_speed_rpm = 1700.0f };
+    j1939_encode_tsc1(&t, 0x27u, 0x00u, &jf);
+    oc_frame_to_otk(&jf, &o);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 2u && u[0].observable == OC_L2_OBS_SPEED_REQUEST_RPM);
+    CHECK(!u[0].value.gap && fabs(u[0].value.value - 1700.0) < 0.2);
+    CHECK(u[1].observable == OC_L2_OBS_SPEED_DEFICIT_RPM && !u[1].value.gap && fabs(u[1].value.value - 199.0) < 0.3);
+    j1939_encode_tsc1(&t, 0x27u, 0x01u, &jf); /* to another engine */
+    oc_frame_to_otk(&jf, &o);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 0u);
+    const OcOperator op = { .hoist_demand_valid = true, .hoist_demand_pct = 80.0f };
+    oc_encode_operator(&op, OC_ADDR_BENCH, &jf);
+    oc_frame_to_otk(&jf, &o);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 2u && u[0].observable == OC_L2_OBS_LEVER_PCT);
+    CHECK(fabs(u[0].value.value - 80.0) < 0.2 && u[1].observable == OC_L2_OBS_PUMP_EXCESS_PCT);
+    CHECK(fabs(u[1].value.value + 80.0) < 0.2);
+    const OcPumpCmd pc = { .displacement_valid = true, .displacement_pct = 90.0f };
+    oc_encode_pump_cmd(&pc, 0x27u, &jf);
+    oc_frame_to_otk(&jf, &o);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 2u && u[0].observable == OC_L2_OBS_PUMP_CMD_PCT);
+    CHECK(fabs(u[0].value.value - 90.0) < 0.2 && fabs(u[1].value.value - 10.0) < 0.3);
+    oc_encode_pump_cmd(&pc, 0x28u, &jf); /* not the controller's */
+    oc_frame_to_otk(&jf, &o);
+    CHECK(table.decode(table.ctx, &o, u, 2u) == 0u);
+    /* the controller in FAULT: its DM1 with the red lamp */
+    McCtx mc;
+    mc_init_after_watchdog(&mc, &MC_DEFAULT_PARAMS);
+    J1939Frame out[4];
+    const size_t n_out = mc_step(&mc, 0u, out, 4u);
+    int dm1_seen = 0;
+    for (size_t i = 0; i < n_out; i++) {
+        oc_frame_to_otk(&out[i], &o);
+        const size_t k = table.decode(table.ctx, &o, u, 2u);
+        if (k == 1u && u[0].observable == OC_L2_OBS_MC_FAULT) {
+            dm1_seen = 1;
+            CHECK(u[0].value.value == 1.0);
+        }
+    }
+    CHECK(dm1_seen);
+}
+
+/* The oracle sees the controller's frames in memory too (oc_l2_loop_monitor()), and not twice. */
+static void test_monitor(void) {
+    OcScenario s;
+    scenario(&s, 1500.0, 0);
+    oc_l2_loop_init(&L, &OC_L2_LOOP_D936LA6, &s);
+    OtkCanFrame tx[4], mon[OC_L2_MONITOR];
+    unsigned pump = 0u, op = 0u, tsc1 = 0u, eec1_in_monitor = 0u;
+    while (L.t_ms < 1000U) {
+        (void)oc_l2_loop_step(&L, tx, 4U);
+        const size_t n = oc_l2_loop_monitor(&L, mon, OC_L2_MONITOR);
+        for (size_t i = 0; i < n; i++) {
+            J1939Frame f;
+            OcPumpCmd pc;
+            OcOperator o;
+            J1939Eec1 e;
+            CHECK(oc_frame_from_otk(&mon[i], &f));
+            pump += oc_decode_pump_cmd(&f, &pc);
+            op += oc_decode_operator(&f, &o);
+            tsc1 += j1939_id_pgn(f.id) == J1939_PGN_TSC1;
+            eec1_in_monitor += j1939_decode_eec1(&f, &e); /* the step returns it */
+        }
+    }
+    CHECK(pump == 100u && op == 50u && tsc1 == 100u && eec1_in_monitor == 0u);
+    /* both external: nothing stays inside the loop */
+    oc_l2_loop_init_modes(&M, &OC_L2_LOOP_D936LA6, &s, true, true);
+    size_t total = 0u;
+    while (M.t_ms < 1000U) {
+        (void)oc_l2_loop_step(&M, tx, 4U);
+        total += oc_l2_loop_monitor(&M, mon, OC_L2_MONITOR);
+    }
+    CHECK(total == 0u);
 }
 
 /* Same scenario, same run, bit for bit. */
@@ -356,5 +431,6 @@ int main(void) {
     RUN_TEST(test_external_ecu);
     RUN_TEST(test_external_mc_same_as_internal);
     RUN_TEST(test_external_both);
+    RUN_TEST(test_monitor);
     return check_report();
 }
