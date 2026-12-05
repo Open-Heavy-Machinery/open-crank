@@ -35,7 +35,7 @@ Plug the adapter in, then find its path (the Nucleo's ST-LINK also appears as a 
 ```sh
 ls -l /dev/serial/by-id/
 sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0
-sudo ip link set can0 up
+sudo ip link set can0 up txqueuelen 64   # 64 frames: power's bench sends up to 17 in one step (v0.7)
 ```
 
 `-s5` is 250 kbit/s. `ip -details link show can0` should show the interface `UP`.

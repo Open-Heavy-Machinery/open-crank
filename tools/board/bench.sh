@@ -130,7 +130,7 @@ step "1/5 setup"
 if ! ip link show "$iface" 2>/dev/null | grep -q 'state UP\|,UP'; then
     echo "bench.sh: CAN interface $iface is not up. With a CANable-class adapter (slcan, 250 kbit/s):" >&2
     for p in /dev/serial/by-id/*; do
-        [[ -e $p && $p != *STLINK* && $p != *STMicro* ]] && echo "  sudo slcand -o -c -s5 $p $iface && sudo ip link set $iface up" >&2
+        [[ -e $p && $p != *STLINK* && $p != *STMicro* ]] && echo "  sudo slcand -o -c -s5 $p $iface && sudo ip link set $iface up txqueuelen 64" >&2
     done
     exit 2
 fi
