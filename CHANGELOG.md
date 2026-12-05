@@ -2,6 +2,12 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
+## Unreleased
+
+### Changed
+
+- **DEV-001 covers `pms_ctrl`'s three public functions** (`pms_init`, `pms_handle_frame`, `pms_step`; rule 8.7), approved by the maintainer on 2026-12-05. They were already in the baseline and the table; only the deviation's status line changes.
+
 ## v0.7.0: Electrical plant and power management (2026-12-05)
 
 A ship's electrical plant, and a power management system (PMS) as the device under test. The machine `power` puts four generator sets, after the SHUREI II's four 1,155 kVA AC generators (the ClassNK register), on one main switchboard. Each set is the existing four-stroke kind of engine (`aux4s`, an Estimate). The electrical plant (`sim/elec`) is mean-value: one bus, generators coupled to it by a synchronising power, load shared by the governors' droop, breakers behind a synchronism check, reverse-power and overload protection, essential and non-essential load, a blackout when no set is connected. It sits behind the load port (`opencrank/runtime/load.h`), the contract the pump and the propeller now meet too. The PMS commands the sets with TSC1 and the switchboard with open-crank's own `OC_EP_*` messages. The reference one (`portable/pms_ctrl`) recovers from a blackout, synchronises, shares the load at 60 Hz, starts and stops a standby set on load and sheds on overload or a lost set. It passes `power`'s seven scenarios in memory, on `vcan` and on the board. On the board the bus load measured 36.9 % of 250 kbit/s ([docs/measurements/2026-12-05-power-board/](docs/measurements/2026-12-05-power-board/)). ARCHITECTURE §4.6 lists what the electrical plant forced to change in the core, and why. All six exit criteria of v0.7 are met. Every earlier machine is unchanged: every trace of `single`, `twin`, `mixed`, the two conflict machines, `vessel` and Level 2 is byte-identical to `v0.6.0`'s (D19).
