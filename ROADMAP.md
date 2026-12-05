@@ -456,7 +456,7 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v1.0: The embedded control API *(planned)*
 
-**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 runs it on the host): a second NUCLEO-G431KB, or another microcontroller with its own port. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
+**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 runs it on the host). The reference bench uses the maintainer's current hardware: first a NUCLEO-H755ZIT6 as the Level 1 controller, governing the NUCLEO-G431KB's engine ECU, which the Tang Nano 20K's bridge turns. A second NUCLEO-G431KB as the Level 1 controller, with the first one still at Level 2, may also be done within the same milestone, or in a later v1.x.y. The H755 has the priority, not the exclusivity: the API is meant for any microcontroller with its own port. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
 
 ---
 
