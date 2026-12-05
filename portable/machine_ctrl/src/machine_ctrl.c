@@ -25,6 +25,16 @@ const McParams MC_DEFAULT_PARAMS = {
     .address_claiming = false,
     .name = MC_NAME_DEFAULT,
     .engine_name = MC_ENGINE_NAME_DEFAULT,
+    .work_rpm = 1000.0f,
+    .as_on_rpm = 120.0f,
+    .as_off_rpm = 40.0f,
+    .as_down_pct_per_s = 300.0f,
+    .as_up_pct_per_s = 20.0f,
+    .as_floor_pct = 20.0f,
+    .pump_rate_pct_per_s = 50.0f,
+    .pump_full_torque_nm = 743.0f,
+    .full_load_rpm = { 600.0f, 1000.0f, 1350.0f, 1600.0f, 1900.0f, 2100.0f },
+    .full_load_nm = { 950.0f, 1280.0f, 1450.0f, 1380.0f, 1200.0f, 1090.0f },
 };
 
 static float clampf(float v, float lo, float hi) {
@@ -37,6 +47,36 @@ static float clampf(float v, float lo, float hi) {
         /* within range */
     }
     return r;
+}
+
+static float minf(float a, float b) {
+    return (a < b) ? a : b;
+}
+
+/* The engine's full-load brake torque at @p rpm: linear between the points, flat beyond the ends. */
+static float full_load_nm(const McParams *p, float rpm) {
+    float nm = p->full_load_nm[0];
+    if (rpm >= p->full_load_rpm[MC_FULL_LOAD_POINTS - 1U]) {
+        nm = p->full_load_nm[MC_FULL_LOAD_POINTS - 1U];
+    } else {
+        for (uint32_t i = 1U; i < MC_FULL_LOAD_POINTS; i++) {
+            if ((rpm < p->full_load_rpm[i]) && (rpm > p->full_load_rpm[i - 1U])) {
+                const float f = (rpm - p->full_load_rpm[i - 1U]) / (p->full_load_rpm[i] - p->full_load_rpm[i - 1U]);
+                nm = p->full_load_nm[i - 1U] + (f * (p->full_load_nm[i] - p->full_load_nm[i - 1U]));
+                break;
+            }
+            if (rpm >= p->full_load_rpm[i]) {
+                nm = p->full_load_nm[i];
+            }
+        }
+    }
+    return nm;
+}
+
+/* The pump command that absorbs the engine's full-load torque at @p rpm at relief pressure, in %
+ * (WO 2013/007120; LTM 1130-5.1's pump power control). The pressure is not on the bus: the worst case. */
+static float power_cap_pct(const McParams *p, float rpm) {
+    return (100.0f * full_load_nm(p, rpm)) / p->pump_full_torque_nm;
 }
 
 static bool elapsed(uint32_t now_ms, uint32_t since_ms, uint32_t span_ms) {
@@ -54,6 +94,9 @@ void mc_init(McCtx *c, const McParams *p) {
     c->requested_rpm = p->request_min_rpm;
     j1939_bam_rx_init(&c->engine_bam);
     c->pump_limit_pct = 100.0f;
+    c->as_limit_pct = 100.0f;
+    c->power_cap_pct = 100.0f;
+    c->pump_limit_eff_pct = 100.0f;
     c->engine_sa = p->address_claiming ? J1939_ADDR_NULL : p->engine_address;
 }
 
@@ -270,6 +313,13 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     c->target_rpm = (operator_fresh && c->op.target_speed_valid)
                         ? clampf(c->op.target_speed_rpm, p->request_min_rpm, p->request_max_rpm)
                         : p->request_min_rpm;
+    /* Work speed (v0.8): while the lever asks for flow the engine is asked for at least work_rpm, as a
+     * crane's control raises the diesel's speed with the pumps (LTM 1130-5.1, LICCON). Below it, the
+     * governor cannot hold a heavy pump load (F-101). Limp-home's cap below still wins. */
+    const bool flow_asked = operator_fresh && c->op.hoist_demand_valid && (c->op.hoist_demand_pct > 0.0f);
+    if (flow_asked && (c->target_rpm < p->work_rpm)) {
+        c->target_rpm = p->work_rpm;
+    }
     if (c->engine_amber && (c->target_rpm > p->limp_rpm)) {
         c->target_rpm = p->limp_rpm; /* limp-home; the slew limit makes the change smooth */
     }
@@ -279,10 +329,31 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     const float limit_target = c->engine_amber ? p->limp_pump_pct : 100.0f;
     const float limit_step = p->limp_pump_rate_pct_per_s * dt_s;
     c->pump_limit_pct += clampf(limit_target - c->pump_limit_pct, -limit_step, limit_step);
+    /* Anti-stall (v0.8, SR-36): the speed deficit against this controller's own request is an indirect
+     * measure of the engine's power (EP 0 497 293); with hysteresis, its limit falls while engaged and
+     * recovers once released. Only in RUN with the engine's status fresh: elsewhere the pump is at 0. */
+    const bool governing = (c->state == MC_STATE_RUN) && status_fresh;
+    const float deficit_rpm = c->requested_rpm - c->engine_rpm;
+    if (governing && (deficit_rpm > p->as_on_rpm) && (c->pump_cmd_pct > 0.0f)) { /* a pump to unload */
+        c->as_engaged = true;
+    } else if (!governing || (deficit_rpm < p->as_off_rpm)) {
+        c->as_engaged = false;
+    } else {
+        /* within the hysteresis: unchanged */
+    }
+    const float as_target = c->as_engaged ? p->as_floor_pct : 100.0f;
+    c->as_limit_pct += clampf(as_target - c->as_limit_pct, -p->as_down_pct_per_s * dt_s, p->as_up_pct_per_s * dt_s);
+    c->power_cap_pct = status_fresh ? power_cap_pct(p, c->engine_rpm) : 100.0f;
+    c->pump_limit_eff_pct = minf(minf(c->pump_limit_pct, c->as_limit_pct), c->power_cap_pct);
     float hoist_pct =
         (operator_fresh && c->op.hoist_demand_valid) ? clampf(c->op.hoist_demand_pct, 0.0f, 100.0f) : 0.0f;
-    if (hoist_pct > c->pump_limit_pct) {
-        hoist_pct = c->pump_limit_pct;
+    if (hoist_pct > c->pump_limit_eff_pct) {
+        hoist_pct = c->pump_limit_eff_pct; /* the limit wins over the lever (SR-37) */
+    }
+    /* The command rises at most pump_rate_pct_per_s; it falls at once (releasing the lever, a limit). */
+    const float rise_max = c->pump_cmd_pct + (p->pump_rate_pct_per_s * dt_s);
+    if (hoist_pct > rise_max) {
+        hoist_pct = rise_max;
     }
     const bool reset = c->reset_requested;
     c->reset_requested = false;

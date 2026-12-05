@@ -321,6 +321,27 @@ mutate "controller: limp-home does not cap the requested speed" $MC \
     "c->target_rpm = p->limp_rpm; /* limp-home; the slew limit makes the change smooth */" "(void)0;"
 mutate "controller: the red stop lamp does not block a new RUN" $MC \
     "if (status_fresh && (c->engine_rpm >= p->running_rpm) && !c->engine_red_stop) {" "if (status_fresh && (c->engine_rpm >= p->running_rpm)) {"
+# v0.8: anti-stall, the power cap, the pump ramp and the work speed (SR-36, SR-37).
+mutate "controller: no anti-stall (SR-36)" $MC \
+    "const float as_target = c->as_engaged ? p->as_floor_pct : 100.0f;" "const float as_target = 100.0f;"
+mutate "controller: anti-stall without hysteresis (SR-36)" $MC \
+    "} else if (!governing || (deficit_rpm < p->as_off_rpm)) {" "} else if (!governing || (deficit_rpm < p->as_on_rpm)) {"
+mutate "controller: anti-stall engages with no pump to unload" $MC \
+    "if (governing && (deficit_rpm > p->as_on_rpm) && (c->pump_cmd_pct > 0.0f)) { /* a pump to unload */" "if (governing && (deficit_rpm > p->as_on_rpm)) {"
+mutate "controller: anti-stall's limit steps instead of moving at its rates (SR-36)" $MC \
+    "c->as_limit_pct += clampf(as_target - c->as_limit_pct, -p->as_down_pct_per_s * dt_s, p->as_up_pct_per_s * dt_s);" "c->as_limit_pct = as_target;"
+mutate "controller: the power cap ignored" $MC \
+    "c->pump_limit_eff_pct = minf(minf(c->pump_limit_pct, c->as_limit_pct), c->power_cap_pct);" "c->pump_limit_eff_pct = minf(c->pump_limit_pct, c->as_limit_pct);"
+mutate "controller: the power cap reads the full-load curve wrongly" $MC \
+    "nm = p->full_load_nm[i - 1U] + (f * (p->full_load_nm[i] - p->full_load_nm[i - 1U]));" "nm = p->full_load_nm[i];"
+mutate "controller: the limit does not win over the lever (SR-37)" $MC \
+    "hoist_pct = c->pump_limit_eff_pct; /* the limit wins over the lever (SR-37) */" "(void)0;"
+mutate "controller: no pump ramp" $MC \
+    "    if (hoist_pct > rise_max) {
+        hoist_pct = rise_max;
+    }" "    (void)rise_max;"
+mutate "controller: no work speed" $MC \
+    "if (flow_asked && (c->target_rpm < p->work_rpm)) {" "if (false && flow_asked) {"
 mutate "codec: TSC1 checksum not written" portable/j1939/src/j1939.c \
     "f->data[7] = (uint8_t)((uint8_t)(j1939_tsc1_checksum(f, counter) << 4U) | counter);" "f->data[7] = counter;"
 mutate "codec: TSC1 checksum leaves out the identifier" portable/j1939/src/j1939.c \
