@@ -11,6 +11,11 @@
 # runner grades the controller only by the frames it sends; see
 # docs/acceptance.md.
 #
+# Level 2's scenarios (scenarios/l2, v0.8) run the same way with
+# open-crank-l2-run --can: the Level 2 plant and the reference engine-ECU
+# logic in memory, the controller (open-crank-mc) as its own process on the
+# interface, the external-controller mode.
+#
 # Each run's output is printed and kept in <build dir>/accept/<scenario>.log,
 # the controller's in <scenario>.mc.log.
 #
@@ -46,7 +51,7 @@ trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
 # The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
-MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power)
+MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power l2)
 criteria=("$ROOT"/scenarios/*.accept.csv)
 for m in "${MACHINES[@]}"; do
     criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
@@ -113,6 +118,11 @@ for crit in "${criteria[@]}"; do
         mc_args=(--pms) # power's device under test is the PMS (v0.7)
         limit=200       # its scenarios run up to 140 s of simulated time, in real time here
     fi
+    runner=("$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" "${machine_args[@]}")
+    if [[ ${machine_args[1]:-} == l2 ]]; then
+        mc_args=() # Level 2's machine is single: the controller commands 0x00, no claiming
+        runner=("$BUILD/open-crank-l2-run" "$scenario" --can "$IF" --criteria "$crit" --quiet)
+    fi
     echo "=== $name"
 
     note=""
@@ -121,8 +131,7 @@ for crit in "${criteria[@]}"; do
         MC=$!
         sleep 0.5
         code=0
-        timeout -s INT "$limit" "$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" "${machine_args[@]}" \
-            >"$OUT/$name.log" 2>&1 || code=$?
+        timeout -s INT "$limit" "${runner[@]}" >"$OUT/$name.log" 2>&1 || code=$?
         kill -INT "$MC" 2>/dev/null || true
         wait "$MC" || true
         MC=

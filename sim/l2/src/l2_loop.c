@@ -229,7 +229,17 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
             .fault_reset_pressed = l->sig.fault_reset,
         };
         oc_encode_operator(&op, OC_ADDR_BENCH, &f);
-        push(&l->to_mc, &f);
+        if (!l->external_mc) {
+            push(&l->to_mc, &f);
+        } else if (n_tx < cap) {
+            oc_frame_to_otk(&f, &ecu_tx[n_tx++]); /* to the controller on the bus */
+        } else {
+            /* no room: the caller's buffer is smaller than the loop's frames */
+        }
+    }
+    if (l->external_mc) {
+        otk_can_queue_clear(&l->to_mc); /* the controller is another process: it reads the bus itself */
+        return n_tx;
     }
 
     /* The machine controller: what reached it, then its step. */
@@ -283,9 +293,15 @@ void oc_l2_loop_init(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *s
     l->next_cam_u = (uint64_t)bc.cam_start << 16;
 }
 
-void oc_l2_loop_init_external(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *scenario) {
+void oc_l2_loop_init_modes(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *scenario, bool external_ecu,
+                           bool external_mc) {
     oc_l2_loop_init(l, cfg, scenario);
-    l->external_ecu = true;
+    l->external_ecu = external_ecu;
+    l->external_mc = external_mc;
+}
+
+void oc_l2_loop_init_external(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *scenario) {
+    oc_l2_loop_init_modes(l, cfg, scenario, true, false);
 }
 
 bool oc_l2_loop_capture(OcL2Loop *l, unsigned channel, uint64_t start_tick, uint32_t width_ticks) {
@@ -308,10 +324,27 @@ bool oc_l2_loop_capture(OcL2Loop *l, unsigned channel, uint64_t start_tick, uint
 }
 
 void oc_l2_loop_rx(OcL2Loop *l, const OtkCanFrame *f) {
-    (void)otk_can_queue_push(&l->to_mc, f);
     J1939Frame j;
+    const bool j1939 = oc_frame_from_otk(f, &j);
+    if (l->external_mc) {
+        OcPumpCmd pump;
+        if (j1939 && j1939_id_source(j.id) == l->cfg->mc->source_address) {
+            l->mc_frames++;
+        }
+        if (j1939 && oc_decode_pump_cmd(&j, &pump)) {
+            l->pump_cmd_pct = pump.displacement_valid ? (double)pump.displacement_pct : 0.0;
+            l->pump_cmd_seen = true;
+            l->pump_cmd_ms = l->t_ms;
+        } else if (!l->external_ecu) {
+            (void)otk_can_queue_push(&l->to_ecu, f); /* the ECU in memory takes TSC1 at its next step */
+        } else {
+            /* both external: the ECU on the bus reads TSC1 itself */
+        }
+    } else {
+        (void)otk_can_queue_push(&l->to_mc, f);
+    }
     J1939Eec1 m;
-    if (oc_frame_from_otk(f, &j) && j1939_id_source(j.id) == l->cfg->ecu->source_address &&
+    if (l->external_ecu && j1939 && j1939_id_source(j.id) == l->cfg->ecu->source_address &&
         j1939_decode_eec1(&j, &m) && m.engine_speed_valid) {
         l->ecu_eec1_rpm = (double)m.engine_speed_rpm;
         l->ecu_eec1_seen = true;

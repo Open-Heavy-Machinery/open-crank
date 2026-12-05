@@ -3,7 +3,8 @@
  * @file test_l2_loop.c
  * @brief The Level 2 loop in memory: the edge model against the plant's
  *        angle, the HSI's bias in the ECU's speed, the DUT-to-plant delay, an
- *        injection end to end, a lost tooth, the observables, determinism.
+ *        injection end to end, a lost tooth, the observables, determinism,
+ *        and the external ECU and controller modes.
  */
 
 #include <math.h>
@@ -258,6 +259,93 @@ static void test_external_ecu(void) {
     CHECK(M.ecu_eec1_seen && fabs(M.ecu_eec1_rpm - 1234.0) < 0.2);
 }
 
+/* The controller as another process (v0.8), played here by a controller in the test that gets the loop's
+ * frames at once: the loop runs exactly as with the controller in memory, step for step. A hoist step
+ * under load, so the pump command matters. */
+static McCtx g_mc;
+static void test_external_mc_same_as_internal(void) {
+    const char *text = "time_s,signal,value\n0.0,key_on,1\n0.0,target_rpm,1500\n0.5,start,1\n3.0,start,0\n"
+                       "6.0,hoist_load_bar,250\n7.0,hoist_demand_pct,100\n12.0,end,0\n";
+    OcScenario s;
+    char err[256];
+    CHECK(otk_scenario_parse(text, &OC_SIGNAL_TABLE, &s, err, sizeof(err)));
+    oc_l2_loop_init(&L, &OC_L2_LOOP_D936LA6, &s);
+    oc_l2_loop_init_modes(&M, &OC_L2_LOOP_D936LA6, &s, false, true);
+    mc_init(&g_mc, OC_L2_LOOP_D936LA6.mc);
+    OtkCanFrame tx[4];
+    unsigned operator_frames = 0u, eec1_frames = 0u;
+    int differ = 0;
+    while (!oc_l2_loop_done(&L)) {
+        const uint32_t now = M.t_ms;
+        (void)oc_l2_loop_step(&L, tx, 4U);
+        const size_t n = oc_l2_loop_step(&M, tx, 4U);
+        for (size_t i = 0; i < n; i++) {
+            J1939Frame f;
+            CHECK(oc_frame_from_otk(&tx[i], &f));
+            OcOperator op;
+            J1939Eec1 e;
+            operator_frames += oc_decode_operator(&f, &op);
+            eec1_frames += j1939_decode_eec1(&f, &e);
+            mc_handle_frame(&g_mc, &f, now);
+        }
+        if ((now % 10U) == 0U) {
+            J1939Frame out[4];
+            const size_t m = mc_step(&g_mc, now, out, 4U);
+            for (size_t i = 0; i < m; i++) {
+                OtkCanFrame o;
+                oc_frame_to_otk(&out[i], &o);
+                oc_l2_loop_rx(&M, &o);
+            }
+        }
+        differ += L.plant.plant.rpm != M.plant.plant.rpm || L.pump_cmd_pct != M.pump_cmd_pct ||
+                  L.load_torque_nm != M.load_torque_nm || L.ecu.fuel_pct != M.ecu.fuel_pct ||
+                  L.plant.injections != M.plant.injections;
+    }
+    CHECK(differ == 0);
+    CHECK(L.mc.state == g_mc.state && L.mc.pump_cmd_pct == g_mc.pump_cmd_pct && L.mc.state == MC_STATE_RUN);
+    CHECK(L.pump_cmd_pct > 50.0 && L.plant.plant.rpm > 1000.0); /* the step did drive the pump */
+    CHECK(operator_frames == 600u);                              /* every 20 ms for 12 s, onto the bus */
+    CHECK(eec1_frames > 1000u);                                  /* the ECU in memory, onto the bus */
+    CHECK(M.mc_frames > 1000u && M.mc.state == MC_STATE_WAIT_ENGINE);         /* the loop's own controller never ran */
+}
+
+/* Both external (the board with open-crank-mc on can0): only the operator's frames come out; OC_PUMP_CMD
+ * from the bus drives the pump; TSC1 is the board's, not queued for an ECU in memory. */
+static void test_external_both(void) {
+    OcScenario s;
+    scenario(&s, 1500.0, 0);
+    oc_l2_loop_init_modes(&M, &OC_L2_LOOP_D936LA6, &s, true, true);
+    OtkCanFrame tx[4];
+    unsigned operator_frames = 0u, others = 0u;
+    while (M.t_ms < 1000U) {
+        const size_t n = oc_l2_loop_step(&M, tx, 4U);
+        for (size_t i = 0; i < n; i++) {
+            J1939Frame f;
+            OcOperator op;
+            CHECK(oc_frame_from_otk(&tx[i], &f));
+            if (oc_decode_operator(&f, &op)) {
+                operator_frames++;
+            } else {
+                others++;
+            }
+        }
+    }
+    CHECK(operator_frames == 50u && others == 0u);
+    CHECK(M.mc.state == MC_STATE_WAIT_ENGINE && !M.pump_cmd_seen);
+    const OcPumpCmd pc = { .displacement_valid = true, .displacement_pct = 40.0f };
+    J1939Frame f;
+    oc_encode_pump_cmd(&pc, OC_L2_LOOP_D936LA6.mc->source_address, &f);
+    OtkCanFrame o;
+    oc_frame_to_otk(&f, &o);
+    oc_l2_loop_rx(&M, &o);
+    CHECK(M.pump_cmd_seen && fabs(M.pump_cmd_pct - 40.0) < 0.1 && M.pump_cmd_ms == M.t_ms && M.mc_frames == 1u);
+    const J1939Tsc1 t = { 0 };
+    j1939_encode_tsc1(&t, OC_L2_LOOP_D936LA6.mc->source_address, 0x00U, &f);
+    oc_frame_to_otk(&f, &o);
+    oc_l2_loop_rx(&M, &o);
+    CHECK(otk_can_queue_count(&M.to_ecu) == 0u && otk_can_queue_count(&M.to_mc) == 0u && M.mc_frames == 2u);
+}
+
 int main(void) {
     RUN_TEST(test_edges_at_the_plants_angle);
     RUN_TEST(test_hsi_bias_in_the_ecus_speed);
@@ -266,5 +354,7 @@ int main(void) {
     RUN_TEST(test_observables);
     RUN_TEST(test_deterministic);
     RUN_TEST(test_external_ecu);
+    RUN_TEST(test_external_mc_same_as_internal);
+    RUN_TEST(test_external_both);
     return check_report();
 }

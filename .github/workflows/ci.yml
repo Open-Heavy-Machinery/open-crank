@@ -321,6 +321,9 @@ jobs:
       - name: Controller and engine as two processes on vcan0
         if: steps.vcan.outputs.available == 'yes' && matrix.shard == 1
         run: tools/vcan_demo_check.sh build vcan0
+      - name: Level 2 with the controller as its own process on vcan0 (open-crank-l2-run --can)
+        if: steps.vcan.outputs.available == 'yes' && matrix.shard == 2
+        run: tools/l2_vcan_check.sh build vcan0
       - name: Acceptance suite on vcan0
         if: steps.vcan.outputs.available == 'yes'
         env:

@@ -12,7 +12,19 @@
  * With --criteria (or a <scenario>.accept.csv next to the scenario) the run is
  * graded by open-tick's oracle on the Level 2 observables (l2_accept.h).
  * --jitter writes the jitter budget of the run (docs/acceptance.md).
- * Exit 0 pass (or no criteria), 1 a criterion failed, 2 an error.
+ *
+ * --can <iface> (v0.8, Linux): the machine controller is another process on
+ * that CAN interface (open-crank-mc), not the one in memory; the ECU stays in
+ * memory. The loop sends the operator's frames and the ECU's EEC1 and takes
+ * the controller's TSC1 and OC_PUMP_CMD from the bus (l2_loop.h, the external
+ * controller). The run is paced by the wall clock every 10 ms, ten 1 ms steps
+ * at a time: the loop puts frames on the bus and the controller runs only at
+ * 10 ms boundaries, so nothing between them waits on the bus. The controller
+ * keeps its own clock, not synchronised to the plant's. A run in which the
+ * controller sent nothing, or a frame could not be sent, has no verdict.
+ *
+ * Exit 0 pass (or no criteria), 1 a criterion failed, 2 an error, 3 invalid
+ * (--can: late steps, the timing of the run cannot be trusted).
  */
 
 #include <math.h>
@@ -25,8 +37,13 @@
 #include <opencrank/runtime/bench.h>
 #include <opentick/oracle.h>
 #include <opentick/trace.h>
+#ifdef OC_HAVE_SOCKETCAN
+#include <opencrank/can_otk.h>
+#include <opentick/host/pacer.h>
+#include <opentick/host/socketcan.h>
+#endif
 
-enum { EXIT_PASS = 0, EXIT_FAIL = 1, EXIT_ERROR = 2 };
+enum { EXIT_PASS = 0, EXIT_FAIL = 1, EXIT_ERROR = 2, EXIT_INVALID = 3 };
 
 #define SOI_KEEP 200000U
 
@@ -101,8 +118,13 @@ static void trace_row(OtkTrace *t, const OcL2Loop *l) {
         otk_trace_empty(t);
     }
     otk_trace_real(t, l->pump_cmd_pct);
-    otk_trace_text(t, mc_state_name(l->mc.state));
-    otk_trace_real(t, (double)l->mc.target_rpm);
+    if (l->external_mc) { /* another process: its state is on the bus, not here */
+        otk_trace_empty(t);
+        otk_trace_empty(t);
+    } else {
+        otk_trace_text(t, mc_state_name(l->mc.state));
+        otk_trace_real(t, (double)l->mc.target_rpm);
+    }
     (void)otk_trace_end_row(t);
 }
 
@@ -150,9 +172,10 @@ static bool write_jitter(const char *path, const char *scenario, const OcL2Loop 
 
 static void usage(void) {
     fprintf(stderr, "usage: open-crank-l2-run <scenario.csv> [--machine <name>] [--trace <out.csv>] [--criteria <file>] "
-                    "[--verdicts <out.csv>] [--jitter <out.csv>] [--quiet]\n"
+                    "[--verdicts <out.csv>] [--jitter <out.csv>] [--can <iface>] [--quiet]\n"
                     "  --machine  default single. Level 2 runs one engine, d936la6, with its Level 2 numbers:\n"
-                    "             a machine with more engines, or whose engine has no level2 section, is refused\n");
+                    "             a machine with more engines, or whose engine has no level2 section, is refused\n"
+                    "  --can      the machine controller is another process on this CAN interface (Linux)\n");
 }
 
 /* Level 2 (v0.4) runs one engine on the reference harness: the machine must
@@ -194,6 +217,7 @@ int main(int argc, char **argv) {
     const char *criteria_path = NULL;
     const char *verdicts_path = NULL;
     const char *jitter_path = NULL;
+    const char *can_if = NULL;
     int quiet = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
@@ -209,6 +233,8 @@ int main(int argc, char **argv) {
             verdicts_path = argv[++i];
         } else if (strcmp(argv[i], "--jitter") == 0 && i + 1 < argc) {
             jitter_path = argv[++i];
+        } else if (strcmp(argv[i], "--can") == 0 && i + 1 < argc) {
+            can_if = argv[++i];
         } else if (strcmp(argv[i], "--quiet") == 0) {
             quiet = 1;
         } else if (argv[i][0] != '-' && scenario_path == NULL) {
@@ -222,6 +248,12 @@ int main(int argc, char **argv) {
         usage();
         return EXIT_ERROR;
     }
+#ifndef OC_HAVE_SOCKETCAN
+    if (can_if != NULL) {
+        fprintf(stderr, "open-crank-l2-run: --can needs Linux SocketCAN; this build has none\n");
+        return EXIT_ERROR;
+    }
+#endif
     char err[600];
     if (!oc_scenario_load(scenario_path, &g_scenario, err, sizeof(err))) {
         fprintf(stderr, "open-crank-l2-run: %s: %s\n", scenario_path, err);
@@ -245,7 +277,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    oc_l2_loop_init(&g_loop, &OC_L2_LOOP_D936LA6, &g_scenario);
+    oc_l2_loop_init_modes(&g_loop, &OC_L2_LOOP_D936LA6, &g_scenario, false, can_if != NULL);
     oc_l2_loop_keep_errors(&g_loop, g_soi, SOI_KEEP);
 
     OtkOracleTable table;
@@ -268,11 +300,37 @@ int main(int argc, char **argv) {
         }
     }
 
+#ifdef OC_HAVE_SOCKETCAN
+    OtkSocketCan sock;
+    if (can_if != NULL && !otk_socketcan_open(&sock, can_if)) {
+        perror("open-crank-l2-run: cannot open the CAN interface");
+        return EXIT_ERROR;
+    }
+    OtkPacer pacer;
+    otk_pacer_init(&pacer, otk_ns_from_ms(10U));
+    uint32_t send_failed = 0U;
+#endif
     if (!quiet) {
-        printf("open-crank-l2-run: %s, %s, until %.1f s%s%s\n", scenario_path, g_loop.cfg->plant->name,
-               otk_ns_to_s(g_scenario.end), criteria_path ? ", criteria " : "", criteria_path ? criteria_path : "");
+        printf("open-crank-l2-run: %s, %s, until %.1f s%s%s%s%s\n", scenario_path, g_loop.cfg->plant->name,
+               otk_ns_to_s(g_scenario.end), criteria_path ? ", criteria " : "", criteria_path ? criteria_path : "",
+               can_if ? ", the controller on " : "", can_if ? can_if : "");
+        fflush(stdout);
     }
     for (;;) {
+#ifdef OC_HAVE_SOCKETCAN
+        if (can_if != NULL && (g_loop.t_ms % 10U) == 0U) {
+            if (g_loop.t_ms != 0U) {
+                otk_pacer_wait(&pacer); /* ten steps a tick; the bus is touched only here */
+            }
+            OtkCanFrame in;
+            while (otk_socketcan_recv(&sock, &in) > 0) {
+                if (criteria_path != NULL) {
+                    otk_oracle_frame(&g_oracle, &in, otk_ns_from_ms(g_loop.t_ms));
+                }
+                oc_l2_loop_rx(&g_loop, &in);
+            }
+        }
+#endif
         if (criteria_path != NULL) {
             OtkCanFrame obs[8];
             const size_t n = oc_l2_observation_frames(&g_loop, obs, 8U);
@@ -291,6 +349,13 @@ int main(int argc, char **argv) {
                 otk_oracle_frame(&g_oracle, &tx[i], otk_ns_from_ms(g_loop.t_ms));
             }
         }
+#ifdef OC_HAVE_SOCKETCAN
+        for (size_t i = 0; can_if != NULL && i < n_tx; i++) {
+            if (!otk_socketcan_send(&sock, &tx[i])) {
+                send_failed++; /* F-95: a full transmit queue loses the frame silently */
+            }
+        }
+#endif
         if (trace != NULL && (g_loop.t_ms % 10U) == 0U) {
             trace_row(&tr, &g_loop);
         }
@@ -298,9 +363,30 @@ int main(int argc, char **argv) {
             printf("[%6.2fs] rpm %7.1f | ECU %-7s %7.1f rpm %-8s fuel %5.1f %% | inj %u misplaced %u | MC %s\n",
                    oc_l2_loop_time_s(&g_loop), g_loop.plant.plant.rpm, sync_name(g_loop.wheel.st.sync),
                    (double)g_loop.wheel.st.rpm, gov_name(g_loop.ecu.state), (double)g_loop.ecu.fuel_pct,
-                   (unsigned)g_loop.plant.injections, (unsigned)g_loop.plant.misplaced, mc_state_name(g_loop.mc.state));
+                   (unsigned)g_loop.plant.injections, (unsigned)g_loop.plant.misplaced,
+                   g_loop.external_mc ? "external" : mc_state_name(g_loop.mc.state));
+            fflush(stdout);
         }
     }
+#ifdef OC_HAVE_SOCKETCAN
+    if (can_if != NULL) {
+        otk_socketcan_close(&sock);
+        if (g_loop.mc_frames == 0U) {
+            fprintf(stderr, "open-crank-l2-run: no frames from the controller (0x%02X) on %s; is open-crank-mc "
+                            "running on it? No verdict\n",
+                    (unsigned)g_loop.cfg->mc->source_address, can_if);
+            return EXIT_ERROR;
+        }
+        if (send_failed != 0U) {
+            fprintf(stderr, "open-crank-l2-run: %u frames could not be sent on %s (its transmit queue); no verdict\n",
+                    (unsigned)send_failed, can_if);
+            return EXIT_ERROR;
+        }
+        printf("open-crank-l2-run: %u frames from the controller 0x%02X on %s, %u late steps (max %.2f ms late)\n",
+               (unsigned)g_loop.mc_frames, (unsigned)g_loop.cfg->mc->source_address, can_if,
+               (unsigned)pacer.overruns, (double)pacer.max_late / 1e6);
+    }
+#endif
 
     if (trace != NULL && (fclose(trace) != 0 || !otk_trace_ok(&tr))) {
         fprintf(stderr, "open-crank-l2-run: trace: %s\n", otk_trace_error(&tr));
@@ -331,6 +417,13 @@ int main(int argc, char **argv) {
         }
     }
     const size_t total = otk_oracle_count(&g_oracle);
+#ifdef OC_HAVE_SOCKETCAN
+    if (can_if != NULL && pacer.overruns > 0U) {
+        printf("open-crank-l2-run: INVALID: %u late steps; the timing of this run cannot be trusted\n",
+               (unsigned)pacer.overruns);
+        return EXIT_INVALID;
+    }
+#endif
     if (pass) {
         printf("open-crank-l2-run: PASS (%zu of %zu criteria)\n", total, total);
         return EXIT_PASS;

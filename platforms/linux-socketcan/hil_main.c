@@ -7,7 +7,7 @@
  *                  [--criteria c.csv] [--trace t.csv] [--frames f.csv]
  *                  [--verdicts v.csv] [--jitter j.csv] [--budget b.csv]
  *                  [--fidelity <machine.csv> --bridge-fidelity <bridge.csv>]
- *                  [--bitstream-md5 M] [--commit C] [--quiet]
+ *                  [--bitstream-md5 M] [--commit C] [--external-mc] [--quiet]
  *
  * The machine side of the Level 2 loop (sim/l2/l2_loop.h with an external
  * ECU: the Level 2 plant, the hoist pump, the reference machine controller
@@ -18,6 +18,14 @@
  * capture fuels the plant's cylinders by its own tick. The controller's TSC1
  * goes out on the CAN interface at its step, on the bridge's clock; the
  * ECU's EEC1 comes back from it to the controller.
+ *
+ * --external-mc (v0.8): the machine controller is another process on the
+ * same CAN interface (open-crank-mc on can0; the two share it through
+ * SocketCAN's local loopback), not the one in memory. The loop sends the
+ * operator's frames on the bridge's clock and takes the controller's
+ * OC_PUMP_CMD from the bus; the ECU on the board takes its TSC1 from the bus
+ * directly. The controller keeps its own host clock, not synchronised to the
+ * plant. A run in which the controller sent nothing has no verdict.
  *
  * The criteria (a <scenario>.accept.csv next to the scenario, or
  * --criteria) are judged by open-tick's oracle on the same Level 2
@@ -120,8 +128,13 @@ static void trace_row(OtkTrace *t, const OcL2Loop *l) {
         otk_trace_empty(t);
     }
     otk_trace_real(t, l->pump_cmd_pct);
-    otk_trace_text(t, mc_state_name(l->mc.state));
-    otk_trace_real(t, (double)l->mc.target_rpm);
+    if (l->external_mc) { /* another process: its state is on the bus, not here */
+        otk_trace_empty(t);
+        otk_trace_empty(t);
+    } else {
+        otk_trace_text(t, mc_state_name(l->mc.state));
+        otk_trace_real(t, (double)l->mc.target_rpm);
+    }
     otk_trace_uint(t, l->capture_lag_max);
     (void)otk_trace_end_row(t);
 }
@@ -343,7 +356,7 @@ static void usage(void) {
     fprintf(stderr, "usage: open-crank-hil <scenario.csv> --dev <bridge UART> --can <iface> [--criteria <file>] "
                     "[--trace <out.csv>] [--frames <out.csv>] [--verdicts <out.csv>] [--jitter <out.csv>] "
                     "[--budget <out.csv>] [--fidelity <machine.csv> --bridge-fidelity <bridge.csv>] "
-                    "[--bitstream-md5 M] [--commit C] [--quiet]\n");
+                    "[--bitstream-md5 M] [--commit C] [--external-mc] [--quiet]\n");
 }
 
 int main(int argc, char **argv) {
@@ -351,7 +364,7 @@ int main(int argc, char **argv) {
     const char *trace_path = NULL, *frames_path = NULL, *verdicts_path = NULL, *jitter_path = NULL;
     const char *budget_path = NULL, *fid_path = NULL, *bridge_fid_path = NULL;
     const char *md5 = "", *commit = "";
-    bool quiet = false;
+    bool quiet = false, external_mc = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         const char **slot = NULL;
@@ -368,6 +381,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--bitstream-md5")) { slot = &md5; }
         else if (!strcmp(a, "--commit")) { slot = &commit; }
         else if (!strcmp(a, "--quiet")) { quiet = true; continue; }
+        else if (!strcmp(a, "--external-mc")) { external_mc = true; continue; }
         else if (a[0] != '-' && scenario_path == NULL) { scenario_path = a; continue; }
         if (slot == NULL || i + 1 >= argc) {
             usage();
@@ -421,7 +435,7 @@ int main(int argc, char **argv) {
     g_l2 = *g_cfg.l2; /* the plant judges a window only once its injection can have arrived */
     g_l2.capture_delay_steps = HIL_CAPTURE_DELAY_STEPS;
     g_cfg.l2 = &g_l2;
-    oc_l2_loop_init_external(&g_loop, &g_cfg, &g_scenario);
+    oc_l2_loop_init_modes(&g_loop, &g_cfg, &g_scenario, true, external_mc);
     oc_l2_loop_keep_errors(&g_loop, g_soi, SOI_KEEP);
 
     OtkOracleTable table;
@@ -454,9 +468,9 @@ int main(int argc, char **argv) {
     }
     otk_hard_loop_attach_can(&g_hard, &g_can, on_can_sent, NULL);
     if (!quiet) {
-        printf("open-crank-hil: %s, %s, until %.1f s, H = %u%s%s\n", scenario_path, g_cfg.plant->name,
+        printf("open-crank-hil: %s, %s, until %.1f s, H = %u%s%s%s\n", scenario_path, g_cfg.plant->name,
                otk_ns_to_s(g_scenario.end), hc.h, criteria_path ? ", criteria " : "",
-               criteria_path ? criteria_path : "");
+               criteria_path ? criteria_path : "", external_mc ? ", the controller external" : "");
     }
 
     bool started = false;
@@ -502,7 +516,7 @@ int main(int argc, char **argv) {
                    "MC %s | capture lag max %u steps | underruns %u late %u, exchanges %llu\n",
                    oc_l2_loop_time_s(&g_loop), g_loop.plant.plant.rpm, g_loop.ecu_eec1_rpm, g_loop.plant.plant.fuel_pct,
                    (unsigned)g_loop.plant.injections, (unsigned)g_loop.plant.misplaced,
-                   (unsigned)g_loop.plant.misfires, mc_state_name(g_loop.mc.state),
+                   (unsigned)g_loop.plant.misfires, external_mc ? "external" : mc_state_name(g_loop.mc.state),
                    (unsigned)g_loop.capture_lag_max, g_hard.stats.underruns, g_hard.stats.late,
                    (unsigned long long)g_hard.stats.exchanges);
             fflush(stdout);
@@ -557,6 +571,15 @@ int main(int argc, char **argv) {
     if (g_oom) {
         fprintf(stderr, "open-crank-hil: out of memory: the frame log or the CAN figures are incomplete\n");
         rc = EXIT_ERROR;
+    }
+    if (external_mc) {
+        printf("open-crank-hil: %u frames from the controller 0x%02X\n", (unsigned)g_loop.mc_frames,
+               (unsigned)g_cfg.mc->source_address);
+        if (g_loop.mc_frames == 0U) {
+            fprintf(stderr, "open-crank-hil: no frames from the controller on %s; is open-crank-mc running on it? "
+                            "No verdict\n", can_if);
+            rc = EXIT_ERROR;
+        }
     }
     if (g_loop.captures_lost != 0U || g_loop.plant.late_captures != 0U) {
         fprintf(stderr, "open-crank-hil: %u captures lost in flight, %u too late for the plant's history\n",
