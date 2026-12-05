@@ -2,9 +2,11 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
-## Unreleased
+## v0.8.0: Level 1 governs Level 2 (2026-12-05)
 
 Level 1 governs Level 2 (v0.8): a machine controller and an engine ECU, each a device under test, in one loop. The reference controller gains anti-stall: on a hoist lever step at low speed, `v0.7.0`'s controller let the `d936la6` fall to 278–370 rpm and stopped in FAULT; it now holds 747 rpm at 750, 887–899 at 1000 and 1414–1422 at 1500. On the board it runs as its own process on `can0`, governing the reference ECU on the NUCLEO-G431KB (74 of 74 criteria; [docs/measurements/2026-12-05-v08-board/](docs/measurements/2026-12-05-v08-board/)). All four exit criteria of v0.8 are met.
+
+- Built on open-tick v0.5.0 (unchanged).
 
 ### Added
 
