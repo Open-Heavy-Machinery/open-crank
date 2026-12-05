@@ -198,7 +198,7 @@ At Level 2 the device under test is the controller *inside* the engine. It reads
 ./build/open-crank-l2-run scenarios/l2/hoist_step.csv --trace hoist_l2.csv --jitter hoist_l2.jitter.csv
 ```
 
-Seven scenarios in `scenarios/l2/`, each with its criteria: start to idle, hold 750, 1500 and 2100 rpm, a 570 Nm load step, a lost crank tooth, an overspeed. `--jitter` writes where the injections landed against where they were commanded ([docs/acceptance.md](docs/acceptance.md#level-2-the-engine-ecu-v04)).
+Eleven scenarios in `scenarios/l2/`, each with its criteria: start to idle, hold 750, 1500 and 2100 rpm, a 570 Nm load step, a lost crank tooth, an overspeed, and four hoist lever steps (v0.8, below). `--jitter` writes where the injections landed against where they were commanded ([docs/acceptance.md](docs/acceptance.md#level-2-the-engine-ecu-v04)).
 
 **On the pins, with a board.** You need, besides the Level 1 bench ([Run the demo on a real board](#run-the-demo-on-a-real-board)): a Sipeed Tang Nano 20K running [open-tick](https://github.com/Open-Heavy-Machinery/open-tick)'s bridge, wired to the NUCLEO-G431KB as in [WIRING-L2.md](platforms/stm32g4/WIRING-L2.md) (crank, cam, six injectors, ground: nine jumper wires with a series resistor each).
 
@@ -217,6 +217,21 @@ tools/board/hilrun.py --hil build/open-crank-hil --bitstream $B                 
 3. `hilrun.py` runs every Level 2 scenario in a closed loop: the plant on the PC, one step per millisecond; the ECU on the board; TSC1 and EEC1 on `can0`. Each scenario's criteria are judged as in memory, and every run writes its trace, its frames, its verdicts, where its injections landed, and the link's own budget.
 
 On the reference bench (2026-11-28), every scenario passed every criterion, and the start of injection landed within 0.03° of its angle ([docs/measurements/2026-11-28-hil/](docs/measurements/2026-11-28-hil/)). To put your own ECU there, flash your firmware instead of `oc-stm32g4-ecu`, with the same pins and the same CAN bus, and run `hilrun.py --no-flash`. Details: [platforms/stm32g4/README.md](platforms/stm32g4/README.md#the-engine-ecu-level-2), [docs/acceptance.md](docs/acceptance.md#on-the-board-in-a-closed-loop).
+
+### Level 1 governs Level 2 (v0.8)
+
+Both levels can be devices under test in one run: a machine controller sends TSC1 and the pump command to an engine ECU that runs the engine from the crank and cam. In the lever-step scenarios (`scenarios/l2/lever_step_*`: the hoist lever from 0 to 100 % at 750, 1000 and 1500 rpm, with 250 or 300 bar on the hook), the ECU's criteria and the controller's (`LV*`: no stall, the pump command never above the lever, the limit answering a speed deficit, the lever's flow reached) are judged together, and each names the device it grades ([docs/acceptance.md](docs/acceptance.md#level-1-governs-level-2-v08)). The reference controller passes them with its anti-stall ([docs/safety.md](docs/safety.md), SR-36 and SR-37): the engine stays at or above 747, 887 and 1413 rpm, where `v0.7.0`'s controller let it fall below 400 rpm and stopped in FAULT.
+
+The controller can be in memory, or your own process or firmware on the bus:
+
+```sh
+./build/open-crank-l2-run scenarios/l2/lever_step_750_300.csv                    # both in memory
+./build/open-crank-mc vcan0 &                                                     # the controller as its own process
+./build/open-crank-l2-run scenarios/l2/lever_step_750_300.csv --can vcan0         # the ECU in memory, the controller on vcan0
+tools/board/hilrun.py --hil build/open-crank-hil --mc build/open-crank-mc --bitstream $B   # on the board: the ECU on the NUCLEO, the controller on can0
+```
+
+On the reference bench (2026-12-05), every scenario passed every criterion with the controller as its own process on `can0`, and its TSC1 reached the ECU every 10.00 ms at p50 and 10.20 ms at p99 ([docs/measurements/2026-12-05-v08-board/](docs/measurements/2026-12-05-v08-board/)). To put your own controller there, run it on `can0` instead of `open-crank-mc` (address `0x27`) and give `open-crank-hil` `--external-mc`.
 
 ## Checks
 
