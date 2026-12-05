@@ -387,9 +387,54 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v0.8: Level 1 governs Level 2 *(planned)*
 
-**Goal.** Both devices under test in one loop: your machine controller (Level 1) sends TSC1 to your engine-ECU firmware (Level 2), which runs the `d936la6` from the crank and cam signals of open-tick's Tang Nano 20K bridge. Until now each level has been tested with the other side simulated.
+**Goal.** Both devices under test in one loop: a machine controller (Level 1) sends TSC1 and the pump command to your engine-ECU firmware (Level 2) on the reference board, which runs the `d936la6` from the crank and cam signals of open-tick's Tang Nano 20K bridge. Until now each level has been tested with the other side simulated. The reference controller gains anti-stall: on a hoist lever step at low speed, today's controller lets the engine fall below 400 rpm and stops in FAULT.
 
-**In scope (to be designed):** the hardware (the controller on the host or on a second board); power limiting and anti-stall in the reference controller, acting on the torque the engine ECU reports (from the backlog).
+**Why anti-stall, and why on speed.** Run in memory on `v0.7.0` (machine `single`, the hoist lever stepped from 0 to 100 %), the engine falls to 386–399 rpm within 1.1 s at 750 and 1000 rpm with 250 or 300 bar on the hook, because the turbocharger has not yet built boost. The reference controller then enters FAULT stall. At 1500 rpm it dips to 1271–1296 rpm, and no fault follows. [docs/safety.md](docs/safety.md) records that no scenario drove the engine into a stall until now. The sources read limit a crane engine's load at the pump, not at the engine, and none uses the torque the engine ECU reports:
+
+**Sources read** (cited, not copied):
+- Liebherr-Werk Ehingen, LTM 1130-5.1 operating instructions (BAL No. 20502-04-02), sections 1.02 §2.2–2.4 and crane operation 1.2:
+  - the superstructure's diesel drives "2 axial piston adjustment pumps with servo control and power control";
+  - LICCON controls the crane's movements "by adjusting the hydraulic pumps, additional speed control when adjusting the diesel engine rpm";
+  - the operator sets the engine speed with a pedal and can lock it.
+- Liebherr, mobile crane technology, "Efficient, safe and precise" (liebherr.com): in ECOmode the LICCON 2 control system calculates the engine speed, which is sent to the crane's engine through the engine management system.
+- US 2017/0253468 A1 (Liebherr-Werk Ehingen, crane slewing gear): pressure peaks cause "a reduction in the diesel engine speed", there prevented hydraulically.
+- EP 0 497 293 A1 (O&K, 1992), limit-load control of a hydrostatic drive: the engine's actual speed serves as an indirect measure of its power, and the controller sets the pump's displacement so that hydraulic power stays within the engine's available power.
+- WO 2013/007120 A1 (Sany, 2011): a pump displacement limit from the engine's rated power at its current speed, so that the operator's handle cannot stall the engine.
+
+**In scope**
+
+- **The loop:**
+  - the reference ECU on the NUCLEO-G431KB and the Tang Nano 20K's bridge, as in v0.4;
+  - on the host, the Level 2 runner in a new **external-controller mode**: it takes TSC1 and `OC_PUMP_CMD` from the bus;
+  - the Level 1 controller as its own process on the same CAN interface (`open-crank-mc`, the reference).
+  - The runner gets four modes: the controller internal or external, by the ECU internal or external. In memory both stay internal (deterministic); on `vcan` the controller is external; on the board both are.
+- **The reference controller's anti-stall,** in `portable/machine_ctrl`:
+  - when the engine speed reported in EEC1 falls short of the controller's own speed request by more than a threshold, the pump command's limit falls, and with hysteresis it recovers;
+  - a power cap from the engine's full-load curve at the current speed and the pump's worst-case (relief) pressure;
+  - a rate limit on the pump command;
+  - the limit always wins over the lever;
+  - FAULT stall stays as the last resort.
+  - Every threshold and rate is an Estimate or a Choice with its reason, checked by a test against what the model can reach.
+  - With the `d936la6` and the hoist pump, the power cap never binds: the pump absorbs at most about 743 Nm at 300 bar, and the engine's full-load torque is above 1070 Nm from 750 rpm. It is tested with parameters where it does bind.
+- **Two sets of criteria in one run, each naming its device under test:**
+  - Level 2's criteria of v0.4 grade the engine ECU;
+  - new Level 1 criteria, read from the frames, grade the controller: no stall, the pump command never above the lever, the limit applied within a window after a speed deficit, the lever's flow reached after it.
+- **Scenarios** of a lever step at 750, 1000 and 1500 rpm on the machine `single`, with no change to the plant. Safety requirements from SR-36.
+
+**Not in scope:**
+- the controller as firmware on a second board, and a port to another microcontroller: v1.0;
+- a control law on the torque the engine ECU reports. The reference ECU reports its governor's fuel percentage in SPN 512 and 513, while the simulated ECU reports torque over the reference torque, as J1939 defines it. This is written down as a limit, and changing it is v1.0's decision;
+- a second hydraulic consumer (slewing, telescoping) and sharing power between consumers;
+- Level 2's open items (the bridge's USB resets, the occasional degraded hard run, the analog channels, a tooth fault in the bridge);
+- a real-time host;
+- changes to open-tick.
+
+**Exit criteria**
+
+- [ ] 1. In memory and on `vcan`, the lever-step scenarios pass both sets of criteria: no FAULT stall, the engine speed above the threshold written before the first run, the lever's flow reached. The scenarios where the limit does not engage keep their traces byte-identical to `v0.7.0`'s, and any trace that changes is listed with its reason.
+- [ ] 2. Tests for the anti-stall, the power cap and the rate limit, and for each new safety requirement, each with a mutation the tests kill.
+- [ ] 3. On the board: the Level 2 runner in external-controller mode, with the reference controller on the host and the reference ECU on the NUCLEO-G431KB, in hard runs at 1 ms steps. The lever-step scenarios pass both sets of criteria, and the TSC1 period seen on the bus, the step budget and any degraded run are measured and written down.
+- [ ] 4. [docs/bus-interface.md](docs/bus-interface.md) states the engine ECUs' torque reporting as a limit, and [docs/safety.md](docs/safety.md) no longer says that no scenario drives the engine into a stall.
 
 ---
 
@@ -401,7 +446,7 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v1.0: The embedded control API *(planned)*
 
-**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
+**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 runs it on the host): a second NUCLEO-G431KB, or another microcontroller with its own port. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
 
 ---
 
