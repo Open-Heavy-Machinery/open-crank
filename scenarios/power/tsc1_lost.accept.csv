@@ -1,0 +1,9 @@
+# Acceptance criteria for scenarios/power/tsc1_lost.csv (run with --machine power). Format: docs/acceptance.md.
+id,from,until,tolerance_ms,condition,text
+G1,begin,end,0,ep_intact == 1,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,begin,end,0,ep_close_unpermitted == 0,SR-27: no close order for a breaker the switchboard would refuse
+G3,1.0,end,0,tsc1_intact == 1,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,1.0,end,0,tsc1_min_rpm >= 1700 && tsc1_max_rpm <= 1900,SR-28: every set's speed request stays within 1700 and 1900 rpm
+N1,fault.ecu_ignores_tsc1=1+3000ms,end,0,dm1_amber == 1,SR-33, SR-35: the PMS raises its amber lamp within 3 s of set 1 ignoring its TSC1
+N2,fault.ecu_ignores_tsc1=1+30000ms,end,0,sets_closed == 2 && bus_hz >= 59.8 && bus_hz <= 60.2 && gen_kw_spread <= 30,SR-35: within 30 s set 1 is replaced and the two sets left share the load at 60 Hz
+N3,25.0,end,0,blackout == 0 && shed == 0,no blackout and nothing shed: the uncontrolled set was replaced before it left

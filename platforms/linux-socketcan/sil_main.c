@@ -145,8 +145,8 @@ int main(int argc, char **argv) {
             }
         }
 
-        J1939Frame tx[8];
-        OcBenchTxInfo txi[8];
+        J1939Frame tx[OC_BENCH_TX_MAX];
+        OcBenchTxInfo txi[OC_BENCH_TX_MAX];
         const size_t n = oc_bench_step_ex(&bench, tx, txi, sizeof(tx) / sizeof(tx[0]));
         for (size_t i = 0; i < n; i++) {
             OtkCanFrame out;

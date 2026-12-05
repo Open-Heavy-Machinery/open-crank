@@ -1,0 +1,13 @@
+# The switchboard's own control closes set 3's breaker while set 3 is stopped: the switchboard
+# refuses it. Later the load calls for set 3, and the PMS starts and closes it properly.
+# Machine: power; run with --machine power.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,engine3.key_on,1
+0.0,engine4.key_on,1
+0.0,elec.essential_kw,600
+0.0,elec.nonessential_kw,300
+40.0,elec.gen3.close,1
+60.0,elec.essential_kw,1400
+110.0,end,0

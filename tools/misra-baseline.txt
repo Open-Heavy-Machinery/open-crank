@@ -4,10 +4,11 @@ misra-c2012-2.5 portable/j1939/include/opencrank/oc_msgs.h 1
 misra-c2012-8.7 portable/engine_ecu/src/ecu.c 9
 misra-c2012-8.7 portable/j1939/src/j1939.c 5
 misra-c2012-8.7 portable/j1939/src/j1939_81.c 2
-misra-c2012-8.7 portable/j1939/src/oc_ep_msgs.c 7
+misra-c2012-8.7 portable/j1939/src/oc_ep_msgs.c 4
 misra-c2012-8.7 portable/j1939/src/oc_me_msgs.c 4
 misra-c2012-8.7 portable/j1939/src/oc_msgs.c 2
 misra-c2012-8.7 portable/machine_ctrl/src/machine_ctrl.c 6
+misra-c2012-8.7 portable/pms_ctrl/src/pms_ctrl.c 3
 misra-c2012-8.7 portable/propulsion_ctrl/src/propulsion_ctrl.c 3
 misra-c2012-15.5 portable/j1939/src/j1939.c 4
 misra-c2012-15.5 portable/j1939/src/oc_msgs.c 2

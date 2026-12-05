@@ -14,7 +14,9 @@
  * The frames in the loop's to_bench queue are those the controller sent in
  * the previous step; oc_loop_step() hands them to the bench at the start of
  * the step, so the oracle sees them with the same bench time as in the
- * socket runner.
+ * socket runner. On a machine with a switchboard (power) the oracle also
+ * reads what the controller received in that step (the loop's dut_rx), first:
+ * the switchboard's state is graded as the PMS saw it.
  *
  * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O or a full link (no verdict).
  */
@@ -43,7 +45,8 @@ static void usage(void) {
             "  --frames    writes every frame of the in-memory bus (open-tick docs/frame-log-format.md)\n"
             "  --machine   the machine to simulate (default single): %s\n"
             "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
-            "  Grades the reference machine controller (0x%02X) in the in-memory loop.\n",
+            "  Grades the machine's reference controller (0x%02X: the machine controller, the propulsion\n"
+            "  controller on vessel, the PMS on power) in the in-memory loop.\n",
             oc_bench_machine_names(), (unsigned)OC_ACCEPT_DUT_DEFAULT);
 }
 
@@ -121,7 +124,18 @@ int main(int argc, char **argv) {
 
     OcAccept accept;
     OtkOracleTable table;
-    oc_accept_init_engine(&accept, MC_DEFAULT_PARAMS.source_address, engine, &table);
+    const bool power = machine_cfg->switchboard != NULL;
+    if (power) {
+        uint8_t sets[OC_ACCEPT_MAX_SETS] = { 0U };
+        const size_t n_sets = (machine_cfg->n_engines < OC_ACCEPT_MAX_SETS) ? machine_cfg->n_engines : OC_ACCEPT_MAX_SETS;
+        for (size_t i = 0U; i < n_sets; i++) {
+            sets[i] = machine_cfg->engines[i].address;
+        }
+        oc_accept_init_power(&accept, MC_DEFAULT_PARAMS.source_address, machine_cfg->switchboard->address, sets, n_sets,
+                             &table);
+    } else {
+        oc_accept_init_engine(&accept, MC_DEFAULT_PARAMS.source_address, engine, &table);
+    }
     if (!otk_oracle_load(&g_oracle, criteria_path, &table, &g_scenario, &OC_SIGNAL_TABLE,
                          otk_ns_from_ms(g_loop.bench.cfg->step_ms), err, sizeof(err))) {
         fprintf(stderr, "open-crank-accept-loop: %s: %s\n", criteria_path, err);
@@ -146,6 +160,9 @@ int main(int argc, char **argv) {
            oc_bench_name(&g_loop.bench), scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
 
     for (;;) {
+        for (size_t i = 0; power && i < otk_can_queue_count(&g_loop.dut_rx); i++) {
+            otk_oracle_frame(&g_oracle, otk_can_queue_at(&g_loop.dut_rx, i), otk_ns_from_ms(g_loop.bench.t_ms));
+        }
         for (size_t i = 0; i < otk_can_queue_count(&g_loop.to_bench); i++) {
             otk_oracle_frame(&g_oracle, otk_can_queue_at(&g_loop.to_bench, i), otk_ns_from_ms(g_loop.bench.t_ms));
         }

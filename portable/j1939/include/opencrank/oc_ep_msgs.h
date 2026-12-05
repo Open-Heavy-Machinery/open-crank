@@ -11,8 +11,10 @@
  *
  * - OC_EP_BREAKER: the PMS's orders to the switchboard, sent when it has
  *   one: close or open each generator's breaker, shed or restore the
- *   non-essential load, with a message counter and checksum (the TSC1
- *   lesson: a corrupted order must be refused, not obeyed).
+ *   non-essential load, start or stop each generator set (the switchboard
+ *   wires that order to the set's local panel, v0.7 step 4), with a message
+ *   counter and checksum (the TSC1 lesson: a corrupted order must be
+ *   refused, not obeyed).
  * - OC_EP_STATUS: the switchboard's state: bus frequency, each breaker's
  *   state and last event, the shed state, blackout and overload, the load.
  * - OC_EP_GEN: one generator's measurements: its active power, and its slip
@@ -38,7 +40,7 @@
 /** @brief The generators one switchboard reports and takes orders for. */
 #define OC_EP_MAX_GENERATORS 4U
 
-/** @brief A two-bit order: OFF opens a breaker or restores the load, ON closes or sheds. */
+/** @brief A two-bit order: OFF opens a breaker, restores the load or stops a set; ON closes, sheds or starts. */
 typedef enum {
     OC_EP_ORDER_OFF = 0,
     OC_EP_ORDER_ON = 1,
@@ -66,12 +68,14 @@ typedef enum {
 /**
  * @brief The PMS's orders. Byte 0: breaker orders, two bits per generator
  *        (bits 0-1 generator 1 … bits 6-7 generator 4). Byte 1 bits 0-1: the
- *        shed order. Byte 7: counter (bits 0-3) and checksum (bits 4-7), as
- *        OC_ME_TELEGRAPH's.
+ *        shed order. Byte 2: start (ON) or stop (OFF) orders, two bits per
+ *        generator set, as byte 0. Byte 7: counter (bits 0-3) and checksum
+ *        (bits 4-7), as OC_ME_TELEGRAPH's.
  */
 typedef struct {
     OcEpOrder breaker[OC_EP_MAX_GENERATORS];
     OcEpOrder shed;
+    OcEpOrder set[OC_EP_MAX_GENERATORS]; /**< start (ON) or stop (OFF) each generator set */
     uint8_t counter; /**< 0..15 */
 } OcEpBreaker;
 

@@ -17,6 +17,7 @@
 static void test_breaker_round_trip(void) {
     const OcEpBreaker in = { .breaker = { OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_OFF, OC_EP_ORDER_ON },
                              .shed = OC_EP_ORDER_ON,
+                             .set = { OC_EP_ORDER_OFF, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_ON },
                              .counter = 11U };
     J1939Frame f;
     oc_encode_ep_breaker(&in, OC_ADDR_MACHINE_CTRL, &f);
@@ -28,13 +29,16 @@ static void test_breaker_round_trip(void) {
     /* Byte 0: 01 (gen1 close), 11 (gen2 none), 00 (gen3 open), 01 (gen4 close), least significant first. */
     CHECK(f.data[0] == 0x4DU);
     CHECK(f.data[1] == 0xFDU);
-    for (size_t i = 2U; i < 7U; i++) {
+    /* Byte 2: 00 (set 1 stop), 01 (set 2 start), 11 (set 3 none), 01 (set 4 start). */
+    CHECK(f.data[2] == 0x74U);
+    for (size_t i = 3U; i < 7U; i++) {
         CHECK(f.data[i] == 0xFFU);
     }
     OcEpBreaker out;
     CHECK(oc_decode_ep_breaker(&f, &out));
     for (size_t i = 0U; i < OC_EP_MAX_GENERATORS; i++) {
         CHECK(out.breaker[i] == in.breaker[i]);
+        CHECK(out.set[i] == in.set[i]);
     }
     CHECK(out.shed == OC_EP_ORDER_ON);
     CHECK(out.counter == 11U);
@@ -45,12 +49,16 @@ static void test_breaker_round_trip(void) {
 static void test_breaker_checksum(void) {
     const OcEpBreaker in = { .breaker = { OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                              .shed = OC_EP_ORDER_NONE,
+                             .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                              .counter = 3U };
     J1939Frame f;
     oc_encode_ep_breaker(&in, OC_ADDR_MACHINE_CTRL, &f);
     CHECK(oc_ep_breaker_checksum_ok(&f));
     J1939Frame g = f;
     g.data[0] = (uint8_t)(g.data[0] ^ 0x03U); /* close becomes "no order" */
+    CHECK(!oc_ep_breaker_checksum_ok(&g));
+    g = f;
+    g.data[2] = (uint8_t)(g.data[2] ^ 0x03U); /* set 1: "no order" becomes start */
     CHECK(!oc_ep_breaker_checksum_ok(&g));
     g = f;
     g.data[7] = (uint8_t)((g.data[7] & 0xF0U) | 4U); /* another counter, same checksum */
@@ -64,13 +72,17 @@ static void test_breaker_checksum(void) {
 static void test_breaker_undefined_order(void) {
     J1939Frame f;
     const OcEpBreaker in = { .breaker = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
-                             .shed = OC_EP_ORDER_NONE };
+                             .shed = OC_EP_ORDER_NONE,
+                             .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE } };
     oc_encode_ep_breaker(&in, OC_ADDR_MACHINE_CTRL, &f);
+    CHECK(f.data[2] == 0xFFU); /* no set orders: the byte as before step 4 */
     f.data[0] = 0xFEU; /* gen1: 10 */
     f.data[1] = 0xFEU; /* shed: 10 */
+    f.data[2] = 0xFEU; /* set 1: 10 */
     OcEpBreaker out;
     CHECK(oc_decode_ep_breaker(&f, &out));
     CHECK(out.breaker[0] == OC_EP_ORDER_NONE);
+    CHECK(out.set[0] == OC_EP_ORDER_NONE);
     CHECK(out.shed == OC_EP_ORDER_NONE);
 }
 

@@ -77,6 +77,6 @@ set(OC_PROFILE_SCHEMA ${OC_PROFILE_SCHEMA} PARENT_SCOPE)
 set(OC_PROFILES ${OC_PROFILES} PARENT_SCOPE)
 
 # open-crank's observables for the oracle: what the device under test sends.
-add_library(opencrank_accept STATIC accept/src/accept.c)
+add_library(opencrank_accept STATIC accept/src/accept.c accept/src/accept_power.c)
 target_include_directories(opencrank_accept PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/accept/include)
 target_link_libraries(opencrank_accept PUBLIC opentick::core opencrank_can_otk opencrank_portable)

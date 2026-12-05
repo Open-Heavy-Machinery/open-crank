@@ -8,6 +8,8 @@
  *     open-crank-accept vcan0 scenarios/hoist_step.csv [--criteria <file>] [--dut <address>] [--trace <out.csv>]
  *                       [--verdicts <out.csv>]
  *
+ * On a machine with a switchboard (power) the oracle also reads the frames
+ * the bench sends, as the PMS receives them (the switchboard's state).
  * Every received frame goes to the oracle first and then to the bench, so
  * the oracle sees what the device under test sends even when fault
  * injection (fault.mc_tx_lost) keeps it from the engine. The oracle
@@ -152,7 +154,17 @@ int main(int argc, char **argv) {
 
     OcAccept accept;
     OtkOracleTable table;
-    oc_accept_init_engine(&accept, dut, engine, &table);
+    const bool power = machine_cfg->switchboard != NULL;
+    if (power) {
+        uint8_t sets[OC_ACCEPT_MAX_SETS] = { 0U };
+        const size_t n_sets = (machine_cfg->n_engines < OC_ACCEPT_MAX_SETS) ? machine_cfg->n_engines : OC_ACCEPT_MAX_SETS;
+        for (size_t i = 0U; i < n_sets; i++) {
+            sets[i] = machine_cfg->engines[i].address;
+        }
+        oc_accept_init_power(&accept, dut, machine_cfg->switchboard->address, sets, n_sets, &table);
+    } else {
+        oc_accept_init_engine(&accept, dut, engine, &table);
+    }
     if (!otk_oracle_load(&g_oracle, criteria_path, &table, &g_scenario, &OC_SIGNAL_TABLE,
                          otk_ns_from_ms(bench.cfg->step_ms), err, sizeof(err))) {
         fprintf(stderr, "open-crank-accept: %s: %s\n", criteria_path, err);
@@ -231,8 +243,8 @@ int main(int argc, char **argv) {
             break;
         }
 
-        J1939Frame tx[8];
-        OcBenchTxInfo txi[8];
+        J1939Frame tx[OC_BENCH_TX_MAX];
+        OcBenchTxInfo txi[OC_BENCH_TX_MAX];
         const size_t n = oc_bench_step_ex(&bench, tx, txi, sizeof(tx) / sizeof(tx[0]));
         for (size_t i = 0; i < n; i++) {
             OtkCanFrame out;
@@ -241,9 +253,13 @@ int main(int argc, char **argv) {
             if (log_frames) {
                 oc_frames_sock_sent(&frames, &out, &txi[i], sent);
             }
+            if (power && sent) {
+                /* the switchboard's frames, as the PMS receives them (open-crank-accept-loop's dut_rx) */
+                otk_oracle_frame(&g_oracle, &out, otk_ns_from_ms(bench.t_ms));
+            }
         }
         if (trace != NULL) {
-            oc_trace_row(&tr, &bench, NULL);
+            oc_trace_row(&tr, &bench, NULL); /* power: the PMS's columns empty, it runs in another process */
         }
         otk_pacer_wait(&pacer);
     }

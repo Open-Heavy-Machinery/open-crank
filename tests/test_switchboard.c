@@ -5,6 +5,8 @@
  *        switchboard takes OC_EP_BREAKER through the bench as a PMS would send
  *        it, refuses corrupted and repeated orders, and reports its state in
  *        OC_EP_STATUS and OC_EP_GEN on their periods, through its own link.
+ *        Its set panels (step 4): a start order holds the set's start until
+ *        the engine runs; a stop order cuts its key until the next start.
  */
 
 #include <math.h>
@@ -65,6 +67,7 @@ static void start_sets(OcBench *b, size_t n) {
 static void order(OcBench *b, OcEpOrder g1, OcEpOrder g2, OcEpOrder shed, uint8_t counter) {
     const OcEpBreaker m = { .breaker = { g1, g2, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                             .shed = shed,
+                            .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                             .counter = counter };
     J1939Frame f;
     oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
@@ -114,6 +117,7 @@ static void test_corrupt_and_repeated_refused(void) {
     const OcSwitchboard *sb = oc_bench_switchboard(b);
     const OcEpBreaker m = { .breaker = { OC_EP_ORDER_ON, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                             .shed = OC_EP_ORDER_NONE,
+                            .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                             .counter = 5U };
     J1939Frame f;
     oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
@@ -192,6 +196,7 @@ static void test_missing_generator_ignored(void) {
     elec->u.elec.state.speed_pu[2] = 1.0;
     const OcEpBreaker m = { .breaker = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_ON, OC_EP_ORDER_NONE },
                             .shed = OC_EP_ORDER_NONE,
+                            .set = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
                             .counter = 0U };
     J1939Frame f;
     oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
@@ -383,6 +388,62 @@ static void test_overload_reported(void) {
     CHECK(st.event[0] == OC_EP_EVENT_OVERLOAD);
 }
 
+static void set_orders(OcBench *b, OcEpOrder s1, OcEpOrder s2, uint8_t counter) {
+    const OcEpBreaker m = { .breaker = { OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
+                            .shed = OC_EP_ORDER_NONE,
+                            .set = { s1, s2, OC_EP_ORDER_NONE, OC_EP_ORDER_NONE },
+                            .counter = counter };
+    J1939Frame f;
+    oc_encode_ep_breaker(&m, OC_ADDR_MACHINE_CTRL, &f);
+    oc_bench_rx(b, &f);
+}
+
+/* The set panels: start held until the engine runs, then released; stop cuts the key, start restores it.
+ * The scenario's own key_on still rules: a set with its key off does not start. */
+static void test_set_panels(void) {
+    OcBench *b = &g_b;
+    oc_bench_init(b, oc_bench_machine("power"));
+    set(b, "key_on", 1.0);
+    (void)run_s(b, 0.5, NULL);
+    CHECK(b->engine[0].four.ecu.state == ECU_STATE_STOPPED);
+    set_orders(b, OC_EP_ORDER_ON, OC_EP_ORDER_ON, 0U); /* set 2's key is off */
+    CHECK(b->switchboard.panel[0].start_held);
+    (void)run_s(b, 0.1, NULL);
+    CHECK(b->engine[0].four.ecu.state == ECU_STATE_CRANKING);
+    (void)run_s(b, 6.0, NULL);
+    CHECK(b->engine[0].four.ecu.state == ECU_STATE_RUNNING);
+    CHECK(!b->switchboard.panel[0].start_held); /* released once running */
+    CHECK(!b->sig.start);                       /* the scenario's signal untouched */
+    CHECK(b->engine[1].four.ecu.state == ECU_STATE_OFF);
+    CHECK(b->engine[1].four.plant.rpm < 1.0);
+    set_orders(b, OC_EP_ORDER_OFF, OC_EP_ORDER_NONE, 1U);
+    CHECK(b->switchboard.panel[0].stopped);
+    (void)run_s(b, 0.1, NULL);
+    CHECK(b->engine[0].four.ecu.state == ECU_STATE_OFF);
+    CHECK(b->sig.key_on); /* the panel, not the scenario, cut it */
+    (void)run_s(b, 40.0, NULL); /* it runs down */
+    CHECK(b->engine[0].four.plant.rpm < 1.0);
+    set_orders(b, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, 2U);
+    (void)run_s(b, 8.0, NULL);
+    CHECK(b->engine[0].four.ecu.state == ECU_STATE_RUNNING);
+    CHECK(b->switchboard.refused == 0U);
+}
+
+/* A start that never brings the engine up is released after the ECU's longest crank. */
+static void test_start_hold_limit(void) {
+    OcBench *b = &g_b;
+    oc_bench_init(b, oc_bench_machine("power"));
+    set(b, "key_on", 1.0);
+    set(b, "fault.overrun_torque_nm", -20000.0); /* a seized engine: it never reaches running speed */
+    (void)run_s(b, 0.5, NULL);
+    set_orders(b, OC_EP_ORDER_ON, OC_EP_ORDER_NONE, 0U);
+    const uint32_t limit_ms = (uint32_t)(b->engine[0].four.ecu_params.max_crank_s * 1000.0);
+    (void)run_s(b, (double)limit_ms / 1000.0 - 0.5, NULL);
+    CHECK(b->switchboard.panel[0].start_held);
+    (void)run_s(b, 1.0, NULL);
+    CHECK(!b->switchboard.panel[0].start_held);
+}
+
 int main(void) {
     RUN_TEST(test_only_power);
     RUN_TEST(test_orders_close_and_open);
@@ -394,5 +455,7 @@ int main(void) {
     RUN_TEST(test_frames_carry_the_state);
     RUN_TEST(test_tx_faults);
     RUN_TEST(test_overload_reported);
+    RUN_TEST(test_set_panels);
+    RUN_TEST(test_start_hold_limit);
     return check_report();
 }

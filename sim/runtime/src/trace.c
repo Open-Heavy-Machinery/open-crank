@@ -105,6 +105,60 @@ static const OtkTraceColumn GEN_COLUMNS[ELEC_MAX_GENERATORS][N_GEN] = {
     { { "gen4.kw", OTK_COL_REAL, 1 }, { "gen4.breaker", OTK_COL_TEXT, 0 }, { "gen4.event", OTK_COL_TEXT, 0 } },
 };
 
+/* The PMS's (v0.7 step 4, a machine with a switchboard on the bus), last:
+ * its alarm, the online sets' trim and its shed, then two columns per set. */
+static const OtkTraceColumn PMS_COLUMNS[] = {
+    { "pms_alarm", OTK_COL_TEXT, 0 },
+    { "pms_trim_rpm", OTK_COL_REAL, 2 },
+    { "pms_shed", OTK_COL_INT, 0 },
+};
+#define N_PMS (sizeof(PMS_COLUMNS) / sizeof(PMS_COLUMNS[0]))
+#define N_PMS_SET 2U
+static const OtkTraceColumn PMS_SET_COLUMNS[PMS_MAX_SETS][N_PMS_SET] = {
+    { { "set1.state", OTK_COL_TEXT, 0 }, { "set1.request_rpm", OTK_COL_REAL, 2 } },
+    { { "set2.state", OTK_COL_TEXT, 0 }, { "set2.request_rpm", OTK_COL_REAL, 2 } },
+    { { "set3.state", OTK_COL_TEXT, 0 }, { "set3.request_rpm", OTK_COL_REAL, 2 } },
+    { { "set4.state", OTK_COL_TEXT, 0 }, { "set4.request_rpm", OTK_COL_REAL, 2 } },
+};
+
+const char *oc_pms_set_state_name(PmsSetState s) {
+    switch (s) {
+    case PMS_SET_OFF:
+        return "OFF";
+    case PMS_SET_STARTING:
+        return "STARTING";
+    case PMS_SET_READY:
+        return "READY";
+    case PMS_SET_CLOSING:
+        return "CLOSING";
+    case PMS_SET_ONLINE:
+        return "ONLINE";
+    case PMS_SET_UNLOADING:
+        return "UNLOADING";
+    case PMS_SET_FAILED:
+        return "FAILED";
+    default:
+        return "?";
+    }
+}
+
+const char *oc_pms_alarm_name(PmsAlarm a) {
+    switch (a) {
+    case PMS_ALARM_NONE:
+        return "NONE";
+    case PMS_ALARM_SWITCHBOARD_LOST:
+        return "SWITCHBOARD_LOST";
+    case PMS_ALARM_SET_NOT_CONTROLLED:
+        return "SET_NOT_CONTROLLED";
+    case PMS_ALARM_SET_STATUS_LOST:
+        return "SET_STATUS_LOST";
+    case PMS_ALARM_SET_FAILED:
+        return "SET_FAILED";
+    default:
+        return "?";
+    }
+}
+
 const char *oc_elec_breaker_name(ElecBreaker s) {
     switch (s) {
     case ELEC_BREAKER_OPEN:
@@ -264,7 +318,7 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
         return oc_trace_open(t, fp);
     }
     static OtkTraceColumn all[N_COLUMNS + N_ENGINE2 + ((OC_BENCH_MAX_ENGINES - 2U) * N_ENGINE_N) + N_ELEC +
-                              (ELEC_MAX_GENERATORS * N_GEN)];
+                              (ELEC_MAX_GENERATORS * N_GEN) + N_PMS + (PMS_MAX_SETS * N_PMS_SET)];
     size_t n = 0U;
     for (size_t i = 0U; i < N_COLUMNS; i++) {
         all[n++] = COLUMNS[i];
@@ -288,6 +342,16 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
             }
         }
     }
+    if (cfg->switchboard != NULL) {
+        for (size_t i = 0U; i < N_PMS; i++) {
+            all[n++] = PMS_COLUMNS[i];
+        }
+        for (size_t k = 0U; k < engines && k < PMS_MAX_SETS; k++) {
+            for (size_t i = 0U; i < N_PMS_SET; i++) {
+                all[n++] = PMS_SET_COLUMNS[k][i];
+            }
+        }
+    }
     return otk_trace_init(t, fp, all, n);
 }
 
@@ -307,14 +371,21 @@ static void engine_columns(OtkTrace *t, const OcBench *b, size_t i) {
     otk_trace_real(t, e->plant.oil_pressure_kpa);
 }
 
+static void four_stroke_row(OtkTrace *t, const OcBench *b, const McCtx *mc, const PmsCtx *pms);
+
 void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
     if (oc_bench_machine_kind(b->cfg) == OC_ENGINE_TWO_STROKE) {
         oc_trace_row_vessel(t, b, NULL);
         return;
     }
-    if (b->cfg->elec != NULL) {
-        mc = NULL; /* the machine power has no controller in memory (loop.c) */
-    }
+    four_stroke_row(t, b, (b->cfg->switchboard != NULL) ? NULL : mc, NULL); /* power: its controller is the PMS */
+}
+
+void oc_trace_row_power(OtkTrace *t, const OcBench *b, const PmsCtx *pms) {
+    four_stroke_row(t, b, NULL, pms);
+}
+
+static void four_stroke_row(OtkTrace *t, const OcBench *b, const McCtx *mc, const PmsCtx *pms) {
     const PlantState *p = &b->engine[0].four.plant;
     const EngineEcu *e = &b->engine[0].four.ecu;
     otk_trace_real(t, oc_bench_time_s(b));
@@ -373,6 +444,26 @@ void oc_trace_row(OtkTrace *t, const OcBench *b, const McCtx *mc) {
             otk_trace_real(t, el->gen_kw[i]);
             otk_trace_text(t, oc_elec_breaker_name(el->breaker[i]));
             otk_trace_text(t, oc_elec_event_name(el->event[i]));
+        }
+    }
+    if (b->cfg->switchboard != NULL) {
+        if (pms != NULL) {
+            otk_trace_text(t, oc_pms_alarm_name(pms->alarm));
+            otk_trace_real(t, (double)pms->trim_rpm);
+            otk_trace_int(t, (int)pms->shed_by_pms);
+        } else {
+            otk_trace_empty(t);
+            otk_trace_empty(t);
+            otk_trace_empty(t);
+        }
+        for (size_t i = 0U; i < b->n_engines && i < PMS_MAX_SETS; i++) {
+            if (pms != NULL) {
+                otk_trace_text(t, oc_pms_set_state_name(pms->set[i].state));
+                otk_trace_real(t, (double)pms->set[i].request_rpm);
+            } else {
+                otk_trace_empty(t);
+                otk_trace_empty(t);
+            }
         }
     }
     (void)otk_trace_end_row(t);

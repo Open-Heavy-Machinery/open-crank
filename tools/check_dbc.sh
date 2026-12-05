@@ -53,6 +53,7 @@ mutate "OC_ME_TELEGRAPH period not the controller's" 's/BA_ "GenMsgCycleTime" BO
 mutate "OC_ME_STATUS period not the engine's" 's/BA_ "GenMsgCycleTime" BO_ 2365534464 100;/BA_ "GenMsgCycleTime" BO_ 2365534464 50;/'
 mutate "OC_ME_BRIDGE's lever with the wrong scale" 's/SG_ LeverOrder : 0|16@1+ (0.01,-320)/SG_ LeverOrder : 0|16@1+ (0.1,-320)/'
 mutate "OC_EP_BREAKER's generator 2 order in the shed order's byte" 's/SG_ Gen2BreakerOrder : 2|2@1+/SG_ Gen2BreakerOrder : 10|2@1+/'
+mutate "OC_EP_BREAKER's set 3 order in the unused byte 3" 's/SG_ Set3Order : 20|2@1+/SG_ Set3Order : 26|2@1+/'
 mutate "OC_EP_STATUS's load without its offset" 's/SG_ Load : 32|16@1+ (0.5,-16000)/SG_ Load : 32|16@1+ (0.5,0)/'
 mutate "OC_EP_STATUS's overload flag in the shed flag's bits" 's/SG_ Overload : 28|2@1+/SG_ Overload : 30|2@1+/'
 mutate "OC_EP_GEN's slip with the wrong scale" 's/SG_ Slip : 24|16@1+ (0.001,-32)/SG_ Slip : 24|16@1+ (0.01,-32)/'

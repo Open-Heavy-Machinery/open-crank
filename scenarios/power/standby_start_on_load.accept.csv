@@ -1,0 +1,12 @@
+# Acceptance criteria for scenarios/power/standby_start_on_load.csv (run with --machine power). Format: docs/acceptance.md.
+id,from,until,tolerance_ms,condition,text
+G1,begin,end,0,ep_intact == 1,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,begin,end,0,ep_close_unpermitted == 0,SR-27: no close order for a breaker the switchboard would refuse
+G3,1.0,end,0,tsc1_intact == 1,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,1.0,end,0,tsc1_min_rpm >= 1700 && tsc1_max_rpm <= 1900,SR-28: every set's speed request stays within 1700 and 1900 rpm
+T1,30.0,elec.essential_kw=1400+4000ms,0,sets_closed == 2,the third set waits for the 5 s delay
+T2,elec.essential_kw=1400+30000ms,elec.essential_kw=500-10ms,0,sets_closed == 3 && bus_hz >= 59.8 && bus_hz <= 60.2 && gen_kw_spread <= 30,SR-31: 1700 kW on two sets (92 %): a third set is on the bus and sharing within 30 s
+T3,elec.essential_kw=500,elec.essential_kw=500+19000ms,0,sets_closed == 3,SR-31: the third set stays for the 20 s stop delay
+T4,elec.essential_kw=500+30000ms,end,0,sets_closed == 2 && bus_hz >= 59.8 && bus_hz <= 60.2 && gen_kw_spread <= 30,SR-31: 800 kW: the third set is unloaded and opened within 30 s
+T5,25.0,end,0,blackout == 0 && tripped == 0,no blackout and no protection trip on the way
+F1,2.0,end,0,dm1_amber == 0,no alarm (from 2 s: on a bus the PMS may start before the switchboard talks)

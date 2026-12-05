@@ -3,7 +3,7 @@
 otk-profile: 1
 kind: machine
 name: power
-description: "Four aux4s generator sets on the main switchboard msb, which is on the bus (OC_EP_*); until the PMS comes (v0.7 step 4) the scenario drives the breakers and the sets hold their rated speed."
+description: "Four aux4s generator sets on the main switchboard msb, which is on the bus (OC_EP_*); its device under test is a power management system (the reference one is portable/pms_ctrl, v0.7 step 4)."
 
 bench:
   engines:

@@ -86,6 +86,10 @@ typedef struct {
 /** @brief The most engines a machine may have. */
 #define OC_BENCH_MAX_ENGINES 4U
 
+/** @brief Room for the frames one bench step puts on the bus: a runner's tx array. The machine power sends
+ *         17 at a whole second (four engines' EEC1, EFL/P1, ET1 and DM1, and the switchboard's status). */
+#define OC_BENCH_TX_MAX 32U
+
 /**
  * @brief The NAME the bench claims the controller's address 0x27 with, on
  *        test.mc_address_claim: the reference controller's (MC_NAME_DEFAULT)
@@ -156,6 +160,8 @@ typedef struct {
     OtkLink mc_link;
 
     OcSwitchboard switchboard;   /**< the switchboard on the bus (v0.7 step 3), when cfg->switchboard is set */
+    OcSignals engine_sig;        /**< with a switchboard: sig with the sets' panels applied, what the engines see
+                                      (v0.7 step 4); unused otherwise, where the engines see sig itself */
 
     /* Frame log (optional): the bus times of the frames in the mc link. */
     OtkFrameLog *frames;

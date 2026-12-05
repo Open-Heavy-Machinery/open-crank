@@ -5,7 +5,8 @@
 # and every scenarios/<machine>/*.accept.csv of the two-engine machines (v0.5;
 # run with --machine <machine>, and the controller with --claim) and of the
 # vessel (v0.6; the controller with --propulsion, the reference propulsion
-# controller), a fresh reference controller (open-crank-mc: a new process is a reset) and
+# controller) and of power (v0.7; the controller with --pms, the reference
+# power management system), a fresh reference controller (open-crank-mc: a new process is a reset) and
 # open-crank-accept with the matching scenario, paced by the wall clock. The
 # runner grades the controller only by the frames it sends; see
 # docs/acceptance.md.
@@ -45,7 +46,7 @@ trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
 # The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
-MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel)
+MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power)
 criteria=("$ROOT"/scenarios/*.accept.csv)
 for m in "${MACHINES[@]}"; do
     criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
@@ -108,6 +109,9 @@ for crit in "${criteria[@]}"; do
     if [[ ${machine_args[1]:-} == vessel ]]; then
         mc_args=(--propulsion) # the vessel's device under test is the propulsion controller (v0.6)
         limit=200              # its scenarios run up to 110 s of simulated time, in real time here
+    elif [[ ${machine_args[1]:-} == power ]]; then
+        mc_args=(--pms) # power's device under test is the PMS (v0.7)
+        limit=200       # its scenarios run up to 140 s of simulated time, in real time here
     fi
     echo "=== $name"
 
