@@ -18,7 +18,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.5** (done, `v0.5.0`) | Two engines on one machine | 1 |
 | **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
 | **v0.7** (done, `v0.7.0`) | Electrical plant and power management; the load port | 1 |
-| **v0.8** *(planned)* | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
+| **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
 | **v0.9** *(planned)* | The crane's kinematics | 1 and 2 |
 | **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
@@ -385,7 +385,7 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ---
 
-## v0.8: Level 1 governs Level 2 *(planned)*
+## v0.8: Level 1 governs Level 2
 
 **Goal.** Both devices under test in one loop: a machine controller (Level 1) sends TSC1 and the pump command to your engine-ECU firmware (Level 2) on the reference board, which runs the `d936la6` from the crank and cam signals of open-tick's Tang Nano 20K bridge. Until now each level has been tested with the other side simulated. The reference controller gains anti-stall: on a hoist lever step at low speed, today's controller lets the engine fall below 400 rpm and stops in FAULT.
 
@@ -428,6 +428,16 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 - Level 2's open items (the bridge's USB resets, the occasional degraded hard run, the analog channels, a tooth fault in the bridge);
 - a real-time host;
 - changes to open-tick.
+
+**Status:** done, released as `v0.8.0` (2026-12-05), on open-tick v0.5.0 (unchanged). All four exit criteria are met.
+- **Step 0, the public pages #81 left stale:** open-wiki [#11](https://github.com/Open-Heavy-Machinery/open-wiki/pull/11) and the website [#22](https://github.com/Open-Heavy-Machinery/open-heavy-machinery.github.io/pull/22).
+- **The external-controller mode, the anti-stall with its power cap, ramp and work speed, the lever-step scenarios with Level 1 criteria, SR-36 and SR-37, and the board run** ([#82](https://github.com/Open-Heavy-Machinery/open-crank/pull/82)).
+- **Stated limits:**
+  - the controller runs on the host, not as firmware on a second board (v1.0);
+  - the work speed (1000 rpm while the lever asks for flow) keeps the lever steps away from a limit cycle between the reference ECU's governor and the bridge's 30-step delay at low speed under a heavy load (F-101). The reference ECU is unchanged;
+  - `rpm_min` (600 rpm) was written after the first run with the law and before the tuning, not before the first run;
+  - the power cap never binds on `single`; only a unit test makes it bind;
+  - one hydraulic consumer; the engine ECUs' torque reporting differs (F-99).
 
 **Exit criteria**
 
