@@ -19,7 +19,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
 | **v0.7** (done, `v0.7.0`) | Electrical plant and power management; the load port | 1 |
 | **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
-| **v0.9** *(planned)* | The crane's kinematics | 1 and 2 |
+| **v0.9** *(planned)* | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first), reconfigurable bridge signals, 3D machines (separate repos) | — |
@@ -450,7 +450,66 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ## v0.9: The crane's kinematics *(planned)*
 
-**Goal.** The machine moves: a kinematic model of the crane in the C plant (boom, slew, hook), as a load behind the load port, drawn by [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) beside the cluster and the engine-angle view. No manufacturer meshes.
+**Goal.** The machine moves. A new machine, `crane`, has two engines, as a mobile crane does: the superstructure's engine turns one load-sensing pump that feeds four movements (hoist, slew, luffing and telescoping), and the chassis engine idles beside it on the same J1939 segment. The kinematic model of the boom and the hook sits behind the load port (v0.7) and loads the engine through the pump. The reference controller shares the pump's flow between the movements, raises the engine speed with the flow asked for, keeps v0.8's anti-stall over the whole pump, and limits the load moment. [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) draws the crane from the trace. No manufacturer meshes and no manufacturer load chart.
+
+**Why a load, not only a picture.** Each movement at its published speed with a load on the hook asks for a large share of the engine. These figures are computed (Estimates, except the published inputs):
+- hoisting at the published single-line pull and rope speed: about 158 kW;
+- luffing up with a load at the published rate: 150–180 kW;
+- accelerating the slew to its published speed in 5 s: 75–90 kW.
+
+The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movements at once saturate the pump, which is the sharing between consumers that v0.8 left out.
+
+**Sources read** (cited, not copied):
+- Liebherr-Werk Ehingen, LTM 1130-5.1 operating instructions (BAL No. 20502-04-02):
+  - 1.02 §1.3 and §2.2: a carrier engine and a separate superstructure engine;
+  - §2.4: two 4-way self-centring levers; the crane's movements are controlled "by adjusting the hydraulic pumps, additional speed control when adjusting the diesel engine rpm";
+  - §2.5–2.7 and §2.10: a fixed-displacement hoist motor, one differential luffing cylinder with a brake valve, a fixed-displacement slewing motor, and a boom of 12.7 m to 60 m;
+  - 1.03 §8.3, the crane speeds: rope 0–110 m/min on a single line, slew 0–1.45 rpm, luffing about 65 s from 1.2° to 82°, telescoping about 390 s from 12.7 m to 60 m;
+  - 4.01, the levers: the right one hoists (Y) and luffs (X), the left one telescopes (Y) and slews (X). The warning light turns yellow above 90 % utilisation and red, with "LMB-Stop", at 100 %;
+  - 4.02 §1.1, the overload protection: the actual load comes from the luffing cylinder's pressure, with the radius from the boom's angle and length. At the limit, "any crane movements which increase the load momentum are turned off".
+- Liebherr-Werk Ehingen, LTM 1130-5.1 technical data, TD 205.00.US10.2012: a maximum single-line pull of 19,400 lbs (86.3 kN). Its load charts are cited for their order of magnitude only.
+
+**In scope**
+
+- **The machine `crane`,** built from `mixed`, with address claiming:
+  - engine A (`0x00`), a `d936la6` on the superstructure, turns the crane's pump. The controller commands it, and it is the engine at Level 2 on the board;
+  - engine B (`0x01`), a `d9508a7` on the chassis, idles on its own governor with no load and no TSC1.
+  - Every other machine keeps its traces and frame logs byte-identical.
+- **The crane's plant** (`sim/crane`), a fourth kind of load behind the load port:
+  - slew with inertia; luffing from 1.2° to 82°; the boom from 12.7 m to 60 m as one prismatic joint; the rope with its reeving; the hook as a point mass;
+  - one load-sensing pump of 180 cm³/rev (an Estimate: it gives the published rope speed at full pull at 1900 rpm, where today's 140 cm³ pump reaches 86 m/min). The flows add up, the most loaded movement sets the pressure, and the pump's torque goes to engine A;
+  - its own scenario signals (the four levers, the hook's mass, the reeving, the starting pose) and trace columns (slew, luffing angle, boom length, rope, radius, hook height, pump pressure and flow, the load moment's utilisation).
+- **Three messages of open-crank's own,** sent only on `crane`, in the DBC and in [docs/bus-interface.md](docs/bus-interface.md):
+  - the operator's four lever axes, from the bench;
+  - the controller's four spool commands, with the load moment limiter's utilisation and state;
+  - the crane's sensors (angles, length, rope, the luffing cylinder's pressure), from the bench.
+- **The reference controller** (`portable/machine_ctrl`):
+  - shares the pump's flow in proportion when the levers ask for more than it gives;
+  - raises the speed request with the flow asked for, from v0.8's work speed up to at most 1900 rpm;
+  - keeps v0.8's anti-stall, power cap and ramp over the whole pump. The power cap binds on `crane`: at relief the pump absorbs about 955 Nm, more than the engine gives before boost builds;
+  - a load moment limiter with a load chart of our own (an Estimate, coarse): a warning at 90 %, and at 100 % it cuts hoisting up, luffing down and telescoping out.
+- **The reference engine ECU claims its address** (J1939-81, in `portable/engine_ecu`, behind a parameter that is off by default). `crane` claims on the board as in memory, and `single` and Level 2's runs are unchanged.
+- **The Level 2 runners accept a machine with a second, simulated engine** beside the one at Level 2. Today `open-crank-l2-run` refuses it.
+- **The oracle:** a table of its own for `crane`. Safety requirements from SR-38:
+  - SR-38, the load moment stop;
+  - SR-39, the warning;
+  - SR-40, anti-stall with several movements at once;
+  - SR-41, flow sharing.
+- **open-rig's kinematic view** (open-rig's own milestone) draws the crane from `crane`'s trace columns and a generic joint chain in the application's layout. open-crank ships the layout.
+
+**Not in scope:**
+- hook sway, boom deflection, outrigger forces and a tipping model: the 3D engine, after v1.0;
+- travel and outriggers on the chassis engine; a second pump; the luffing jib; hoist 2;
+- travel limits as a controller law (the plant clamps them, nothing judges them);
+- the controller as firmware on a second board, the engine ECUs' torque reporting (F-99) and the limit cycle at low speed (F-101): v1.0;
+- changes to open-tick.
+
+**Exit criteria**
+
+- [ ] 1. In memory and on `vcan`, every `crane` scenario passes SR-38 to SR-41, and SR-36 and SR-37 where they apply: one movement at a time reaching its published speed with a light hook; two and four movements at once with a heavy hook; a hoist lever step where the power cap binds; and the load moment limiter's overloads. Every other machine's traces and frame logs are byte-identical to `v0.8.0`'s, and any that changes is listed with its reason.
+- [ ] 2. Tests for the crane's plant (poses against hand-computed ones, and each size checked against what the model can reach), the flow sharing, the speed with flow, the load moment limiter and the ECU's address claim. Each has a mutation the tests kill, and the stack is measured on CI's Cortex-M4F job.
+- [ ] 3. On the board: `crane` in hard runs at 1 ms, with the reference controller on the host and the superstructure engine's reference ECU on the NUCLEO-G431KB claiming its address, while the chassis engine is simulated. Both sets of criteria pass; the step budget, any degraded run and the TSC1 period are written down. Evidence goes in `docs/measurements/`.
+- [ ] 4. open-rig draws the crane from a `crane` trace, with no machine name in its code, and [ARCHITECTURE.md](ARCHITECTURE.md) says what the crane forced to change in the core and why, as v0.6 and v0.7 did.
 
 ---
 
