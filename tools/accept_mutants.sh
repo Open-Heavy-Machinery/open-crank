@@ -40,6 +40,11 @@ SCENARIOS=()
 for criteria in "$WORK"/scenarios/*.accept.csv; do
     SCENARIOS+=("$(basename "$criteria" .accept.csv)")
 done
+# The machine crane's scenarios (v0.9), with --machine crane. In a failure list they read crane/<scenario>.
+CRANE_SCENARIOS=()
+for criteria in "$WORK"/scenarios/crane/*.accept.csv; do
+    CRANE_SCENARIOS+=("$(basename "$criteria" .accept.csv)")
+done
 L2_RUNNER="$WORK/build/open-crank-l2-run"
 L2_SCENARIOS=()
 for criteria in "$WORK"/scenarios/l2/*.accept.csv; do
@@ -58,10 +63,12 @@ grade() {
     failed_list=""
     errors=""
     local name code ids
-    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}"; do
+    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}" "${CRANE_SCENARIOS[@]/#/crane/}"; do
         code=0
         if [[ $name == l2/* ]]; then
             "$L2_RUNNER" "$WORK/scenarios/$name.csv" --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
+        elif [[ $name == crane/* ]]; then
+            "$RUNNER" "$WORK/scenarios/$name.csv" --machine crane >"$WORK/${name//\//_}.out" 2>&1 || code=$?
         else
             "$RUNNER" "$WORK/scenarios/$name.csv" >"$WORK/${name//\//_}.out" 2>&1 || code=$?
         fi
@@ -236,6 +243,23 @@ mutate "controller: the pump command above the lever (SR-37)" $MC \
 mutate "controller: the limit does not win over the lever (SR-37)" $MC \
     "hoist_pct = c->pump_limit_eff_pct; /* the limit wins over the lever (SR-37) */" "(void)0;" \
     "LV4"
+
+# v0.9: the crane's controller, graded on scenarios/crane (SR-38 to SR-41).
+mutate "crane: no flow sharing, every spool its lever (SR-41)" $MC \
+    "c->spool_pct[i] = c->crane_lever_pct[i] * share;" "c->spool_pct[i] = c->crane_lever_pct[i]; (void)share;" \
+    "T1 F1"
+mutate "crane: no LMB cut (SR-38)" $MC \
+    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38) */" "    if (false) {" \
+    "Z7 L1 L2 E1 E2 O1"
+mutate "crane: the LMB cuts luffing up instead of down (SR-38)" $MC \
+    "        if (c->crane_lever_pct[1] < 0.0f) {" "        if (c->crane_lever_pct[1] > 0.0f) {" \
+    "Z7 L1 L3"
+mutate "crane: the LMB warns from 95 % (SR-39)" $MC \
+    "        } else if (c->lmb_pct >= MC_CRANE.warn_pct) {" "        } else if (c->lmb_pct >= (MC_CRANE.warn_pct + 5.0f)) {" \
+    "Z9"
+mutate "crane: no speed with flow" $MC \
+    "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */" \
+    "M1 M2 M3"
 
 echo
 echo "$killed mutants killed, $accepted accepted survivors, $problems problems"

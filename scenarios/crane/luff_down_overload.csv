@@ -1,0 +1,29 @@
+# Luffing down with a load into overload (SR-38, SR-39): 20 t on a 30 m boom from 60 degrees. The radius
+# grows; the LMB warns from 90 % and stops luffing down at 100 %, near 54 degrees. Then 2 t more is put on
+# the hook (110 %): hoisting up, luffing down and telescoping out stay cut; luffing up, which reduces the
+# load moment, stays allowed. Machine: crane; run with --machine crane.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,800
+0.0,crane.hook_t,20
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,30
+0.0,crane.pose.rope_m,60
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.luff,-50
+18.0,crane.luff,0
+18.0,crane.hook_t,22
+19.0,crane.hoist,50
+19.0,crane.luff,-50
+19.0,crane.tele,50
+21.0,crane.hoist,0
+21.0,crane.luff,0
+21.0,crane.tele,0
+22.0,crane.luff,50
+26.0,crane.luff,0
+28.0,end,0

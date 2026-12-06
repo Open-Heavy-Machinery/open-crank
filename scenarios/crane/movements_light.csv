@@ -1,0 +1,27 @@
+# One movement at a time with a light hook (2 t on one fall), as controls (docs/acceptance.md, "The crane"):
+# each lever at 100 % alone. The pump gives each its full flow at the speed that speed with flow asks for,
+# so every spool equals its lever and each movement reaches its published speed (tests/test_crane_ctrl.c
+# checks the speeds on this run). Both engines start; engine A claims 0x00, engine B 0x01.
+# Machine: crane; run with --machine crane.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,800
+0.0,crane.hook_t,2
+0.0,crane.reeving,1
+0.0,crane.pose.luff_deg,75
+0.0,crane.pose.boom_m,40
+0.0,crane.pose.rope_m,30
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.hoist,100
+11.0,crane.hoist,0
+12.0,crane.luff,100
+16.5,crane.luff,0
+18.0,crane.tele,100
+23.0,crane.tele,0
+24.0,crane.slew,100
+33.0,crane.slew,0
+36.0,end,0

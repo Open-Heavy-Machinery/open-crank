@@ -46,6 +46,7 @@ typedef struct {
     float pump_cc_rev;             /* the pump's displacement: the flow it gives at a speed */
     float pump_full_torque_nm;     /* the pump at full displacement and relief (300 bar, 90 %): the power cap */
     float flow_rpm_max;            /* speed with flow: the highest speed it asks for */
+    float flow_rpm_margin;         /* and it asks for this much more than the flow needs: the governor's error */
     float deadband_pct;            /* a lever closer to 0 than this asks for nothing */
     float luff_m3_per_rad;         /* the luffing cylinder: displacement per radian */
     float boom_t;                  /* the boom's mass */
@@ -64,6 +65,7 @@ static const McCrane MC_CRANE = {
     .pump_cc_rev = 180.0f,
     .pump_full_torque_nm = 955.0f,
     .flow_rpm_max = 1900.0f,
+    .flow_rpm_margin = 1.05f,
     .deadband_pct = 1.0f,
     .luff_m3_per_rad = 0.25210143f,
     .boom_t = 25.0f,
@@ -314,7 +316,8 @@ static void lmb_update(McCtx *c, uint32_t now_ms) {
 }
 
 /* The levers the crane acts on (v0.9): fresh, past the dead band, with the LMB's cut, and the flow they ask
- * for. Returns the speed at which the pump gives that flow (speed with flow), at most flow_rpm_max. */
+ * for. Returns the speed at which the pump gives that flow, 5 % more for the governor's error under load
+ * (speed with flow), at most flow_rpm_max. */
 static float crane_demand(McCtx *c, uint32_t now_ms) {
     const bool levers_fresh = c->levers_seen && !elapsed(now_ms, c->levers_ms, c->p->operator_timeout_ms + 1U);
     lmb_update(c, now_ms);
@@ -341,7 +344,7 @@ static float crane_demand(McCtx *c, uint32_t now_ms) {
         demand += (absf(c->crane_lever_pct[i]) / 100.0f) * MC_CRANE.full_lpm[i];
     }
     c->crane_demand_lpm = demand;
-    return minf((demand * 1000.0f) / MC_CRANE.pump_cc_rev, MC_CRANE.flow_rpm_max);
+    return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);
 }
 
 /* Flow sharing (v0.9, SR-41): the flow commanded is the lowest of the flow asked for, the flow the pump gives

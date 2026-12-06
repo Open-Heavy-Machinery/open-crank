@@ -30,6 +30,12 @@ The BL616 on the Tang resets its USB now and then (about every 15 min of
 running on the reference bench, 2026-11-28): such a run ends aborted with
 abort=io in its budget, and the next load of the bridge is retried.
 
+With --machine (v0.9), a machine whose engine A is the d936la6 runs at Level 2:
+its second engine and the crane's plant run on the host beside the board's
+engine A (open-crank-hil --machine). The NUCLEO gets oc-stm32g4-ecu-claim:
+with two engines on the segment the ECU claims its address (J1939-81), and
+with --mc the controller runs with --claim (and --crane for crane).
+
 scenarios/l2/crank_tooth_lost is left out: it removes crank teeth in the
 in-memory edge model, and the bridge has no such fault.
 
@@ -37,12 +43,12 @@ Usage:
   tools/board/hilrun.py --hil build/open-crank-hil \\
       --bitstream <open-tick>/build-gateware/bridge.fs [--scenarios a,b,...]
       [--bridge-fidelity external/open-tick/gateware/tang_nano_20k/fidelity.csv]
-      [--iface can0] [--no-flash] [--mc build/open-crank-mc] [--out DIR]
+      [--iface can0] [--no-flash] [--mc build/open-crank-mc] [--machine crane] [--out DIR]
 
 Needs openFPGALoader on PATH (open-tick: eval "$(tools/fpga_toolchain.sh)"),
 the CAN interface up, and the tools of tools/board/setup.sh. Python standard
 library only. Exit 0 every scenario passed, 1 one did not, 2 the bench is not
-ready. The NUCLEO is left running oc-stm32g4-ecu.
+ready. The NUCLEO is left running oc-stm32g4-ecu (oc-stm32g4-ecu-claim with --machine).
 """
 import argparse
 import glob
@@ -141,8 +147,11 @@ def main():
     ap.add_argument("--no-flash", action="store_true", help="the NUCLEO already runs oc-stm32g4-ecu")
     ap.add_argument("--mc", help="open-crank-mc: the machine controller as its own process on the interface (v0.8)")
     ap.add_argument("--mc-address", type=lambda x: int(x, 0), default=0x27, help="its source address (default 0x27)")
+    ap.add_argument("--machine", help="a machine with a second engine (twin, mixed, crane; v0.9): the board runs oc-stm32g4-ecu-claim")
     ap.add_argument("--out", default="hilrun-out")
     a = ap.parse_args()
+    firmware = "ecu-claim" if a.machine else "ecu"
+    mc_args = (["--claim"] + (["--crane"] if a.machine == "crane" else [])) if a.machine else []
     if not os.access(a.hil, os.X_OK) or not os.path.isfile(a.bitstream) or not os.path.isfile(a.bridge_fidelity):
         print("hilrun: --hil must be an executable, --bitstream and --bridge-fidelity files", file=sys.stderr)
         return 2
@@ -174,10 +183,11 @@ def main():
         f.write(f"commit={commit}\nbitstream_md5={bmd5}\nbridge_fidelity_md5={md5(a.bridge_fidelity)}\n"
                 f"tang_usb={usb}\nusb_path={port} hubs_between_root_and_bl616={hubs}\n"
                 f"host={os.uname().nodename}\niface={a.iface}\nscenarios={','.join(names)}\n"
-                f"controller={'open-crank-mc on ' + a.iface + ' (external)' if a.mc else 'in the loop'}\n")
+                f"controller={'open-crank-mc on ' + a.iface + ' (external)' if a.mc else 'in the loop'}\n"
+                f"machine={a.machine or 'single'}\nfirmware=oc-stm32g4-{firmware}\n")
 
     if not a.no_flash:
-        run([os.path.join(HERE, "flash.sh"), "ecu"], "build and program oc-stm32g4-ecu")
+        run([os.path.join(HERE, "flash.sh"), firmware], "build and program oc-stm32g4-" + firmware)
     reader = SerialLines(vcp)
     reader.start()
     results = []
@@ -196,13 +206,15 @@ def main():
                    "--trace", o + ".trace.csv", "--frames", o + ".frames.csv", "--verdicts", o + ".verdicts.csv",
                    "--jitter", o + ".jitter.csv", "--budget", o + ".budget.csv",
                    "--bitstream-md5", bmd5, "--commit", commit]
+            if a.machine:
+                cmd += ["--machine", a.machine]
             side = []
             if a.mc:
                 cmd.append("--external-mc")
                 dump = open(o + ".candump.log", "w")
                 mclog = open(o + ".mc.log", "w")
                 side = [subprocess.Popen(["candump", "-L", a.iface], stdout=dump, stderr=subprocess.STDOUT),
-                        subprocess.Popen([os.path.abspath(a.mc), a.iface], stdout=mclog, stderr=subprocess.STDOUT)]
+                        subprocess.Popen([os.path.abspath(a.mc), a.iface] + mc_args, stdout=mclog, stderr=subprocess.STDOUT)]
                 time.sleep(0.5)  # the controller is up and sending before the plant starts
             t0 = time.monotonic()
             r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
@@ -255,7 +267,7 @@ def main():
                          f" ({x['tsc1'][0]})" if x["tsc1"] else " | -") if a.mc else ""))
     failed = [x["name"] for x in results if x["rc"] != 0]
     lines.append("hilrun: " + ("every scenario passed" if not failed else f"FAILED: {', '.join(failed)}"))
-    lines.append("the NUCLEO runs oc-stm32g4-ecu")
+    lines.append("the NUCLEO runs oc-stm32g4-" + firmware)
     with open(os.path.join(a.out, "summary.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print()

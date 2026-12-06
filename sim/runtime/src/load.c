@@ -91,9 +91,11 @@ static void elec_local_orders(OcLoadElec *e, const OcSignals *sig, size_t n) {
     }
 }
 
-/* The scenario's pose (crane.pose.*): set on each change, as a start; the boom first, then the rope. */
+/* The scenario's pose (crane.pose.*): set on each change, as a start; the boom first, then the rope, with
+ * the scenario's falls (the rope's end stops depend on them). */
 static void crane_pose(OcLoadCrane *c, const OcSignals *sig) {
     static const CraneAxis ORDER[CRANE_AXES] = { CRANE_LUFF, CRANE_TELE, CRANE_SLEW, CRANE_HOIST };
+    c->state.reeving = (sig->crane_reeving > 1.0) ? sig->crane_reeving : 1.0;
     for (size_t k = 0U; k < (size_t)CRANE_AXES; k++) {
         const CraneAxis a = ORDER[k];
         if (sig->crane_pose[a] != c->pose_signal[a]) {

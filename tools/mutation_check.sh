@@ -553,7 +553,7 @@ mutate "ep codec: the set orders are not encoded" $EPCODEC \
 mutate "oracle: a close without permission goes unseen" sim/accept/src/accept_power.c \
     "            if (m.breaker[i] == OC_EP_ORDER_ON && !(a->gen_seen[i] && a->gen_permitted[i])) {" "            if (false) {"
 mutate "oracle: open-crank-accept-loop does not read what the PMS receives" platforms/host/accept_loop_main.c \
-    "        for (size_t i = 0; power && i < otk_can_queue_count(&g_loop.dut_rx); i++) {" \
+    "        for (size_t i = 0; reads_rx && i < otk_can_queue_count(&g_loop.dut_rx); i++) {" \
     "        for (size_t i = 0; false && i < otk_can_queue_count(&g_loop.dut_rx); i++) {"
 
 # J1939-81 in the reference controller (portable/machine_ctrl, v0.5): one per
@@ -615,8 +615,8 @@ mutate "crane: no dead band" $MC \
 mutate "crane: no speed with flow" $MC \
     "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */"
 mutate "crane: speed with flow above flow_rpm_max" $MC \
-    "return minf((demand * 1000.0f) / MC_CRANE.pump_cc_rev, MC_CRANE.flow_rpm_max);" \
-    "return (demand * 1000.0f) / MC_CRANE.pump_cc_rev;"
+    "return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);" \
+    "return ((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin;"
 mutate "crane: the flow not limited to the pump's" $MC \
     "float flow = minf(c->crane_demand_lpm, (pump_lpm * c->pump_limit_eff_pct) / 100.0f);" \
     "float flow = c->crane_demand_lpm;"

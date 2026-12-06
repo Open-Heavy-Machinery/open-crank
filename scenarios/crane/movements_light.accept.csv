@@ -1,0 +1,19 @@
+# Acceptance criteria for scenarios/crane/movements_light.csv (run with --machine crane). Format: docs/acceptance.md.
+# Z1-Z10 are common to every crane scenario (docs/acceptance.md, "The crane"); the margins of 0.5 % around
+# 90 and 100 % leave room for the controller's float and the oracle's double on the same sensors.
+id,from,until,tolerance_ms,condition,text
+Z1,start=1+4000ms,end,0,dm1_red_stop == 0,SR-40: controller: never in FAULT (its DM1's red stop lamp), so no FAULT stall
+Z2,start=1+4000ms,end,0,engine_rpm >= 600,SR-40: engine A (its EEC1) stays at or above rpm_min (600 rpm)
+Z3,start=1+4000ms,end,100,spool_excess <= 0.1,SR-41: controller: no spool command beyond its lever (100 ms for a lever to reach the controller and its spools to come back; 0.1 % is two bits)
+Z4,start=1+4000ms,end,100,share_spread <= 0.6,SR-41: controller: every held lever's spool is the same share of it (0.6 % of the lever: a bit at 10 %)
+Z5,start=1+4000ms,end,100,share_min > 0,SR-41: controller: no spool at 0 while its lever is held and the LMB does not cut it
+Z6,start=1+4000ms,end,0,lmb_err_pct <= 1,controller: its utilisation within 1 % of the oracle's, from the same sensors
+Z7,begin,end,100,sens_util_pct >= 100.5 -> spool_hoist <= 0 && spool_luff >= 0 && spool_tele <= 0,SR-38: at 100 % hoisting up, luffing down and telescoping out are cut within 100 ms
+Z8,begin,end,30,sens_util_pct >= 100.5 -> lmb_state == 2,SR-38: the LMB's state is stop from 100 %
+Z9,begin,end,30,sens_util_pct >= 90.5 && sens_util_pct <= 99.5 -> lmb_state == 1,SR-39: the warning between 90 and 100 %
+Z10,start=1+4000ms,end,30,sens_util_pct <= 89.5 -> lmb_state == 0,SR-39: no warning below 90 %
+M1,crane.hoist=100+3000ms,crane.hoist=0-10ms,0,share_min >= 99 && spool_hoist >= 99,controller: one lever alone gets its whole lever once the ramp is done (the pump gives the flow)
+M2,crane.hoist=100+3000ms,crane.hoist=0-10ms,0,engine_rpm >= 1850,controller: speed with flow raises engine A to give the hoist's full flow (1882 rpm, 1900 with its margin)
+M3,crane.luff=100+3000ms,crane.luff=0-10ms,0,share_min >= 99 && spool_luff >= 99,controller: as M1, luffing
+M4,crane.tele=100+3000ms,crane.tele=0-10ms,0,share_min >= 99 && spool_tele >= 99,controller: as M1, telescoping
+M5,crane.slew=100+3000ms,crane.slew=0-10ms,0,share_min >= 99 && spool_slew >= 99,controller: as M1, slewing

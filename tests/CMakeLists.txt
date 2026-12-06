@@ -43,10 +43,11 @@ target_compile_definitions(test_two_engines PRIVATE OC_SCENARIOS="${PROJECT_SOUR
 
 set(OC_SCENARIO_DIR ${PROJECT_SOURCE_DIR}/scenarios)
 target_compile_definitions(test_closed_loop PRIVATE OC_SCENARIO_DIR="${OC_SCENARIO_DIR}")
+target_compile_definitions(test_crane_ctrl PRIVATE OC_SCENARIO_DIR="${OC_SCENARIO_DIR}")
 
 # Every shipped scenario must parse, so a broken demo file fails the build.
 # The machines other than single have their scenarios in scenarios/<machine>/ (v0.5).
-set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power)
+set(OC_MULTI_MACHINES twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power crane)
 set(OC_MACHINE_SCENARIO_GLOBS)
 foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)

@@ -367,7 +367,7 @@ Checked by: unit test `test_lmb_cut`.
 
 ### SR-40: Several movements do not stall the engine
 
-With two or more movements at once, engine A's speed in EEC1 stays at or above `rpm_min`, 600 rpm, and the controller does not enter FAULT stall. v0.8's anti-stall, ramp and power cap (SR-36) act on the pump as a whole: their limit scales every spool. While the levers ask for flow the speed request is the speed at which the pump gives that flow, between `work_rpm` (1000 rpm) and 1900 rpm (speed with flow).
+With two or more movements at once, engine A's speed in EEC1 stays at or above `rpm_min`, 600 rpm, and the controller does not enter FAULT stall. v0.8's anti-stall, ramp and power cap (SR-36) act on the pump as a whole: their limit scales every spool. While the levers ask for flow the speed request is the speed at which the pump gives that flow, 5 % more for the governor's error under load, between `work_rpm` (1000 rpm) and 1900 rpm (speed with flow).
 
 **Why.** As SR-36: the limit is on the pump, which every movement shares. LICCON raises the engine's speed with the levers.
 

@@ -1,0 +1,26 @@
+# Hoisting a load over the chart (SR-38): 30 t rests on the ground below a 30 m boom at 60 degrees, where the
+# chart allows about 23.6 t. Hoisting takes the slack; when the load leaves the ground the utilisation is
+# about 127 % and hoisting up is cut at once, as are luffing down and telescoping out. Hoisting down, which
+# sets the load back on the ground, stays allowed. Machine: crane; run with --machine crane.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,800
+0.0,crane.hook_t,30
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,30
+0.0,crane.pose.rope_m,120
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.hoist,50
+13.0,crane.luff,-30
+13.0,crane.tele,30
+15.0,crane.luff,0
+15.0,crane.tele,0
+16.0,crane.hoist,0
+17.0,crane.hoist,-50
+21.0,crane.hoist,0
+23.0,end,0

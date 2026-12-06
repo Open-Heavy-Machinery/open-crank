@@ -55,6 +55,29 @@
  * OC_EP_BREAKER is sent only with an order, so its observables fall back to
  * "intact, permitted" OC_ACCEPT_STALE_MS after it.
  *
+ * The machine crane (v0.9) has a table of its own too (oc_accept_init_crane()).
+ * Its decoder reads the DUT's frames, the bench's levers and sensors (source
+ * 0xFC) and engine A's EEC1, so the runner gives it the frames the DUT
+ * receives as well. The oracle computes the utilisation itself, from the
+ * sensors and the crane's own data (opencrank/crane.h), not from the DUT's:
+ *
+ * | Observable       | Value                                                            | Default |
+ * |------------------|------------------------------------------------------------------|---------|
+ * | `pump_cmd_pct`   | OC_PUMP_CMD displacement; 0 if "not available"                    | 0       |
+ * | `spool_hoist`, `spool_luff`, `spool_tele`, `spool_slew` | the DUT's spool commands (OC_CRANE_VALVES), signed; 0 if not available | 0 |
+ * | `lmb_state`      | its LMB state: 0 normal, 1 warning, 2 stop, 3 not available       | 3       |
+ * | `lmb_err_pct`    | its utilisation minus the oracle's, absolute (both clamped to OC_CRANE_VALVES' 125 %); a gap if either is not available | gap |
+ * | `lever_hoist`, `lever_luff`, `lever_tele` | the bench's levers (OC_CRANE_LEVERS), signed | gap |
+ * | `sens_util_pct`  | the utilisation from the last OC_CRANE_SENSORS: the load from the luffing cylinder's pressure against the chart at that length and radius | gap |
+ * | `spool_excess`   | the most any spool exceeds its lever (|spool| - |lever|, or |spool| + |lever| against it); negative while every spool is within its lever | gap |
+ * | `share_spread`   | among the movements whose lever is held (|lever| >= 5 %) and that the DUT's LMB state does not cut, the largest minus the smallest spool/lever, in % of the lever; 0 with fewer than two | gap |
+ * | `share_min`      | the smallest of those spool/lever, in %; 100 with none | gap |
+ * | `dm1_red_stop`   | 1 if the DUT's own DM1 has its red stop lamp on, else 0           | 0       |
+ * | `engine_rpm`     | engine A's speed (its EEC1)                                      | gap     |
+ *
+ * The shares and the excess are computed at each OC_CRANE_VALVES with the
+ * last levers, so a lever step shows for up to two lever periods.
+ *
  * The OC_ME_TELEGRAPH observables hold for OC_ACCEPT_ME_STALE_MS, as the
  * engine control system holds an order for its order_timeout_ms.
  * The DM1 observables hold for OC_ACCEPT_DM1_STALE_MS, not 200 ms: a DM1 is
@@ -130,6 +153,33 @@ typedef enum {
 
 extern const OtkOracleObservable OC_ACCEPT_POWER_OBSERVABLES[OC_ACCEPT_POWER_COUNT];
 
+/** @brief The machine crane (v0.9): its own table. */
+typedef enum {
+    OC_ACCEPT_C_PUMP_CMD_PCT = 0,
+    OC_ACCEPT_C_SPOOL_HOIST,
+    OC_ACCEPT_C_SPOOL_LUFF,
+    OC_ACCEPT_C_SPOOL_TELE,
+    OC_ACCEPT_C_SPOOL_SLEW,
+    OC_ACCEPT_C_LMB_STATE,
+    OC_ACCEPT_C_LMB_ERR_PCT,
+    OC_ACCEPT_C_LEVER_HOIST,
+    OC_ACCEPT_C_LEVER_LUFF,
+    OC_ACCEPT_C_LEVER_TELE,
+    OC_ACCEPT_C_SENS_UTIL_PCT,
+    OC_ACCEPT_C_SPOOL_EXCESS,
+    OC_ACCEPT_C_SHARE_SPREAD,
+    OC_ACCEPT_C_SHARE_MIN,
+    OC_ACCEPT_C_DM1_RED_STOP,
+    OC_ACCEPT_C_ENGINE_RPM,
+    OC_ACCEPT_CRANE_COUNT
+} OcAcceptCraneObservable;
+
+extern const OtkOracleObservable OC_ACCEPT_CRANE_OBSERVABLES[OC_ACCEPT_CRANE_COUNT];
+
+/** @brief A lever at or beyond this counts as held for the shares [%]. */
+#define OC_ACCEPT_CRANE_HELD_PCT 5.0f
+
+
 /** @brief Decoder state: whose frames count, and the DUT's last TSC1 counter. */
 typedef struct {
     uint8_t dut;          /**< source address of the device under test */
@@ -155,6 +205,14 @@ typedef struct {
     float gen_kw[OC_ACCEPT_MAX_SETS];
     bool status_seen;
     bool closed[OC_ACCEPT_MAX_SETS];           /**< the last OC_EP_STATUS's breakers */
+
+    /* The machine crane (oc_accept_init_crane()). */
+    uint8_t bench;                             /**< the bench's address: levers and sensors */
+    const void *crane;                         /**< its CraneParams (opencrank/crane.h) */
+    bool levers_seen;
+    float lever[4];                            /**< the last OC_CRANE_LEVERS, -100 .. 100 (0 if not available) */
+    bool util_valid;
+    double util_pct;                           /**< the oracle's utilisation from the last sensors */
 } OcAccept;
 
 /** @brief Sets up @p a for the device under test at @p dut and fills @p table to use it; the engine is 0x00. */
@@ -170,6 +228,16 @@ void oc_accept_init_engine(OcAccept *a, uint8_t dut, uint8_t engine, OtkOracleTa
  */
 void oc_accept_init_power(OcAccept *a, uint8_t dut, uint8_t switchboard, const uint8_t *sets, size_t n_sets,
                           OtkOracleTable *table);
+
+/**
+ * @brief Sets up @p a for the machine crane: the DUT at @p dut, engine A at @p engine, the bench at @p bench,
+ *        the crane's data @p crane (a const CraneParams *); @p table gets the crane table.
+ */
+void oc_accept_init_crane(OcAccept *a, uint8_t dut, uint8_t engine, uint8_t bench, const void *crane,
+                          OtkOracleTable *table);
+
+/** @brief The crane table's decoder (OtkOracleDecodeFn); @p ctx is an OcAccept. */
+size_t oc_accept_decode_crane(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, size_t cap);
 
 /** @brief The power table's decoder (OtkOracleDecodeFn); @p ctx is an OcAccept. */
 size_t oc_accept_decode_power(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, size_t cap);

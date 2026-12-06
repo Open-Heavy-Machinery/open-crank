@@ -19,6 +19,7 @@
 #include <opencrank/runtime/bench.h>
 #include <opencrank/runtime/crane_bus.h>
 #include <opencrank/runtime/loop.h>
+#include <opencrank/runtime/scenario.h>
 
 static McParams g_params;
 
@@ -189,10 +190,15 @@ static void test_speed_with_flow(void) {
     h.lever[0] = -100.0f; /* + 338.8 L/min: 382.5 L/min, 2125 rpm asked, 1900 given */
     h_run(&h, 100U);
     CHECK_NEAR(h.mc.target_rpm, 1900.0, 0.01);
-    h.lever[0] = -60.0f; /* 203.3 + 43.7 = 247.0 L/min: 1372 rpm */
+    h.lever[0] = -60.0f; /* 203.3 + 43.7 = 247.0 L/min: 1372 rpm, 1441 with the 5 % margin */
     h_run(&h, 100U);
-    CHECK_NEAR(h.mc.target_rpm, (h.mc.crane_demand_lpm * 1000.0f) / 180.0f, 0.5);
-    CHECK(h.mc.target_rpm > 1300.0f && h.mc.target_rpm < 1450.0f);
+    CHECK_NEAR(h.mc.target_rpm, 1.05f * (h.mc.crane_demand_lpm * 1000.0f) / 180.0f, 0.5);
+    CHECK(h.mc.target_rpm > 1400.0f && h.mc.target_rpm < 1480.0f);
+    h.lever[0] = 0.0f;
+    h.lever[2] = 0.0f;
+    h.lever[3] = 100.0f; /* 188.5 L/min: 1047 rpm, 1100 with the margin */
+    h_run(&h, 100U);
+    CHECK_NEAR(h.mc.target_rpm, 1.05 * 188.5 * 1000.0 / 180.0, 0.5);
 }
 
 /* Flow sharing: asked for more than the pump gives, every spool gets its lever times the same share. */
@@ -415,6 +421,40 @@ static void test_closed_loop(void) {
     CHECK(g_loop.queue_overflows == 0U);
 }
 
+/* scenarios/crane/movements_light: each movement alone with a light hook reaches its published speed
+ * (ROADMAP v0.9; F-88, F-89: every size checked against what the model reaches). */
+static OcScenario g_scn;
+
+static void test_published_speeds(void) {
+    char err[600];
+    CHECK(oc_scenario_load(OC_SCENARIO_DIR "/crane/movements_light.csv", &g_scn, err, sizeof(err)));
+    const OcBenchConfig *c = oc_bench_machine("crane");
+    oc_loop_init(&g_loop, c, oc_loop_mc_params(c), &g_scn);
+    const OcLoadCrane *lc = oc_bench_crane(&g_loop.bench);
+    /* each window: 3 s after its lever, until it is released */
+    static const struct { CraneAxis axis; uint32_t from_ms, to_ms; } W[] = {
+        { CRANE_HOIST, 9000U, 10990U }, { CRANE_LUFF, 15000U, 16490U },
+        { CRANE_TELE, 21000U, 22990U }, { CRANE_SLEW, 30000U, 32990U },
+    };
+    const double published[CRANE_AXES] = { c->crane->hoist_full_mpm, c->crane->luff_full_deg_s,
+                                           c->crane->tele_full_m_s, c->crane->slew_full_rpm };
+    double lo[CRANE_AXES] = { 1e9, 1e9, 1e9, 1e9 };
+    while (!oc_bench_scenario_done(&g_loop.bench)) {
+        oc_loop_step(&g_loop);
+        for (size_t k = 0U; k < CRANE_AXES; k++) {
+            const uint32_t t = g_loop.bench.t_ms;
+            if (t >= W[k].from_ms && t <= W[k].to_ms && lc->state.speed[W[k].axis] < lo[k]) {
+                lo[k] = lc->state.speed[W[k].axis];
+            }
+        }
+    }
+    for (size_t k = 0U; k < CRANE_AXES; k++) {
+        printf("  axis %u: at least %.4f, published %.4f\n", (unsigned)k, lo[k], published[k]);
+        CHECK(lo[k] >= 0.98 * published[k] && lo[k] <= 1.01 * published[k]);
+    }
+    CHECK(g_loop.mc.state == MC_STATE_RUN);
+}
+
 int main(void) {
     RUN_TEST(test_flows_match_plant);
     RUN_TEST(test_lmb_matches_plant);
@@ -425,5 +465,6 @@ int main(void) {
     RUN_TEST(test_lost_inputs);
     RUN_TEST(test_frames_and_states);
     RUN_TEST(test_closed_loop);
+    RUN_TEST(test_published_speeds);
     return check_report();
 }

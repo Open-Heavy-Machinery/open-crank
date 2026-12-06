@@ -155,6 +155,8 @@ int main(int argc, char **argv) {
     OcAccept accept;
     OtkOracleTable table;
     const bool power = machine_cfg->switchboard != NULL;
+    const bool crane = machine_cfg->crane != NULL;
+    const bool reads_rx = power || crane; /* the oracle also reads what the DUT receives */
     if (power) {
         uint8_t sets[OC_ACCEPT_MAX_SETS] = { 0U };
         const size_t n_sets = (machine_cfg->n_engines < OC_ACCEPT_MAX_SETS) ? machine_cfg->n_engines : OC_ACCEPT_MAX_SETS;
@@ -162,6 +164,8 @@ int main(int argc, char **argv) {
             sets[i] = machine_cfg->engines[i].address;
         }
         oc_accept_init_power(&accept, dut, machine_cfg->switchboard->address, sets, n_sets, &table);
+    } else if (crane) { /* v0.9: the crane's own table */
+        oc_accept_init_crane(&accept, dut, machine_cfg->engines[0].address, OC_ADDR_BENCH, machine_cfg->crane, &table);
     } else {
         oc_accept_init_engine(&accept, dut, engine, &table);
     }
@@ -253,8 +257,8 @@ int main(int argc, char **argv) {
             if (log_frames) {
                 oc_frames_sock_sent(&frames, &out, &txi[i], sent);
             }
-            if (power && sent) {
-                /* the switchboard's frames, as the PMS receives them (open-crank-accept-loop's dut_rx) */
+            if (reads_rx && sent) {
+                /* the switchboard's or the crane's frames, as the DUT receives them (open-crank-accept-loop's dut_rx) */
                 otk_oracle_frame(&g_oracle, &out, otk_ns_from_ms(bench.t_ms));
             }
         }
