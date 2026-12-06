@@ -20,7 +20,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.7** (done, `v0.7.0`) | Electrical plant and power management; the load port | 1 |
 | **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
-| **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
+| **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
@@ -524,7 +524,7 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 ---
 
-## v1.0: The embedded control API *(planned)*
+## v1.0: The embedded control API
 
 **Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes, documents and keeps stable from 1.0.0. open-tick is the runtime, the kinematic views of v0.9 come with it, and the marine plant and its PMS are the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 and v0.9 ran it on the host). On the reference bench that board is a **second NUCLEO-G431KB**, governing the first one's engine ECU, which the Tang Nano 20K's bridge turns. Both boards are on the bus, each with its own MCP2562FD.
 
@@ -581,6 +581,14 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
    Evidence goes in `docs/measurements/`.
 5. **The tools** choose each board by its serial number and refuse an ambiguous bench.
 6. **Docs:** [ARCHITECTURE.md](ARCHITECTURE.md) says what v1.0 changed and why, with the API as a decision in §7; `bus-interface.md`, `porting.md` and `api.md`, `safety.md`, `acceptance.md`, the board's README and the CHANGELOG are updated.
+
+**Status:** done, released as `v1.0.0` (2026-12-06), on open-tick v0.5.0 (unchanged): [#89](https://github.com/Open-Heavy-Machinery/open-crank/pull/89), evidence in [docs/measurements/2026-12-06-v10-two-boards](docs/measurements/2026-12-06-v10-two-boards/README.md). All six exit criteria are met.
+- **Stated limits and deviations from the specification:**
+  - the release's ease-down is 100 %/s, from a sweep (docs/parameters.md); Z3 allows a spool above its lever for 1.1 s after a release (SR-41 bounded in time);
+  - `propulsion_ctrl.h` gained `PC_STEP_MAX_FRAMES`, so that every unit names its bound; `vessel`'s traces are unchanged;
+  - the STM32CubeIDE variant of the controller (`demo/main_user_code.c`) has neither the transmit queue nor the serial lines, as it has no watchdog;
+  - F-101 stays a limit of the reference ECU (docs/api.md);
+  - the Tang's USB failed often during the board runs; the spoiled runs were repeated and are kept with the evidence.
 
 ---
 

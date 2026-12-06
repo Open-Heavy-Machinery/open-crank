@@ -7,7 +7,7 @@ The CAN bus stays wired as in [README.md](README.md#hardware). The pins below do
 **Status (2026-11-28):**
 - The pin map is decided.
 - First wiring: crank, cam, the six injectors and ground (column "First wiring"). On the maintainer's bench they are wired and were checked wire by wire on 2026-11-27, all eight lines right, with the continuity check described [below](#checking-the-harness).
-- Analog 1 and 2 are wired on the maintainer's bench, with one MCP6022 (2026-11-28), but no check has measured them yet. Analog 3 and 4 are *(planned)*. Their pins and filter are fixed here.
+- Analog 1 and 2 were wired on the maintainer's bench with one MCP6022 on a breadboard (2026-11-28), and disconnected again on 2026-12-06: no check has measured the filter, and its long jumpers were among the suspects when the Tang's USB failed during v1.0's runs ([measurements](../../docs/measurements/2026-12-06-v10-two-boards/README.md#the-tangs-usb)). The filter is to be built and checked again, on a breadboard or a soldered board *(planned)*. Analog 3 and 4 are *(planned)*. Their pins and filter are fixed here.
 - The reference engine-ECU firmware uses these pins: `oc-stm32g4-ecu` ([README.md](README.md#the-engine-ecu-level-2)). It does not read the analog channels yet *(planned)*.
 
 ## Diagrams
