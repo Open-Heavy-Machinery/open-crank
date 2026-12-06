@@ -169,13 +169,14 @@ static void pc_encode_own_dm1(const PcCtx *c, J1939Frame *f) {
 
 size_t pc_step(PcCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     size_t n = 0U;
+    const size_t room = (cap < PC_STEP_MAX_FRAMES) ? cap : PC_STEP_MAX_FRAMES;
     const bool first = !c->stepped;
     c->stepped = true;
 
     pc_update_state(c, now_ms);
     pc_update_order(c);
 
-    if ((first || ((uint32_t)(now_ms - c->telegraph_ms) >= PC_TELEGRAPH_PERIOD_MS)) && (n < cap)) {
+    if ((first || ((uint32_t)(now_ms - c->telegraph_ms) >= PC_TELEGRAPH_PERIOD_MS)) && (n < room)) {
         const OcMeTelegraph t = {
             .order_valid = true,
             .speed_order_rpm = c->order_rpm,
@@ -187,7 +188,7 @@ size_t pc_step(PcCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
         c->counter = (uint8_t)((c->counter + 1U) & 0x0FU);
         c->telegraph_ms = now_ms;
     }
-    if ((first || ((uint32_t)(now_ms - c->dm1_ms) >= PC_DM1_PERIOD_MS)) && (n < cap)) {
+    if ((first || ((uint32_t)(now_ms - c->dm1_ms) >= PC_DM1_PERIOD_MS)) && (n < room)) {
         pc_encode_own_dm1(c, &out[n]);
         n++;
         c->dm1_ms = now_ms;
