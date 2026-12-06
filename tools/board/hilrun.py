@@ -37,10 +37,10 @@ with two engines on the segment the ECU claims its address (J1939-81), and
 with --mc the controller runs with --claim (and --crane for crane).
 
 With --mc-board (v1.0), the machine controller is the Level 1 board, a second
-NUCLEO-G431KB on the bus running oc-stm32g4-demo-claim (oc-stm32g4-demo-crane
-for crane): no open-crank-mc is started, open-crank-hil gets --external-mc as
-with --mc, candump logs the bus, and the Level 1 board is reset before each
-run and its USART2 lines kept as well. The two boards are the same part and
+NUCLEO-G431KB on the bus running oc-stm32g4-demo (oc-stm32g4-demo-claim with
+--machine, oc-stm32g4-demo-crane for crane): no open-crank-mc is started,
+open-crank-hil gets --external-mc as with --mc, candump logs the bus, and the
+Level 1 board is reset before each run and its USART2 lines kept as well. The two boards are the same part and
 only their ST-LINK serial tells them apart (F-105): with two ST-LINKs
 connected, --l2-serial (the ECU's board) is required, and --l1-serial with
 --mc-board.
@@ -204,7 +204,8 @@ def main():
     except SystemExit as e:
         print(f"hilrun: {e}", file=sys.stderr)
         return 2
-    mc_firmware = "demo-crane" if a.machine == "crane" else "demo-claim"
+    # the controller claims its address when the ECU does (--machine), and runs crane mode on crane
+    mc_firmware = {"crane": "demo-crane", None: "demo"}.get(a.machine, "demo-claim")
     external = a.mc or a.mc_board
     tang = one("/dev/serial/by-id/usb-SIPEED_USB_Debugger_*-if01-port0", "Tang Nano 20K UART")
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
