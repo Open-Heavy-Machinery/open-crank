@@ -117,9 +117,9 @@ for crit in "${criteria[@]}"; do
         limit=200              # its scenarios run up to 110 s of simulated time, in real time here
     elif [[ ${machine_args[1]:-} == power ]]; then
         mc_args=(--pms) # power's device under test is the PMS (v0.7)
-    elif [[ ${machine_args[1]:-} == crane ]]; then
-        mc_args=(--claim --crane) # the crane's levers, sensors and spools (v0.9)
         limit=200       # its scenarios run up to 140 s of simulated time, in real time here
+    elif [[ ${machine_args[1]:-} == crane ]]; then
+        mc_args=(--claim --crane) # the crane's levers, sensors and spools (v0.9); its scenarios run up to 45 s
     fi
     runner=("$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" "${machine_args[@]}")
     if [[ ${machine_args[1]:-} == l2 ]]; then
