@@ -157,6 +157,15 @@ The main switchboard of the machine `power`: one bus fed by up to four generator
 - **Protections.** Reverse power opens a breaker after its delay. A set more than 90 electrical degrees from the bus has slipped a pole, which the linear model cannot represent, so its breaker opens at once (`POLE_SLIP`): a limit of the model, not a protection relay. Overload is reported as soon as the load passes the closed sets' rating; above its setting (`overload_pct`) for its delay (`overload_ms`), the most loaded set's breaker opens (`OVERLOAD`, v0.7 step 3). Shedding before that is the PMS's job.
 - **Load.** Essential and non-essential, each at rated frequency, scaled by the frequency (`load_freq_factor`); `shed` drops the non-essential part.
 
+### 4.2c Crane plant (`sim/crane`, v0.9)
+
+The superstructure of the machine `crane`: a telescopic boom, its hook and four movements fed by one load-sensing pump (`opencrank/crane.h`). Kinematics and hydraulics only, mean-value: no hook sway, no boom deflection, no outriggers and no tipping model ([ROADMAP](ROADMAP.md) v0.9, not in scope).
+- **Four joints from a fixed base.** Slew about the vertical axis with an inertia; luffing about the boom's pivot; the boom's length as one prismatic joint; the rope paid out from the boom's head on its reeving. The radius, the hook's height and the load moment's utilisation against the crane's load chart are derived. The hook is a point mass hanging straight down, and a hook on the ground loads nothing. The end stops are clamped and nothing judges them.
+- **One pump for four movements.** Each movement asks for its spool command times its full-speed flow, and its displacement turns flow into speed and load into pressure (the hook's weight over the falls; the moment about the pivot; the weight along the boom plus friction; the slewing torque). The pump holds the highest load pressure plus its margin, capped by relief, and its torque goes to engine A. When it delivers less flow than asked for, every movement slows by the same factor: the plant's saturation, before the controller shares anything. A movement that would need more than relief to raise its load stalls. Lowering is an overrunning load on a brake valve, at a low pressure.
+- **Sized from published figures.** The speeds and limits are the LTM 1130-5.1's; the displacements, masses and the load chart are Estimates, each checked in `tests/test_crane.c` against what the model can reach ([docs/parameters.md](docs/parameters.md), `boom60`).
+
+**Why kinematics behind the load port, and not a picture.** Each movement at its published speed with a load asks for a large share of the engine (ROADMAP v0.9): the crane is a load that the engine, the controller's anti-stall and its flow sharing must handle, and the poses are what open-rig draws.
+
 ### 4.3 Simulated engine ECU (`sim/engine_ecu`)
 
 The engine-side brain:
@@ -232,6 +241,8 @@ In RUN it asks the engine for the operator's target speed through TSC1 (speed co
 
 **Address claiming (v0.5, `McParams.address_claiming`).** Off in `MC_DEFAULT_PARAMS`: the controller commands `engine_address`, as the machine `single` expects. On, it claims `0x27` at its first step and waits 250 ms, and **its engine is whoever last claimed an address with its engine's NAME**. Without one, the engine is "unbound": nothing from any address counts as its engine's, and it sends no TSC1 at all, because there is nothing to address. In RUN that is a fault (`ENGINE_ADDRESS_LOST`). Losing `0x27` to a lower NAME silences it until it is restarted (`OWN_ADDRESS_LOST`). Why by NAME and not by address: on a machine with two engines, an address says only who holds it now. When engine B takes `0x00` (`twin_conflict_b_wins`), a controller that followed the address would command the wrong engine without knowing it. The platform chooses the configuration by machine: `oc_loop_mc_params()` in memory, `open-crank-mc --claim` on `vcan`, the firmware `oc-stm32g4-demo-claim` on the board.
 
+**The crane (v0.9, `McParams.crane`).** On the machine `crane` the controller reads the operator's four lever axes (OC_CRANE_LEVERS) and the crane's sensors (OC_CRANE_SENSORS), and sends four spool commands with its load moment limiter's state (OC_CRANE_VALVES) after OC_PUMP_CMD. Each lever asks for its share of its movement's full flow; when the pump gives less, every spool gets the same fraction of its lever (flow sharing, SR-41). The speed request rises with the flow asked for, 5 % above the speed at which the pump gives it, up to 1900 rpm (speed with flow). The limiter computes the load from the luffing cylinder's pressure and the radius from the boom's angle and length, against its own copy of the load chart: a warning from 90 %, and from 100 %, or with stale sensors, it cuts hoisting up, luffing down and telescoping out, and lets every movement that lowers the moment run (SR-38, SR-39). v0.8's anti-stall, power cap and ramp act on the total flow (SR-40). Outside RUN every spool is 0.
+
 **Why a reference controller at all.** It is both an example for newcomers and the test fixture that proves the interface works end to end. Users are expected to replace it with their own.
 
 ### 4.5b Engine-ECU logic (`portable/engine_ecu`, v0.4)
@@ -248,6 +259,8 @@ The reference Level 2 engine ECU's logic, the same code for the board's firmware
   A cam seen in its window while the teeth are counted gives FULL at the second gap, so FULL comes within three revolutions of the first edge from any angle (2.5 at worst in `tests/test_ecu.c`).
 - **The governor** runs in the main loop every 10 ms: Level 1's PI law and anti-windup (§4.3) in `float`, low idle or a TSC1 speed request (checksum and counter checked, 200 ms timeout), start fuel until running, an overspeed trip latched until the engine stops, and no fuel outside FULL. It sends EEC1.
 - **The hand-over** between the two is the platform's: the wheel's status copied with the interrupt masked, and the commanded width as one 32-bit store ([docs/porting.md](docs/porting.md#the-engine-ecu-level-2)).
+
+**Address claiming (v0.9, `EcuParams.address_claiming`, off by default).** As the simulated engines do (v0.5): power-on counts as key-on, so it sends Address Claimed at its first step and EEC1 only 250 ms later; it answers a Request for Address Claimed; in a conflict the lower NAME wins, and the loser sends Cannot Claim and goes silent until restarted. On in the firmware `oc-stm32g4-ecu-claim` and in the Level 2 loop with a second engine; `oc-stm32g4-ecu` and `single`'s Level 2 runs are unchanged.
 
 **Why the wheel only arms.** The injector's edges are set by a timer in hardware, started by the reference tooth's own edge (`platforms/stm32g4/WIRING-L2.md`), so their jitter is the timer's, not the interrupt's latency. The logic only computes what to arm, one tooth ahead.
 
@@ -286,15 +299,16 @@ The bench keeps the machine: the scenario's signals, the links and their faults,
 - **What it does.** It advances its own state by the bench's step and writes the torque it puts on each engine it turns. An engine is turned by at most one load, so a load *assigns* its engines' torques and leaves the others alone. Assigning keeps each torque exactly as the code before the port computed it, the sign of a zero included (`tests/test_elec.c` checks that no machine puts two loads on one engine).
 - **What it never does.** No I/O, no clock, no allocation; the same inputs give the same torques.
 - **Orders from the device under test** reach a load through its own calls, as TSC1 reaches an engine: `oc_load_pump_command()` (OC_PUMP_CMD) and `oc_load_elec_breaker()` and `oc_load_elec_shed()` (the PMS's OC_EP_BREAKER, through the switchboard on the bus, v0.7 step 3). The switchboard's own controls in a scenario (`elec.genN.close`, `elec.shed`) give an order on each change.
-- **The loads.** Three kinds, a tag and a union as the plant interface's (D20), stepped in a fixed order: the pump, on the engine that `drives_pump`; a propeller, on each engine that has one; the electrical plant, on every engine of the machine, one generator each.
+- **The loads.** Four kinds, a tag and a union as the plant interface's (D20), stepped in a fixed order: the pump, on the engine that `drives_pump`; a propeller, on each engine that has one; the electrical plant, on every engine of the machine, one generator each; the crane (v0.9), in the pump's place on the engine that `drives_pump`, with the pump inside it.
 
 | Kind | Engines | Reads | Its own state |
 |---|---|---|---|
 | `OC_LOAD_PUMP` | the one that `drives_pump` | its speed, `hoist_load_bar`, the controller's command | displacement, pressure |
 | `OC_LOAD_PROPELLER` | its shaft's | its speed, `prop.heavy_factor`, `prop.emergence` | none |
 | `OC_LOAD_ELEC` | all, one generator each | their speeds, `elec.*` | angles, breakers, timers |
+| `OC_LOAD_CRANE` | the one that `drives_pump` | its speed, `crane.*`, the controller's pump command and spools | the four joints, the rope, the pump's pressure and flow |
 
-**What an external physics engine would need from the port** *(planned, after v1.0)*. MuJoCo, or any co-simulator, would sit behind the port as one more kind: it reads the speeds before the step and returns a torque per engine it turns, as the three loads do. What the port does not give it yet:
+**What an external physics engine would need from the port** *(planned, after v1.0)*. MuJoCo, or any co-simulator, would sit behind the port as one more kind: it reads the speeds before the step and returns a torque per engine it turns, as the four loads do. What the port does not give it yet:
 1. **A step that is not the bench's.** A co-simulator with its own step needs sub-stepping or a rate it is told, with the bench's step as the exchange interval.
 2. **Signals of its own.** Its inputs (joint targets, contact parameters) would need their own scenario names, as `elec.*` has.
 3. **State in the trace.** Its outputs would need trace columns, chosen by the machine as the electrical plant's are.
@@ -328,6 +342,19 @@ The bench keeps the machine: the scenario's signals, the links and their faults,
 10. **Profile kinds and references:** a `switchboard` kind, and the machine's `pump` reference optional, with `elec` and `switchboard` beside it; up to four engines; an operator period of 0 for a machine without a panel. *Why:* `power` has no pump and no operator panel.
 
 **Not changed by the electrical plant:** the four-stroke plant (`sim/core`), the two-stroke engine and its control system, the plant interface's calls (`engine.h`), the pump and the propeller's physics, Level 2, the machine and propulsion controllers, and open-tick. Every trace of every earlier machine is byte-identical to `v0.6.0`'s.
+
+**What the crane forced to change in the core, and why** (v0.9's exit criterion 4). Read from the diff of open-crank #86 against `f1587d5` (`v0.8.0` plus the v0.9 specification); open-tick did not change.
+1. **A fourth kind of load that holds another** (`OC_LOAD_CRANE`, §4.2c): the crane takes the pump's place on engine A and steps the pump itself, and the port gained one call for its orders (`oc_load_crane_spools()`). *Why:* four movements share one pump, whose pressure is the most loaded movement's; a pump beside the crane on the same engine would break the port's rule of one load per engine.
+2. **The machine sends its own sensors.** The bench sends the operator's four lever axes (OC_CRANE_LEVERS) with the operator panel and the crane's sensors (OC_CRANE_SENSORS) every 20 ms, and takes the controller's spool commands (OC_CRANE_VALVES) on the controller's link, stale after the pump command's timeout. *Why:* a load moment limiter computes the load and the radius from the crane's own sensors (BAL 4.02 §1.1), and v0.7's switchboard had shown that a machine can be a node on the bus.
+3. **Three messages of open-crank's own** in the codec and the DBC (`oc_crane_msgs.h`, Proprietary B). The controller's half is in `portable/`, the bench's in `sim/` (`crane_bus.h`), and the oracle reuses the bench's decoder. *Why:* J1939 has no crane levers, spools or load moment limiter.
+4. **The machine controller gained a crane mode** (`McParams.crane`): four levers in place of the hoist lever, flow sharing, speed with flow, the load moment limiter, and five frames a step (`MC_STEP_MAX_FRAMES`, VALVES after PUMP_CMD). v0.8's anti-stall, power cap and ramp run over the whole pump unchanged. *Why:* the sharing between consumers that v0.8 left out; one controller, so that every other machine's frames stay as they were.
+5. **The reference engine ECU claims its address** (`EcuParams.address_claiming`, off by default; the firmware `oc-stm32g4-ecu-claim`). *Why:* on `crane` the board's engine shares the segment with a second engine that claims, and the controller follows its engine by NAME (v0.5).
+6. **Level 2 runs a machine with a second engine** (`oc_l2_loop_config_machine()`, `--machine` in `open-crank-l2-run` and `open-crank-hil`): engine B runs as Level 1 on its own link and the crane as a load on engine A, beside the Level 2 plant. *Why:* until v0.9 Level 2 refused any machine but `single`, and `crane`'s engine at Level 2 is one of two.
+7. **A third observables table for the oracle** (`accept_crane.c`, 16 observables, open-tick's limit). It computes the load moment's utilisation from the sensors' frames itself, with the plant's formulas, to grade the controller's. *Why:* the criteria of a crane are about its levers, spools and limiter, which neither earlier table reads. open-tick did not change. Three crane criteria (SR-38, SR-39 and SR-41) are graded at Level 1 only, because Level 2's table has three free slots.
+8. **A profile kind `crane`** and an optional `crane` reference in the machine kind; every machine profile states `crane: none`. *Why:* the crane's geometry, speeds and chart are data, as the switchboard's are.
+9. **Scenario signals and trace columns of the crane** (`crane.hoist`, `crane.luff`, `crane.tele`, `crane.slew`, `crane.hook_t`, `crane.reeving`, `crane.pose.*`; the table below; the joints, radius, hook height, pressure, flow and utilisation), chosen by the machine as the switchboard's are. *Why:* the crane's inputs and state are none of the earlier machines'.
+
+**Not changed by the crane:** the four-stroke and two-stroke plants, their simulated ECUs, the plant interface (`engine.h`), the pump's model, the propeller, the electrical plant, the propulsion controller and the PMS, and open-tick. Every trace and frame log of every earlier machine is byte-identical to `main`'s before v0.9 (52 runs compared).
 
 **What stays per kind, on purpose:** a machine's engines are all of one kind and are configured per kind (`OcBenchConfig.engines` or `OcBenchConfig.vessel`, so the profiles did not change); the trace's columns and the runners' status lines are chosen by kind; Level 2 exists for the four-stroke only.
 
@@ -390,6 +417,9 @@ time_s,signal,value
 | `elec.essential_kw`, `elec.nonessential_kw`, `elec.shed` | the machine `power` (v0.7): the switchboard's load at rated frequency, and the non-essential part shed |
 | `elec.gen1.close` … `elec.gen4.close` | `power`: a hand on the switchboard; on each change, an order to close (1) or open (0) that generator's breaker |
 | `fault.switchboard_tx_lost`, `fault.link.switchboard.*` | `power` (v0.7 step 3): the switchboard stops transmitting; its link's six faults |
+| `crane.hoist`, `crane.luff`, `crane.tele`, `crane.slew` | the machine `crane` (v0.9): the operator's four lever axes, −100 … 100 % (OC_CRANE_LEVERS) |
+| `crane.hook_t`, `crane.reeving` | `crane`: the mass on the hook and the number of falls |
+| `crane.pose.rope_m`, `crane.pose.luff_deg`, `crane.pose.boom_m`, `crane.pose.slew_deg` | `crane`: on each change, the crane is put in this pose (the starting pose of a scenario) |
 | `end` | end of the scenario |
 
 The parser is open-tick's; times are rounded to the nearest nanosecond, and `end` is reserved by open-tick. Unknown signals, bad numbers, decreasing times and events after `end` are errors with a line number: a typo must fail loudly, not run a different test.
@@ -537,7 +567,7 @@ The migration itself is recorded in [ROADMAP.md](ROADMAP.md), section "v0.1".
 - **Protocol abstraction.** v0.6 separated it only as far as the vessel needs: each kind of engine owns its frames, and the bench routes order frames and network management (§4.6, item 5). No general protocol layer.
 - **Level 2 signal layer.** The crank angle, the captured fuel, the in-memory loop and the hard-run runner exist (`sim/l2`, §4.1, §4.7); the analog sensors are *(planned)*.
 - **RTS/CTS transport.** After v0.3.1.
-- **Smarter reference controller** (power limiting, anti-stall). The interface allows it; the reference stays minimal until the basics are proven.
+- **Smarter reference controller.** v0.8 added anti-stall and a power cap, and v0.9 flow sharing and a load moment limiter. A control law on the engine's reported torque is v1.0's decision (F-99).
 - **YAML profiles.** When added, they load in `sim/` only. `portable/` never reads files.
 - **FMI/FMU export.** Attractive for interoperability; revisit once the plant interface has settled.
 - **Aftertreatment, detailed thermal model.** Large modelling effort that does not exercise the skills the project exists for (control loops, protocol, timing). Backlog.

@@ -125,6 +125,8 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | gap ratio | > 1.5 × the previous period, confirmed by the next < 0.5 × it | Choice | The 60−2 gap is three pitches; the margins leave room for acceleration within one tooth. |
 | speed | over the last 20 tooth positions (120°) | Choice | One firing interval of a six-cylinder engine: no cylinder ripple, a new value every tooth. |
 | EEC1 torque | the fuel %, as both driver's demand and actual | Choice | The ECU has no torque model; fuel % is the closest it knows. |
+| `address_claiming` | false | Choice | v0.9: J1939-81, claim `source_address` with `name` at power-on, wait 250 ms before EEC1, answer a Request for Address Claimed, and give the address up to a lower NAME (Cannot Claim, then silent until restarted). Off by default, so `single`, Level 2's runs and `oc-stm32g4-ecu` are unchanged. On in the firmware `oc-stm32g4-ecu-claim` and in the Level 2 loop with a machine that has a second engine (`--machine`). |
+| `name` | 0; `0x30000000FFE00001` (`MC_ENGINE_NAME_DEFAULT`) when it claims | Choice | Engine A's NAME in every machine that claims, the one the controller follows (below). |
 
 ## Reference propulsion controller (`portable/propulsion_ctrl/src/propulsion_ctrl.c`, `PC_DEFAULT_PARAMS`, v0.6)
 
@@ -227,6 +229,25 @@ The power management system for the machine `power` ([safety.md](safety.md), SR-
 | `request_min_rpm`, `request_max_rpm` | 750, 2100 rpm | Derived | The ECU's governed range. |
 | `slew_rpm_per_s` | 500 rpm/s | Choice | Idle to 1500 rpm in 1.5 s. |
 | control period | 10 ms | Choice | Platform loop period; TSC1 and OC_PUMP_CMD are sent every period. 10 ms is the TSC1 rate commonly given for engines; verify against J1939-71. |
+| `crane` | false | Choice | v0.9: the crane's controller (the levers, flow sharing, speed with flow, the load moment limiter, OC_CRANE_VALVES), with the calibration below. On for the machine `crane` (`oc_loop_mc_params()`, `open-crank-mc --crane`). |
+
+### Its crane calibration (`MC_CRANE`, v0.9)
+
+The controller's own copy of the crane `boom60` and its pump `ls180` (below), as a crane's load moment limiter carries its crane's data: it is not read from the profiles. `tests/test_crane_ctrl.c` checks that its flows and its utilisation agree with the plant's.
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `full_lpm` | hoist 338.8, luffing 328.18, telescoping 87.32, slew 188.5 L/min | Derived | Each movement's flow at its full speed: `boom60`'s published speeds times its displacements (110 m/min × 3.08 L/m, 1.2431 °/s × 4.4 L/°, 0.12128 m/s × 12 L/m, 1.45 rpm × 130 L/rev). |
+| `pump_cc_rev` | 180 cm³/rev | Derived | `ls180`: the flow it gives at a speed. |
+| `pump_full_torque_nm` | 955 Nm | Derived | `ls180` at full displacement and relief: 180 cm³ × 300 bar / (2π × 0.90). The power cap's denominator on `crane`. Under the `d936la6`'s steady full-load torque from 1000 rpm (1280 Nm), so the cap does not bind in steady state; the turbocharger's lag at a lever step is held by the ramp and anti-stall. |
+| `flow_rpm_max` | 1900 rpm | Choice | Speed with flow: the highest speed it asks for, where the pump gives 342 L/min, the hoist's full flow. |
+| `flow_rpm_margin` | 1.05 | Choice | It asks for 5 % more speed than the flow needs: the governor's droop under the load leaves the engine short of its request, and without the margin the slew alone reached 97 % of its published speed (`scenarios/crane/movements_light`, M5). |
+| `deadband_pct` | 1 % | Choice | A lever closer to 0 asks for nothing: the lever's own noise moves no spool. |
+| `luff_m3_per_rad` | 0.2521 m³/rad | Derived | `boom60`'s 4.4 L/°: the luffing cylinder's moment per bar, from which the load is computed. |
+| `boom_t`, `boom_cg`, `pivot_offset_m` | 25 t, 0.4, −1 m | Derived | `boom60`: the boom's own moment, taken off the cylinder's, and the radius from the boom's angle and length. |
+| `chart_boom_m`, `chart_moment_tm`, `chart_most_t` | 12.7, 30, 45, 60 m; 400, 330, 250, 160 t·m; 120, 60, 40, 15 t | Derived | `boom60`'s load chart. The allowed load is the lower of the moment over the radius and the largest load, linear between lengths. |
+| `warn_pct`, `stop_pct` | 90 %, 100 % | Published | BAL 4.01: the warning light yellow above 90 % utilisation, red with "LMB-Stop" at 100 % (SR-39, SR-38). |
+| `sensors_timeout_ms` | 200 ms | Choice | Ten missed OC_CRANE_SENSORS: then the utilisation is unknown and the limiter stops, as at 100 %. |
 
 ## Bench, machine `single` (`profiles/machines/single.yml`, `OC_BENCH_SINGLE`; the model is `sim/runtime/src/bench.c`)
 
