@@ -1,0 +1,4 @@
+-1.488 # oc-stm32g4-demo start; build=single; reset=other
+-1.488 ms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max
+-0.490 1005,0,0,100,201,3,0,4688
+0.511 2005,0,0,200,402,3,0,4790

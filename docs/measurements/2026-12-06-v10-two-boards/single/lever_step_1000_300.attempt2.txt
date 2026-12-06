@@ -1,0 +1,2 @@
+open-crank-hil: /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0: no reply from the bridge on /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)

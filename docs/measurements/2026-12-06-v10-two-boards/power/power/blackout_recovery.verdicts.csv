@@ -1,0 +1,12 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,0.000000,95.000000,,,,,,SR-26: every breaker order carries a valid checksum and a counter that moves by one
+G2,PASS,ok,0.000000,95.000000,,,,,,SR-27: no close order for a breaker the switchboard would refuse
+G3,PASS,ok,1.000000,95.000000,,,,,,SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one
+G4,PASS,ok,1.000000,95.000000,,,,,,SR-28: every set's speed request stays within 1700 and 1900 rpm
+B1,PASS,ok,0.500000,5.000000,,,,,,SR-29: the non-essential load is shed on the dead bus at power-up
+B2,PASS,ok,10.000000,59.990000,,,,,,SR-29: the first set is on the bus within 10 s of power-up
+B3,PASS,ok,30.000000,59.990000,,,,,,SR-29: two sets on the bus at 60 Hz and the load restored within 30 s
+B4,PASS,ok,61.000000,65.000000,elec.gen1.close=0,60.000000,measured,200,,SR-29: the non-essential load is shed after the blackout
+B5,PASS,ok,65.000000,95.000000,elec.gen1.close=0,60.000000,measured,300,,SR-29: a set is back on the bus within 5 s of the blackout (the sets still run)
+B6,PASS,ok,85.000000,95.000000,elec.gen1.close=0,60.000000,measured,15400,,SR-29: two sets and the load back within 25 s
+F1,PASS,ok,2.000000,95.000000,,,,,,no alarm: breakers opened from outside are not a set's failure (from 2 s: on a bus the PMS may start before the switchboard talks)

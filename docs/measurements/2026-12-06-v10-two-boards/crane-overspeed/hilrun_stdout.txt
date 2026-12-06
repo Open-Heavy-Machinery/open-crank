@@ -1,0 +1,19 @@
+== build and program oc-stm32g4-ecu-claim
+== program oc-stm32g4-demo-crane into the Level 1 board
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== overspeed (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 24999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1903 us
+open-crank-hil: 25.0 s, 270 injections, 0 misplaced, 689 misfires, first injection after 2.31 rev, capture lag max 29 steps
+open-crank-hil: 7713 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 858 ms after start=1
+PASS  H1  1500 rpm within 0.5 % before the external torque  [5.00 s .. 5.99 s]
+PASS  O1  the overspeed trip keeps the fuel cut until the engine has stopped, after the torque is gone  [9.00 s .. 25.00 s]
+
+scenario | criteria | hard run | injections | misplaced | first injection | capture lag max | start of injection p99 / max | round trip p99 | TSC1 period p50 / p99 / max (n)
+overspeed | 4 of 4 | ok | 270 | 0 | 2.31 rev | 29 steps | 0.0266 / 0.0274 deg | 1.90 ms | 10.00 / 10.49 / 11.65 ms (2821)
+hilrun: every scenario passed
+the NUCLEO runs oc-stm32g4-ecu-claim; the Level 1 board oc-stm32g4-demo-crane

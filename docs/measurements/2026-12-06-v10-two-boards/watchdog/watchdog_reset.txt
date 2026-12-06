@@ -1,0 +1,8 @@
+open-crank-accept: [d936la6 (D936L A6-class, representative)] on can0, scenario scenarios/board/watchdog_reset.csv, criteria scenarios/board/watchdog_reset.accept.csv, device under test 0x27
+PASS  S1  SR-1: no override requested before the starter is pressed  [0.00 s .. 0.49 s]
+PASS  S2  speed control taken within 2 s of start and kept  [2.50 s .. 7.99 s]  reaction: 990 ms after start=1
+PASS  G1  SR-2: requested speed never above high idle (2100 rpm)  [0.00 s .. 18.00 s]
+PASS  G2  SR-3: pump commanded only while in speed control  [0.00 s .. 18.00 s]
+PASS  W1  SR-11, SR-7: override released and pump at 0 within 300 ms of the hang, and not taken again after the watchdog restart until the fault reset  [8.30 s .. 11.99 s]  reaction: 120 ms after test.dut_hang=1
+PASS  W2  speed control taken again within 1 s of the fault reset: the board restarted and runs  [13.00 s .. 18.00 s]  reaction: 530 ms after fault_reset=1
+open-crank-accept: PASS (6 of 6 criteria), 0 late steps

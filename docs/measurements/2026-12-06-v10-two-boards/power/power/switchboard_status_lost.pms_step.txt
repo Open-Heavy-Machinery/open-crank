@@ -1,0 +1,4 @@
+pms_step_cycles_max=13655
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0

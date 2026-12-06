@@ -1,0 +1,12 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+C1,FAIL,not_covered,0.000000,25.000000,,,,,,ECU: every injection in its own cylinder's window
+C2,FAIL,not_covered,3.500000,25.000000,start=1,0.500000,measured,859,,ECU: first injection within 3.5 revolutions from rest
+C3a,FAIL,not_covered,4.500000,18.000000,start=1,0.500000,measured,2864,,ECU: no misfire once running, until the release
+C3b,FAIL,not_evaluated,20.500000,25.000000,hoist_demand_pct=0,18.000000,not_measured,,,ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)
+H1,PASS,ok,6.000000,7.990000,,,,,,ECU: the plant holds the requested 750 rpm within 0.5 % before the step
+R2,FAIL,not_evaluated,21.000000,25.000000,hoist_demand_pct=0,18.000000,not_measured,,,ECU: back within 0.5 % of 750 rpm within 3 s of the release
+LV1,FAIL,not_covered,4.500000,25.000000,start=1,0.500000,measured,0,,SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall
+LV2,FAIL,not_covered,8.000000,25.000000,,,,,,SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release
+LV3,FAIL,not_covered,0.000000,25.000000,,,,,,SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)
+LV4,FAIL,not_covered,8.000000,25.000000,,,,,,controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms
+LV5,FAIL,not_evaluated,16.000000,17.990000,hoist_demand_pct=100,8.000000,not_measured,,,controller: the lever's flow delivered within 8 s of the step

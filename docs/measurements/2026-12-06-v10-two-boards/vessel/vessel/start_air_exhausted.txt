@@ -1,0 +1,6 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/start_air_exhausted.csv, criteria scenarios/vessel/start_air_exhausted.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 30.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 30.00 s]
+PASS  L1  the order follows the lever; starting is the engine's job  [2.30 s .. 30.00 s]  reaction: 100 ms after lever_rpm=60
+PASS  F1  no fault of its own  [0.00 s .. 30.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps

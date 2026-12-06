@@ -1,0 +1,5 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+C1,FAIL,not_covered,0.000000,12.000000,,,,,,every injection in its own cylinder's window (exit criterion 2: synchronises)
+C2,FAIL,not_covered,3.500000,12.000000,start=1,0.500000,measured,858,,first injection within 3.5 revolutions from rest: FULL sync within three
+C3,FAIL,not_covered,4.500000,12.000000,start=1,0.500000,measured,2864,,no misfire once running
+H1,FAIL,not_evaluated,6.000000,12.000000,,,,,,with no request the ECU holds its low idle, 750 rpm, within 0.5 %

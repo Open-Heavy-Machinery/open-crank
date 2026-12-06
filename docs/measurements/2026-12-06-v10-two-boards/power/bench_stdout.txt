@@ -1,0 +1,208 @@
+
+[1m== 1/5 setup[0m
+PC ready; can0 is up; the board is ST-LINK <serial>
+
+[1m== 2/5 build (host tools and firmware, this commit)[0m
+commit 73b6086 (with local changes); results in docs/measurements/2026-12-06-v10-two-boards/power
+
+[1m== 3/5 bus round trip (echo firmware, 1000 requests)[0m
+sent      1000
+received  1000
+lost      0
+ignored   0
+rtt_ms    min 1.294  p50 1.735  p99 1.957  max 2.028
+
+[1m== 4/5 reference controller, 7 scenarios (watch the bus: candump can0)[0m
+
+-- power/blackout_recovery (1 of 7, 95.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/blackout_recovery.csv, criteria scenarios/power/blackout_recovery.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 95.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 95.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 95.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 95.00 s]
+PASS  B1  SR-29: the non-essential load is shed on the dead bus at power-up  [0.50 s .. 5.00 s]
+PASS  B2  SR-29: the first set is on the bus within 10 s of power-up  [10.00 s .. 59.99 s]
+PASS  B3  SR-29: two sets on the bus at 60 Hz and the load restored within 30 s  [30.00 s .. 59.99 s]
+PASS  B4  SR-29: the non-essential load is shed after the blackout  [61.00 s .. 65.00 s]  reaction: 200 ms after elec.gen1.close=0
+PASS  B5  SR-29: a set is back on the bus within 5 s of the blackout (the sets still run)  [65.00 s .. 95.00 s]  reaction: 300 ms after elec.gen1.close=0
+PASS  B6  SR-29: two sets and the load back within 25 s  [85.00 s .. 95.00 s]  reaction: 15400 ms after elec.gen1.close=0
+PASS  F1  no alarm: breakers opened from outside are not a set's failure (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 95.00 s]
+open-crank-accept: PASS (11 of 11 criteria), 0 late steps
+pms_step_cycles_max=13655
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+94 whole seconds, 62712 frames, 667.1 frames/s, 138.6 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 37.0 % (37.8 % with the intermission); largest second 37.1 % (37.9 %, 668 frames)
+
+-- power/close_refused (2 of 7, 110.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/close_refused.csv, criteria scenarios/power/close_refused.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 110.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 110.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 110.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 110.00 s]
+PASS  R1  the switchboard refuses the outside close of the stopped set 3; nothing else changes  [40.50 s .. 60.00 s]  reaction: 100 ms after elec.gen3.close=1
+PASS  R2  SR-31: later the PMS starts set 3 and closes it in synchronism (its own order clears the event)  [90.00 s .. 110.00 s]  reaction: 24430 ms after elec.essential_kw=1400
+PASS  F1  no alarm: a refused close the PMS did not order is not its fault (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 110.00 s]
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps
+pms_step_cycles_max=14684
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+109 whole seconds, 72718 frames, 667.1 frames/s, 138.4 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 36.9 % (37.7 % with the intermission); largest second 37.1 % (37.9 %, 668 frames)
+
+-- power/load_step_sharing (3 of 7, 90.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/load_step_sharing.csv, criteria scenarios/power/load_step_sharing.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 90.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 90.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 90.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 90.00 s]
+PASS  S1  SR-30: before the step, 60 Hz and the load shared within 30 kW  [30.00 s .. 39.99 s]
+PASS  S2  the bus stays within 2 Hz through the 600 kW step  [40.00 s .. 45.00 s]
+PASS  S3  SR-30: within 10 s of the step up, 60 Hz and the load shared again  [50.00 s .. 64.99 s]  reaction: 2900 ms after elec.essential_kw=1200
+PASS  S4  SR-30: and within 10 s of the step down  [75.00 s .. 90.00 s]  reaction: 1400 ms after elec.essential_kw=300
+PASS  S5  no standby start: 1500 kW is below 85 % of two sets  [30.00 s .. 90.00 s]
+PASS  F1  no alarm (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 90.00 s]
+open-crank-accept: PASS (10 of 10 criteria), 0 late steps
+pms_step_cycles_max=13655
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+89 whole seconds, 59374 frames, 667.1 frames/s, 139.1 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 37.1 % (37.9 % with the intermission); largest second 37.4 % (38.2 %, 668 frames)
+
+-- power/set_lost (4 of 7, 90.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/set_lost.csv, criteria scenarios/power/set_lost.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 90.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 90.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 90.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 90.00 s]
+PASS  L1  SR-32: the non-essential load is shed within 1 s of losing set 2's engine status  [41.00 s .. 50.00 s]  reaction: 600 ms after engine2.key_on=0
+PASS  L2  set 2's breaker is opened by the reverse-power protection  [45.00 s .. 90.00 s]  reaction: 3600 ms after engine2.key_on=0
+PASS  L3  SR-32: a standby set replaces it and the load is restored within 25 s  [65.00 s .. 90.00 s]  reaction: 17600 ms after engine2.key_on=0
+PASS  L4  SR-33: the PMS reports the lost engine status (SPN 520240 + 3)  [42.00 s .. 42.90 s]  reaction: 980 ms after engine2.key_on=0
+PASS  L5  SR-33: then the failed set (SPN 520240 + 4)  [45.50 s .. 90.00 s]  reaction: 3970 ms after engine2.key_on=0
+PASS  L6  no blackout  [25.00 s .. 90.00 s]
+open-crank-accept: PASS (10 of 10 criteria), 0 late steps
+pms_step_cycles_max=13655
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+89 whole seconds, 54180 frames, 608.8 frames/s, 138.4 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 33.7 % (34.4 % with the intermission); largest second 37.1 % (37.9 %, 668 frames)
+
+-- power/standby_start_on_load (5 of 7, 140.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/standby_start_on_load.csv, criteria scenarios/power/standby_start_on_load.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 140.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 140.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 140.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 140.00 s]
+PASS  T1  the third set waits for the 5 s delay  [30.00 s .. 44.00 s]
+PASS  T2  SR-31: 1700 kW on two sets (92 %): a third set is on the bus and sharing within 30 s  [70.00 s .. 89.99 s]  reaction: 26120 ms after elec.essential_kw=1400
+PASS  T3  SR-31: the third set stays for the 20 s stop delay  [90.00 s .. 109.00 s]
+PASS  T4  SR-31: 800 kW: the third set is unloaded and opened within 30 s  [120.00 s .. 140.00 s]  reaction: 23100 ms after elec.essential_kw=500
+PASS  T5  no blackout and no protection trip on the way  [25.00 s .. 140.00 s]
+PASS  F1  no alarm (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 140.00 s]
+open-crank-accept: PASS (10 of 10 criteria), 0 late steps
+pms_step_cycles_max=14538
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+139 whole seconds, 89867 frames, 646.5 frames/s, 138.3 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 35.8 % (36.5 % with the intermission); largest second 37.1 % (37.9 %, 668 frames)
+
+-- power/switchboard_status_lost (6 of 7, 80.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/switchboard_status_lost.csv, criteria scenarios/power/switchboard_status_lost.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 80.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 80.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 80.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 80.00 s]
+PASS  W1  before the fault: two sets and no alarm  [30.00 s .. 40.00 s]
+PASS  W2  SR-33, SR-34: the PMS reports the silent switchboard within 2 s (SPN 520240 + 1)  [42.00 s .. 55.00 s]  reaction: 980 ms after fault.switchboard_tx_lost=1
+PASS  W3  SR-34: the alarm clears when the switchboard is back; the sets stayed on the bus  [57.50 s .. 80.00 s]  reaction: 970 ms after fault.switchboard_tx_lost=0
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps
+pms_step_cycles_max=13655
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+79 whole seconds, 51956 frames, 657.7 frames/s, 138.6 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 36.5 % (37.2 % with the intermission); largest second 37.1 % (37.9 %, 669 frames)
+
+-- power/tsc1_lost (7 of 7, 100.0 s)
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/tsc1_lost.csv, criteria scenarios/power/tsc1_lost.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 100.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 100.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 100.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 100.00 s]
+PASS  N1  SR-33, SR-35: the PMS raises its amber lamp within 3 s of set 1 ignoring its TSC1  [43.00 s .. 100.00 s]  reaction: 1970 ms after fault.ecu_ignores_tsc1=1
+PASS  N2  SR-35: within 30 s set 1 is replaced and the two sets left share the load at 60 Hz  [70.00 s .. 100.00 s]  reaction: 23730 ms after fault.ecu_ignores_tsc1=1
+PASS  N3  no blackout and nothing shed: the uncontrolled set was replaced before it left  [25.00 s .. 100.00 s]
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps
+pms_step_cycles_max=14287
+tx_queue_max=3
+tx_dropped=0
+rx_fifo_lost=0
+99 whole seconds, 61671 frames, 622.9 frames/s, 138.4 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 34.5 % (35.2 % with the intermission); largest second 37.1 % (38.0 %, 669 frames)
+
+[1m== 5/5 report[0m
+# open-crank bench report
+
+| | |
+|---|---|
+| Date | 2026-12-06 21:33:22 +0900 |
+| open-crank commit | 73b6086 (with local changes) |
+| Firmware (ELF SHA-256) | oc-stm32g4-pms.elf ef210fd058400437… |
+| Toolchain | arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119 |
+| OpenOCD | Open On-Chip Debugger 0.11.0 |
+| ST-LINK | usb-STMicroelectronics_STLINK-V3_<serial>-if02 |
+| USB-CAN adapter | usb-Openlight_Labs_CANable2_b158aa7_github.com_normaldotcom_canable2.git_<serial>-if00 |
+| CAN interface | can0 |
+
+## 1. Bus round trip (echo firmware)
+
+| Sent | Lost | min | p50 | p99 | max | Limits | Result |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0 | 1.294 ms | 1.735 ms | 1.957 ms | 2.028 ms | lost 0, p99 ≤ 5.0 ms | OK |
+
+Reference bench: p50 1.499 ms, p99 1.735 ms, 0 lost (2026-11-24).
+
+## 2. Acceptance suite on the board (reference controller)
+
+Each scenario after a software reset of the board. Reactions in ms, with the reference bench's in brackets; a reaction matches when it is within one 10 ms step of the reference.
+
+| Scenario | Result | Late steps | Reactions (reference) | pms_step max (cycles, µs) |
+|---|---|---|---|---|
+| `power/blackout_recovery` | PASS 11/11 | 0 | B4 200 (no reference), B5 300 (no reference), B6 15400 (no reference) | 13655, 80.3 |
+| `power/close_refused` | PASS 7/7 | 0 | R1 100 (no reference), R2 24430 (no reference) | 14684, 86.4 |
+| `power/load_step_sharing` | PASS 10/10 | 0 | S3 2900 (no reference), S4 1400 (no reference) | 13655, 80.3 |
+| `power/set_lost` | PASS 10/10 | 0 | L1 600 (no reference), L2 3600 (no reference), L3 17600 (no reference), L4 980 (no reference), L5 3970 (no reference) | 13655, 80.3 |
+| `power/standby_start_on_load` | PASS 10/10 | 0 | T2 26120 (no reference), T4 23100 (no reference) | 14538, 85.5 |
+| `power/switchboard_status_lost` | PASS 7/7 | 0 | W2 980 (no reference), W3 970 (no reference) | 13655, 80.3 |
+| `power/tsc1_lost` | PASS 7/7 | 0 | N1 1970 (no reference), N2 23730 (no reference) | 14287, 84.0 |
+
+worst observed pms_step: 14684 cycles (86.4 µs, 0.86 % of the 10 ms period), in `power/close_refused`
+
+pms_step max: the firmware's `pms_step_cycles_max` (DWT cycle counter at 170 MHz), read with OpenOCD after the scenario without halting the core. It is the worst observed time, not a proven bound, and it is not a criterion of BENCH OK.
+
+## 2b. Bus load and the board's queues
+
+| Scenario | Frames/s | Bus load, mean (largest second) | With the intermission | TX queue max | TX dropped | RX FIFO lost |
+|---|---|---|---|---|---|---|
+| `power/blackout_recovery` | 667.1 | 37.0 % (37.1 %) | 37.8 % (37.9 %) | 3 | 0 | 0 |
+| `power/close_refused` | 667.1 | 36.9 % (37.1 %) | 37.7 % (37.9 %) | 3 | 0 | 0 |
+| `power/load_step_sharing` | 667.1 | 37.1 % (37.4 %) | 37.9 % (38.2 %) | 3 | 0 | 0 |
+| `power/set_lost` | 608.8 | 33.7 % (37.1 %) | 34.4 % (37.9 %) | 3 | 0 | 0 |
+| `power/standby_start_on_load` | 646.5 | 35.8 % (37.1 %) | 36.5 % (37.9 %) | 3 | 0 | 0 |
+| `power/switchboard_status_lost` | 657.7 | 36.5 % (37.1 %) | 37.2 % (37.9 %) | 3 | 0 | 0 |
+| `power/tsc1_lost` | 622.9 | 34.5 % (37.1 %) | 35.2 % (38.0 %) | 3 | 0 | 0 |
+
+Bus load: every frame of the scenario's candump log (the first second left out), each counted bit by bit with its stuff bits (tools/board/busload.py), over 250000 bit/s; the largest one-second window in brackets. A measurement, not a criterion of BENCH OK. A frame the board dropped (TX dropped) or could not receive (RX FIFO lost) is a problem.
+
+## Verdict
+
+**BENCH OK**: the round trip is within its limits, every scenario passes with 0 late steps, and every reaction is within one step of the reference bench.
+
+
+bench.sh: report in docs/measurements/2026-12-06-v10-two-boards/power/report.md; traces in docs/measurements/2026-12-06-v10-two-boards/power/*.csv (open them in open-rig)

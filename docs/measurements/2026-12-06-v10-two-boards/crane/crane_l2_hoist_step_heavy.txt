@@ -1,0 +1,16 @@
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 23000 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1951 us
+open-crank-hil: 23.0 s, 1451 injections, 0 misplaced, 59 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 7113 frames from the controller 0x27
+PASS  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 23.00 s]
+PASS  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 23.00 s]  reaction: 858 ms after start=1
+PASS  C3a  ECU: no misfire once running, until the release  [4.50 s .. 16.00 s]  reaction: 3714 ms after start=1
+PASS  C3b  ECU: no misfire once back from the release (the request falls from 1900 to 1000 rpm at 500 rpm/s and the governor cuts the fuel for about 1.9 s; a cut is not a misfire and misfires_1s counts the last second)  [19.00 s .. 23.00 s]  reaction: 2847 ms after crane.hoist=0
+PASS  H1  ECU: the plant holds the requested 1000 rpm within 0.5 % before the step  [5.00 s .. 5.99 s]
+PASS  R2  ECU: back within 0.5 % of 1000 rpm within 3 s of the release  [19.00 s .. 23.00 s]  reaction: 2299 ms after crane.hoist=0
+PASS  CZ1  SR-40: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 23.00 s]  reaction: 0 ms after start=1
+PASS  CZ2  SR-40: controller: engine A (its EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [6.00 s .. 23.00 s]
+PASS  CS1  controller: speed with flow: its TSC1 asks for 1900 rpm while the levers ask for more flow than 1000 rpm gives (500 rpm/s from 1000)  [8.50 s .. 15.99 s]  reaction: 1819 ms after crane.hoist=100
+PASS  CP1  controller: the hoist's full flow (338.8 of the pump's 342 L/min at 1900 rpm: 99.1 %) delivered within 8 s of the step  [14.00 s .. 15.99 s]  reaction: 4812 ms after crane.hoist=100
+PASS  CR1  SR-42: controller: at the release of 60 t from 1900 rpm engine A (its EEC1) stays at or below 2200 rpm, 100 rpm under the overspeed fault (F-102)  [16.00 s .. 23.00 s]
+PASS  CR2  SR-42: controller: with every lever released the pump is at 0 within the ease-down (1 s) plus 100 ms (the spools are graded at Level 1)  [17.10 s .. 23.00 s]  reaction: 1016 ms after crane.hoist=0

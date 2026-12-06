@@ -1,0 +1,232 @@
+
+[1m== 1/5 setup[0m
+PC ready; can0 is up; the board is ST-LINK <serial>
+
+[1m== 2/5 build (host tools and firmware, this commit)[0m
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-demo.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-demo-claim.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-demo-crane.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-demo-hangtest.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-ecu.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-ecu-claim.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-propulsion.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-pms.elf has a LOAD segment with RWX permissions
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-closer.o): in function `_close_r':
+closer.c:(.text._close_r+0xc): warning: _close is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-lseekr.o): in function `_lseek_r':
+lseekr.c:(.text._lseek_r+0x10): warning: _lseek is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-readr.o): in function `_read_r':
+readr.c:(.text._read_r+0x10): warning: _read is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: ~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/lib/thumb/v7e-m+fp/hard/libg_nano.a(libc_a-writer.o): in function `_write_r':
+writer.c:(.text._write_r+0x10): warning: _write is not implemented and will always fail
+~/.cache/open-crank/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/../lib/gcc/arm-none-eabi/14.2.1/../../../../arm-none-eabi/bin/ld: warning: oc-stm32g4-ecu-fixedfuel.elf has a LOAD segment with RWX permissions
+commit 73b6086 (with local changes); results in docs/measurements/2026-12-06-v10-two-boards/vessel
+
+[1m== 3/5 bus round trip (echo firmware, 1000 requests)[0m
+sent      1000
+received  1000
+lost      0
+ignored   0
+rtt_ms    min 1.291  p50 1.606  p99 1.847  max 1.938
+
+[1m== 4/5 reference controller, 9 scenarios (watch the bus: candump can0)[0m
+
+-- vessel/crash_stop (1 of 9, 110.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/crash_stop.csv, criteria scenarios/vessel/crash_stop.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 110.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 110.00 s]
+PASS  L1  the order follows the lever ahead  [2.30 s .. 44.99 s]  reaction: 100 ms after lever_rpm=80
+PASS  L2  the order follows the lever astern within 300 ms  [45.30 s .. 110.00 s]  reaction: 180 ms after lever_rpm=-70
+PASS  F1  no fault of its own: reversing is the engine's job  [0.00 s .. 110.00 s]
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/engine_status_lost (2 of 9, 65.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/engine_status_lost.csv, criteria scenarios/vessel/engine_status_lost.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 65.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 65.00 s]
+PASS  L1  SR-24: the order stays the lever's while the engine's status is lost  [2.30 s .. 65.00 s]  reaction: 100 ms after lever_rpm=80
+PASS  D1  SR-24, SR-25: the controller reports the lost status (SPN 520224 + 1)  [47.00 s .. 55.00 s]  reaction: 980 ms after fault.engine_tx_lost=1
+PASS  D2  the fault clears after the status returns and a reset press  [58.50 s .. 65.00 s]  reaction: 980 ms after bridge_reset=1
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps
+pc_step_cycles_max=3144
+
+-- vessel/heavy_running (3 of 9, 85.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/heavy_running.csv, criteria scenarios/vessel/heavy_running.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 85.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 85.00 s]
+PASS  L1  the order follows the lever through the heavy running  [2.30 s .. 85.00 s]  reaction: 100 ms after lever_rpm=100
+PASS  F1  no fault of its own  [0.00 s .. 85.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/lube_oil_shutdown (4 of 9, 105.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/lube_oil_shutdown.csv, criteria scenarios/vessel/lube_oil_shutdown.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 105.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 105.00 s]
+PASS  U1  SR-23: stop and no reset while the lever is still ahead  [42.00 s .. 71.99 s]  reaction: 1180 ms after fault.lube_oil_pumps=1
+PASS  U2  SR-25: the controller reports the engine's shutdown (SPN 520224 + 2)  [43.00 s .. 71.99 s]  reaction: 1980 ms after fault.lube_oil_pumps=1
+PASS  R1  SR-23: the reset with the lever at stop cleared the engine's shutdown: the controller's fault is gone and it still orders stop  [74.50 s .. 74.99 s]  reaction: 970 ms after bridge_reset=1
+PASS  R2  back in control after the reset: the order follows the lever again  [75.30 s .. 105.00 s]  reaction: 170 ms after lever_rpm=50
+open-crank-accept: PASS (6 of 6 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/propeller_emergence (5 of 9, 100.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/propeller_emergence.csv, criteria scenarios/vessel/propeller_emergence.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 100.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 100.00 s]
+PASS  L1  the order follows the lever (full ahead)  [2.30 s .. 75.00 s]  reaction: 100 ms after lever_rpm=127
+PASS  E1  SR-23: stop after the engine's overspeed shutdown although the lever stays at full ahead  [80.00 s .. 100.00 s]  reaction: 470 ms after prop.emergence=1
+PASS  E2  SR-25: the controller reports the engine's shutdown as its own fault (SPN 520224 + 2)  [81.00 s .. 100.00 s]  reaction: 970 ms after prop.emergence=1
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/remote_orders_lost (6 of 9, 95.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/remote_orders_lost.csv, criteria scenarios/vessel/remote_orders_lost.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 95.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 95.00 s]
+PASS  L1  the controller keeps sending the lever's order  [2.30 s .. 95.00 s]  reaction: 100 ms after lever_rpm=80
+PASS  F1  no fault of its own: the engine's status still arrives  [0.00 s .. 95.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/slowdown (7 of 9, 95.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/slowdown.csv, criteria scenarios/vessel/slowdown.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 95.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 95.00 s]
+PASS  L1  the order stays the lever's through the engine's slowdown  [2.30 s .. 95.00 s]  reaction: 100 ms after lever_rpm=120
+PASS  F1  no fault of its own: a slowdown is the engine's  [0.00 s .. 95.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/start_ahead (8 of 9, 60.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/start_ahead.csv, criteria scenarios/vessel/start_ahead.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 60.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 60.00 s]
+PASS  S1  SR-23: stop while the lever left ahead at power-up has not been back to stop  [1.00 s .. 2.99 s]
+PASS  L1  the order follows the lever (80 rpm ahead) within 300 ms  [5.30 s .. 60.00 s]  reaction: 100 ms after lever_rpm=80
+PASS  F1  no fault of its own  [0.00 s .. 60.00 s]
+open-crank-accept: PASS (5 of 5 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+-- vessel/start_air_exhausted (9 of 9, 30.0 s)
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/start_air_exhausted.csv, criteria scenarios/vessel/start_air_exhausted.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 30.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 30.00 s]
+PASS  L1  the order follows the lever; starting is the engine's job  [2.30 s .. 30.00 s]  reaction: 100 ms after lever_rpm=60
+PASS  F1  no fault of its own  [0.00 s .. 30.00 s]
+open-crank-accept: PASS (4 of 4 criteria), 0 late steps
+pc_step_cycles_max=3093
+
+[1m== 5/5 report[0m
+# open-crank bench report
+
+| | |
+|---|---|
+| Date | 2026-12-06 21:20:42 +0900 |
+| open-crank commit | 73b6086 (with local changes) |
+| Firmware (ELF SHA-256) | oc-stm32g4-propulsion.elf 4929864d83eefc73… |
+| Toolchain | arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119 |
+| OpenOCD | Open On-Chip Debugger 0.11.0 |
+| ST-LINK | usb-STMicroelectronics_STLINK-V3_<serial>-if02 |
+| USB-CAN adapter | usb-Openlight_Labs_CANable2_b158aa7_github.com_normaldotcom_canable2.git_<serial>-if00 |
+| CAN interface | can0 |
+
+## 1. Bus round trip (echo firmware)
+
+| Sent | Lost | min | p50 | p99 | max | Limits | Result |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0 | 1.291 ms | 1.606 ms | 1.847 ms | 1.938 ms | lost 0, p99 ≤ 5.0 ms | OK |
+
+Reference bench: p50 1.499 ms, p99 1.735 ms, 0 lost (2026-11-24).
+
+## 2. Acceptance suite on the board (reference controller)
+
+Each scenario after a software reset of the board. Reactions in ms, with the reference bench's in brackets; a reaction matches when it is within one 10 ms step of the reference.
+
+| Scenario | Result | Late steps | Reactions (reference) | pc_step max (cycles, µs) |
+|---|---|---|---|---|
+| `vessel/crash_stop` | PASS 5/5 | 0 | L1 100 (no reference), L2 180 (no reference) | 3093, 18.2 |
+| `vessel/engine_status_lost` | PASS 5/5 | 0 | L1 100 (no reference), D1 980 (no reference), D2 980 (no reference) | 3144, 18.5 |
+| `vessel/heavy_running` | PASS 4/4 | 0 | L1 100 (no reference) | 3093, 18.2 |
+| `vessel/lube_oil_shutdown` | PASS 6/6 | 0 | U1 1180 (no reference), U2 1980 (no reference), R1 970 (no reference), R2 170 (no reference) | 3093, 18.2 |
+| `vessel/propeller_emergence` | PASS 5/5 | 0 | L1 100 (no reference), E1 470 (no reference), E2 970 (no reference) | 3093, 18.2 |
+| `vessel/remote_orders_lost` | PASS 4/4 | 0 | L1 100 (no reference) | 3093, 18.2 |
+| `vessel/slowdown` | PASS 4/4 | 0 | L1 100 (no reference) | 3093, 18.2 |
+| `vessel/start_ahead` | PASS 5/5 | 0 | L1 100 (no reference) | 3093, 18.2 |
+| `vessel/start_air_exhausted` | PASS 4/4 | 0 | L1 100 (no reference) | 3093, 18.2 |
+
+worst observed pc_step: 3144 cycles (18.5 µs, 0.18 % of the 10 ms period), in `vessel/engine_status_lost`
+
+pc_step max: the firmware's `pc_step_cycles_max` (DWT cycle counter at 170 MHz), read with OpenOCD after the scenario without halting the core. It is the worst observed time, not a proven bound, and it is not a criterion of BENCH OK.
+
+## Verdict
+
+**BENCH OK**: the round trip is within its limits, every scenario passes with 0 late steps, and every reaction is within one step of the reference bench.
+
+
+bench.sh: report in docs/measurements/2026-12-06-v10-two-boards/vessel/report.md; traces in docs/measurements/2026-12-06-v10-two-boards/vessel/*.csv (open them in open-rig)

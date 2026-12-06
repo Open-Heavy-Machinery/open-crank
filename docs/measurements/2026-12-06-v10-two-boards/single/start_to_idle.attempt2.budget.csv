@@ -1,0 +1,26 @@
+# otk-hard-budget 1; result=aborted; abort=io; abort_computed=4777; abort_error=0x0000; abort_state=2; H=16; step_ns=1000000; margin_ns=1200000; tick_hz=27000000; link=bl616-3mbaud; usb=none; bitstream_md5=6659c249a3a8c779c0f7bb9cac6e6fa5; commit=73b6086d8004a9f0c00721b3a0d5b9ac09e870ef; source=open-crank-hil
+quantity,declared,measured,unit,within
+steps,,0,steps,
+exchanges,,714,exchanges,
+underruns,0,0,steps,yes
+late_setpoints,0,0,setpoints,yes
+applied_wrong,0,0,setpoints,yes
+applied_checked,,359,setpoints,
+timeouts,,0,attempts,
+min_fill,,15,setpoints,
+plant_lead_ns,16000000,16000000,ns,yes
+rtt_p50_ns,,1709509,ns,
+rtt_p99_ns,2200000,1920190,ns,yes
+rtt_max_ns,,1939163,ns,
+dut_to_plant_delay_ns,31200000,30918734,ns,yes
+capture_lag_max_ns,31200000,29000000,ns,yes
+mapping_bound_ns,1000000,669525,ns,yes
+realtime_to_monotonic_err_ns,10000,233,ns,yes
+realtime_to_monotonic_rejected,,0,samples,
+bus_clock_err_ns,1010000,669758,ns,yes
+send_late_max_ns,,39161,ns,
+cycle_ns,,5999272,ns,
+can_frames,,239,frames,
+can_tx_err_p50_ns,,542781,ns,
+can_tx_err_p99_ns,1100000,630585,ns,yes
+can_tx_err_max_ns,,4361290,ns,

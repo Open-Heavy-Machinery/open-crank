@@ -1,0 +1,9 @@
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/close_refused.csv, criteria scenarios/power/close_refused.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 110.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 110.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 110.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 110.00 s]
+PASS  R1  the switchboard refuses the outside close of the stopped set 3; nothing else changes  [40.50 s .. 60.00 s]  reaction: 100 ms after elec.gen3.close=1
+PASS  R2  SR-31: later the PMS starts set 3 and closes it in synchronism (its own order clears the event)  [90.00 s .. 110.00 s]  reaction: 24430 ms after elec.essential_kw=1400
+PASS  F1  no alarm: a refused close the PMS did not order is not its fault (from 2 s: on a bus the PMS may start before the switchboard talks)  [2.00 s .. 110.00 s]
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps
