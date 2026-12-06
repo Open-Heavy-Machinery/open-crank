@@ -166,6 +166,27 @@ BO_ 2365538896 OC_EP_GEN: 8 Switchboard
  SG_ PhaseAngle : 40|16@1+ (0.01,-180) [-180|462.55] "deg" MachineController
  SG_ ClosePermitted : 56|2@1+ (1,0) [0|3] "" MachineController
 
+BO_ 2566869244 OC_CRANE_LEVERS: 8 Bench
+ SG_ HoistLever : 0|16@1+ (0.01,-320) [-320|322.55] "%" MachineController
+ SG_ LuffLever : 16|16@1+ (0.01,-320) [-320|322.55] "%" MachineController
+ SG_ TelescopeLever : 32|16@1+ (0.01,-320) [-320|322.55] "%" MachineController
+ SG_ SlewLever : 48|16@1+ (0.01,-320) [-320|322.55] "%" MachineController
+
+BO_ 2365542695 OC_CRANE_VALVES: 8 MachineController
+ SG_ HoistSpool : 0|12@1+ (0.05,-100) [-100|100.75] "%" Bench
+ SG_ LuffSpool : 12|12@1+ (0.05,-100) [-100|100.75] "%" Bench
+ SG_ TelescopeSpool : 24|12@1+ (0.05,-100) [-100|100.75] "%" Bench
+ SG_ SlewSpool : 36|12@1+ (0.05,-100) [-100|100.75] "%" Bench
+ SG_ LoadMomentUtilisation : 48|8@1+ (0.5,0) [0|125] "%" Bench
+ SG_ LoadMomentState : 56|2@1+ (1,0) [0|3] "" Bench
+
+BO_ 2566869756 OC_CRANE_SENSORS: 8 Bench
+ SG_ SlewAngle : 0|16@1+ (0.01,0) [0|642.55] "deg" MachineController
+ SG_ LuffAngle : 16|12@1+ (0.025,-5) [-5|95.375] "deg" MachineController
+ SG_ BoomLength : 28|12@1+ (0.02,0) [0|80.3] "m" MachineController
+ SG_ RopePaidOut : 40|12@1+ (0.1,0) [0|401.5] "m" MachineController
+ SG_ LuffCylinderPressure : 52|12@1+ (0.1,0) [0|401.5] "bar" MachineController
+
 CM_ "open-crank bus contract, Level 1 (docs/bus-interface.md), in machine-readable form. The document is the contract; this file must agree with it (tests/dbc_vectors.c, tools/check_dbc.py). Identifiers carry the nominal source addresses: engine 0x00, machine controller 0x27, bench 0xFC.";
 CM_ BO_ 2348810279 "Torque/Speed Control 1, PGN 0, to the engine (0x00), every 10 ms while overriding. Byte 7: counter (SPN 4206) and checksum (SPN 4207, J1939-71), required since v0.3.1.";
 CM_ BO_ 2364539904 "Electronic Engine Controller 1, PGN 61444, broadcast, every 10 ms.";
@@ -189,6 +210,9 @@ CM_ BO_ 2566861564 "open-crank bridge lever (not SAE J1939), PGN 0xFF32, from th
 CM_ BO_ 2365538343 "open-crank's power management order (not SAE J1939), PGN 0xFF40, from the PMS (0x27) to the switchboard, sent when the PMS has an order (no period), v0.7. Two-bit orders: 0 open (restore for ShedOrder, stop for SetNOrder), 1 close (shed, start), 3 no order; SetNOrder goes to generator set N's local panel (v0.7 step 4). Byte 7: counter and checksum, the algorithm of TSC1's SPN 4207; the switchboard refuses a wrong checksum or the counter of the last order it took.";
 CM_ BO_ 2365538640 "open-crank's switchboard status (not SAE J1939), PGN 0xFF41, from the switchboard (0x50), every 100 ms, v0.7. Breaker states: 0 open, 1 closed, 2 closing, 3 no such generator. Two-bit flags: 00 off, 01 on. Events (the last per breaker): 0 none, 1 close refused, 2 reverse power, 3 pole slip, 4 overload, 15 no such generator.";
 CM_ BO_ 2365538896 "open-crank's generator measurements (not SAE J1939), PGN 0xFF42, from the switchboard (0x50), each generator every 100 ms, one step after the previous, v0.7. Slip and phase angle: the set minus the bus, not available on a dead bus. ClosePermitted: the switchboard would accept a close order now.";
+CM_ BO_ 2566869244 "open-crank's crane levers (not SAE J1939), PGN 0xFF50, from the bench (0xFC), every 20 ms, v0.9, only on the machine crane. Four signed axes, 0.01 %/bit, offset -320 %: master switch 1 Y hoist and X luff, master switch 2 Y telescope and X slew (BAL 4.01). Positive raises the hook, raises the boom, extends it, slews anticlockwise.";
+CM_ BO_ 2365542695 "open-crank's crane spool commands (not SAE J1939), PGN 0xFF51, from the controller (0x27), every 10 ms, v0.9, only on the machine crane. Four signed 12-bit spools, 0.05 %/bit, offset -100 %; the load moment limiter's utilisation, 0.5 %/bit; its state: 0 normal, 1 warning (90 %), 2 stop (100 %), 3 not available. The pump's command stays in OC_PUMP_CMD.";
+CM_ BO_ 2566869756 "open-crank's crane sensors (not SAE J1939), PGN 0xFF52, from the bench (0xFC), every 20 ms, v0.9, only on the machine crane. Slewing angle 0..360 deg; luffing angle; boom length; rope paid out; the luffing cylinder's holding pressure, from which a load moment limiter computes the load (BAL 4.02 §1.1).";
 BA_DEF_ "ProtocolType" STRING ;
 BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG";
 BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
@@ -220,6 +244,9 @@ BA_ "VFrameFormat" BO_ 2566861564 3;
 BA_ "VFrameFormat" BO_ 2365538343 3;
 BA_ "VFrameFormat" BO_ 2365538640 3;
 BA_ "VFrameFormat" BO_ 2365538896 3;
+BA_ "VFrameFormat" BO_ 2566869244 3;
+BA_ "VFrameFormat" BO_ 2365542695 3;
+BA_ "VFrameFormat" BO_ 2566869756 3;
 BA_ "GenMsgCycleTime" BO_ 2348810279 10;
 BA_ "GenMsgCycleTime" BO_ 2364539904 10;
 BA_ "GenMsgCycleTime" BO_ 2566843904 1000;
@@ -233,6 +260,9 @@ BA_ "GenMsgCycleTime" BO_ 2365534464 100;
 BA_ "GenMsgCycleTime" BO_ 2566861564 100;
 BA_ "GenMsgCycleTime" BO_ 2365538640 100;
 BA_ "GenMsgCycleTime" BO_ 2365538896 100;
+BA_ "GenMsgCycleTime" BO_ 2566869244 20;
+BA_ "GenMsgCycleTime" BO_ 2365542695 10;
+BA_ "GenMsgCycleTime" BO_ 2566869756 20;
 BA_ "SPN" SG_ 2348810279 OverrideControlMode 695;
 BA_ "SPN" SG_ 2348810279 RequestedSpeedControlConditions 696;
 BA_ "SPN" SG_ 2348810279 OverrideControlModePriority 897;
@@ -276,3 +306,4 @@ VAL_ 2365538640 Gen1Event 0 "None" 1 "Close refused" 2 "Reverse power" 3 "Pole s
 VAL_ 2365538640 Gen2Event 0 "None" 1 "Close refused" 2 "Reverse power" 3 "Pole slip" 4 "Overload" 15 "Not available" ;
 VAL_ 2365538640 Gen3Event 0 "None" 1 "Close refused" 2 "Reverse power" 3 "Pole slip" 4 "Overload" 15 "Not available" ;
 VAL_ 2365538640 Gen4Event 0 "None" 1 "Close refused" 2 "Reverse power" 3 "Pole slip" 4 "Overload" 15 "Not available" ;
+VAL_ 2365542695 LoadMomentState 0 "Normal" 1 "Warning" 2 "Stop" 3 "Not available" ;

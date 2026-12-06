@@ -32,6 +32,13 @@
  * OC_ENGINE_TWO_STROKE) on the engine link, with the propeller on its shaft;
  * the bench sends the bridge lever's OC_ME_BRIDGE directly.
  *
+ * The machine crane (v0.9): the crane's plant behind the load port
+ * (OC_LOAD_CRANE) turns the pump on engine A. The bench sends the operator's
+ * OC_CRANE_LEVERS with the operator panel and the crane's OC_CRANE_SENSORS
+ * every sensors_period_ms, directly, and takes the controller's
+ * OC_CRANE_VALVES from the mc link; a stale spool command counts as zero
+ * after pump_cmd_timeout_ms, as the pump's does.
+ *
  * The machine power (v0.7): four engines, each a generator set, and the
  * electrical plant behind the load port (load.h). With `switchboard` set the
  * switchboard is on the bus (switchboard.h): it takes the PMS's OC_EP_BREAKER
@@ -147,6 +154,9 @@ typedef struct {
     uint32_t pump_cmd_ms;
     double pump_cmd_applied_pct; /**< command actually applied (after timeout) */
     double load_torque_nm;       /**< total load torque applied in the last step */
+    double crane_spool_pct[4];   /**< the crane's last received spool commands (OC_CRANE_VALVES), v0.9 */
+    bool crane_valves_seen;
+    uint32_t crane_valves_ms;
 
     uint32_t rx_frames;          /**< frames accepted from the device under test */
     uint32_t rx_dropped;         /**< frames dropped by fault.mc_tx_lost */

@@ -30,11 +30,13 @@
 #include <opencrank/j1939_diag.h>
 #include <opencrank/j1939_diag_tx.h>
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/oc_crane_msgs.h>
 #include <opencrank/oc_ep_msgs.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opencrank/propulsion_ctrl.h>
 #include <opencrank/runtime/bench.h>
+#include <opencrank/runtime/crane_bus.h>
 #include <opencrank/runtime/loop.h>
 
 static void frame_head(const char *name, const J1939Frame *f) {
@@ -377,6 +379,53 @@ static void ep_gen(const OcEpGen *m, uint8_t src) {
     end();
 }
 
+/* The crane's messages (v0.9): signed levers and spools, 12-bit fields across byte boundaries. */
+static void crane_levers(float h, float l, float t, float s) {
+    const OcCraneLevers m = { .valid = { true, true, true, true }, .lever_pct = { h, l, t, s } };
+    J1939Frame f;
+    oc_encode_crane_levers(&m, OC_ADDR_BENCH, &f);
+    OcCraneLevers d;
+    (void)oc_decode_crane_levers(&f, &d);
+    frame_head("OC_CRANE_LEVERS", &f);
+    sig("HoistLever", (double)d.lever_pct[0]);
+    sig("LuffLever", (double)d.lever_pct[1]);
+    sig("TelescopeLever", (double)d.lever_pct[2]);
+    sig("SlewLever", (double)d.lever_pct[3]);
+    end();
+}
+
+static void crane_valves(float h, float l, float t, float s, float util, OcCraneLmbState lmb) {
+    const OcCraneValves m = { .valid = { true, true, true, true }, .spool_pct = { h, l, t, s },
+                              .utilisation_valid = true, .utilisation_pct = util, .lmb = lmb };
+    J1939Frame f;
+    oc_encode_crane_valves(&m, OC_ADDR_MACHINE_CTRL, &f);
+    OcCraneValves d;
+    (void)oc_decode_crane_valves(&f, &d);
+    frame_head("OC_CRANE_VALVES", &f);
+    sig("HoistSpool", (double)d.spool_pct[0]);
+    sig("LuffSpool", (double)d.spool_pct[1]);
+    sig("TelescopeSpool", (double)d.spool_pct[2]);
+    sig("SlewSpool", (double)d.spool_pct[3]);
+    sig("LoadMomentUtilisation", (double)d.utilisation_pct);
+    sig("LoadMomentState", d.lmb);
+    end();
+}
+
+static void crane_sensors(float slew, float luff, float boom, float rope, float cyl) {
+    const OcCraneSensors m = { true, slew, true, luff, true, boom, true, rope, true, cyl };
+    J1939Frame f;
+    oc_encode_crane_sensors(&m, OC_ADDR_BENCH, &f);
+    OcCraneSensors d;
+    (void)oc_decode_crane_sensors(&f, &d);
+    frame_head("OC_CRANE_SENSORS", &f);
+    sig("SlewAngle", (double)d.slew_deg);
+    sig("LuffAngle", (double)d.luff_deg);
+    sig("BoomLength", (double)d.boom_m);
+    sig("RopePaidOut", (double)d.rope_m);
+    sig("LuffCylinderPressure", (double)d.cylinder_bar);
+    end();
+}
+
 int main(void) {
     tsc1(J1939_OVERRIDE_SPEED, 1500.0f, 0.0f, 0U, 3U);
     tsc1(J1939_OVERRIDE_DISABLED, 850.125f, -125.0f, 7U, 0U);
@@ -465,6 +514,15 @@ int main(void) {
         ep_gen(&motoring, msb->address);
     }
 
+    /* The crane's messages (v0.9). */
+    crane_levers(100.0f, -100.0f, 37.25f, -0.01f);
+    crane_levers(0.0f, 12.5f, -64.0f, 99.99f);
+    crane_valves(100.0f, -100.0f, 33.35f, -0.05f, 97.5f, OC_CRANE_LMB_WARNING);
+    crane_valves(0.0f, 0.0f, -12.4f, 55.55f, 125.0f, OC_CRANE_LMB_STOP);
+    crane_valves(-1.0f, 2.0f, 0.0f, 0.0f, 0.0f, OC_CRANE_LMB_NORMAL);
+    crane_sensors(359.99f, 81.975f, 60.0f, 249.9f, 280.3f);
+    crane_sensors(0.0f, 1.2f, 12.7f, 2.0f, 0.0f);
+
     /* The periods the bench and the controller really use. */
     const OcBenchConfig *c = &OC_BENCH_SINGLE;
     static OcLoop loop; /* large: keep it off the stack */
@@ -483,5 +541,9 @@ int main(void) {
     printf("cycle,OC_ME_BRIDGE,%u\n", (unsigned)vessel->bridge_period_ms);
     printf("cycle,OC_EP_STATUS,%u\n", (unsigned)msb->status_period_ms); /* the machine power's switchboard, v0.7 */
     printf("cycle,OC_EP_GEN,%u\n", (unsigned)msb->gen_period_ms);
+    const OcBenchConfig *crane = oc_bench_machine("crane"); /* the machine crane, v0.9 */
+    printf("cycle,OC_CRANE_LEVERS,%u\n", (unsigned)crane->operator_period_ms);
+    printf("cycle,OC_CRANE_VALVES,%u\n", (unsigned)loop.mc_period_ms); /* one per controller step */
+    printf("cycle,OC_CRANE_SENSORS,%u\n", (unsigned)crane->crane->sensors_period_ms);
     return 0;
 }

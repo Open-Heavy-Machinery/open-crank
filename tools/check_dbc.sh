@@ -60,6 +60,12 @@ mutate "OC_EP_GEN's slip with the wrong scale" 's/SG_ Slip : 24|16@1+ (0.001,-32
 mutate "OC_EP_GEN's phase angle without its offset" 's/SG_ PhaseAngle : 40|16@1+ (0.01,-180)/SG_ PhaseAngle : 40|16@1+ (0.01,0)/'
 mutate "OC_EP_STATUS period not the switchboard's" 's/BA_ "GenMsgCycleTime" BO_ 2365538640 100;/BA_ "GenMsgCycleTime" BO_ 2365538640 1000;/'
 mutate "OC_EP_GEN period not the switchboard's" 's/BA_ "GenMsgCycleTime" BO_ 2365538896 100;/BA_ "GenMsgCycleTime" BO_ 2365538896 50;/'
+mutate "OC_CRANE_LEVERS's slew lever in the telescope's bits" 's/SG_ SlewLever : 48|16@1+/SG_ SlewLever : 32|16@1+/'
+mutate "OC_CRANE_VALVES's luff spool one bit off" 's/SG_ LuffSpool : 12|12@1+/SG_ LuffSpool : 13|12@1+/'
+mutate "OC_CRANE_VALVES's spools without their offset" 's/SG_ HoistSpool : 0|12@1+ (0.05,-100)/SG_ HoistSpool : 0|12@1+ (0.05,0)/'
+mutate "OC_CRANE_SENSORS's luff angle with the wrong scale" 's/SG_ LuffAngle : 16|12@1+ (0.025,-5)/SG_ LuffAngle : 16|12@1+ (0.25,-5)/'
+mutate "OC_CRANE_SENSORS's cylinder pressure in 8 bits" 's/SG_ LuffCylinderPressure : 52|12@1+/SG_ LuffCylinderPressure : 52|8@1+/'
+mutate "OC_CRANE_VALVES period not the controller's" 's/BA_ "GenMsgCycleTime" BO_ 2365542695 10;/BA_ "GenMsgCycleTime" BO_ 2365542695 20;/'
 
 echo
 [[ $problems -eq 0 ]] && echo "DBC mutations: all killed" || { echo "DBC mutations: $problems problems"; exit 1; }
