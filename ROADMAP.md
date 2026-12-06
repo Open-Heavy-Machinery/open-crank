@@ -19,7 +19,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.6** (done, `v0.6.0`) | Marine 2-stroke plant, and the plant interface extracted | 1 |
 | **v0.7** (done, `v0.7.0`) | Electrical plant and power management; the load port | 1 |
 | **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
-| **v0.9** *(planned)* | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
+| **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** *(planned)* | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first), reconfigurable bridge signals, 3D machines (separate repos) | — |
@@ -448,7 +448,7 @@ The plant stays on a CPU; the signal generator provides timing and I/O.
 
 ---
 
-## v0.9: The crane's kinematics *(planned)*
+## v0.9: The crane's kinematics
 
 **Goal.** The machine moves. A new machine, `crane`, has two engines, as a mobile crane does: the superstructure's engine turns one load-sensing pump that feeds four movements (hoist, slew, luffing and telescoping), and the chassis engine idles beside it on the same J1939 segment. The kinematic model of the boom and the hook sits behind the load port (v0.7) and loads the engine through the pump. The reference controller shares the pump's flow between the movements, raises the engine speed with the flow asked for, keeps v0.8's anti-stall over the whole pump, and limits the load moment. [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) draws the crane from the trace. No manufacturer meshes and no manufacturer load chart.
 
@@ -504,7 +504,7 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 - the controller as firmware on a second board, the engine ECUs' torque reporting (F-99) and the limit cycle at low speed (F-101): v1.0;
 - changes to open-tick.
 
-**Status:** in progress: [#86](https://github.com/Open-Heavy-Machinery/open-crank/pull/86) and open-rig [#9](https://github.com/Open-Heavy-Machinery/open-rig/pull/9), on open-tick v0.5.0 (unchanged). All four exit criteria are met.
+**Status:** done, released as `v0.9.0` (2026-12-06), on open-tick v0.5.0 (unchanged): [#86](https://github.com/Open-Heavy-Machinery/open-crank/pull/86) and open-rig [#9](https://github.com/Open-Heavy-Machinery/open-rig/pull/9). All four exit criteria are met.
 - **Stated limits and deviations from the specification:**
   - the load chart is one largest load moment and one largest load per boom length, linear between lengths, not a separate structural and tipping moment (an Estimate, compared with TD's chart for its order of magnitude only);
   - the luffing cylinder takes 4.4 L/°, not 4.0: with 4.0 the 60 m boom could not raise its chart load below 40°;

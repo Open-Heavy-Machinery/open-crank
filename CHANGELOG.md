@@ -2,6 +2,42 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
+## v0.9.0: The crane's kinematics (2026-12-06)
+
+The machine moves (v0.9). A new machine, `crane`, has two engines, as a mobile crane does: the superstructure's `d936la6` turns one load-sensing pump of 180 cm³ for four movements (hoist, luffing, telescoping and slew), and the chassis' `d9508a7` idles beside it on the same J1939 segment. The crane's kinematics sit behind the load port and load the engine through the pump. The reference controller shares the pump's flow between the movements, raises the engine's speed with the flow asked for, keeps v0.8's anti-stall over the whole pump and limits the load moment. The reference engine ECU claims its address (J1939-81), so the crane runs on the board with its engine A at Level 2. [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) draws the crane from its trace. No manufacturer meshes and no manufacturer load chart.
+
+- Built on open-tick v0.5.0 (unchanged).
+
+### Added
+
+- **The machine `crane`** (v0.9 step 1, #86), built from `mixed` with address claiming: engine A (`0x00`) turns the pump `ls180` behind the crane `boom60`; engine B (`0x01`) idles on its own governor. New profiles: the pump `ls180` (180 cm³, an Estimate: the published rope speed at full pull at 1900 rpm), the crane `boom60` (new kind `crane`) and the machine `crane`; every machine profile states `crane: none`.
+- **The crane's plant** (`sim/crane`, `OC_LOAD_CRANE`), a fourth kind of load behind the load port, holding its pump: slew with inertia, luffing from 1.2° to 82°, a telescopic boom from 12.7 m to 60 m, the rope on its reeving and the hook as a point mass. The flows add up, the most loaded movement sets the pressure, and when the pump gives less than asked every movement slows alike. Its speeds and limits are the LTM 1130-5.1's; its displacements, masses and load chart are Estimates, each checked against what the model can reach (`tests/test_crane.c`). Scenario signals `crane.hoist`, `.luff`, `.tele`, `.slew`, `.hook_t`, `.reeving`, `.pose.*`, and trace columns for the joints, radius, hook height, pressure, flow and utilisation.
+- **Three messages of open-crank's own** (v0.9 step 2, Proprietary B, `opencrank/oc_crane_msgs.h`): `OC_CRANE_LEVERS` (`0xFF50`, the operator's four lever axes, from the bench), `OC_CRANE_VALVES` (`0xFF51`, the controller's four spools with its load moment limiter's utilisation and state) and `OC_CRANE_SENSORS` (`0xFF52`, the slewing and luffing angles, the boom's length, the rope and the luffing cylinder's pressure, from the bench). In `docs/bus-interface.md` and the DBC (25 messages), with vectors.
+- **The reference controller's crane mode** (v0.9 step 3, `McParams.crane`, `open-crank-mc --crane`):
+  - flow sharing: when the levers ask for more than the pump gives, every spool is its lever times the same factor (SR-41);
+  - speed with flow: the speed request rises with the flow asked for, 5 % above the speed that gives it, up to 1900 rpm;
+  - v0.8's anti-stall, power cap and ramp over the whole pump (SR-40);
+  - a load moment limiter with its own copy of the load chart, the load from the luffing cylinder's pressure: a warning from 90 % (SR-39), and from 100 % or with stale sensors it cuts hoisting up, luffing down and telescoping out (SR-38).
+- **The reference engine ECU's address claim** (v0.9 step 4, `EcuParams.address_claiming`, off by default; firmware `oc-stm32g4-ecu-claim`): Address Claimed at power-on and EEC1 250 ms later, answers to a Request, and a Cannot Claim and silence on losing to a lower NAME.
+- **Level 2 with a second engine** (`--machine` in `open-crank-l2-run` and `open-crank-hil`): engine B runs as Level 1 runs it and the crane's plant sits on engine A. Until v0.9 Level 2 refused every machine but `single`.
+- **The crane's acceptance** (v0.9 step 5): seven scenarios in `scenarios/crane/` with a third observables table (`accept_crane.c`, 16 observables: the oracle computes the utilisation from the sensors itself), and two at Level 2 in `scenarios/crane_l2/`. In memory, on `vcan` (`open-crank-mc --claim --crane`) and on the board (`tools/board/hilrun.py --machine crane`).
+- `viewer-crane.json`: the crane's layout for open-rig, with a `kinematics` block that describes the crane as a chain of joints, checked against the plant's radius and hook height by `tools/check_viewer.py`.
+- SR-38 to SR-41; 26 mutations in `tools/mutation_check.sh` (220 in all) and five acceptance mutants (29 killed).
+- Evidence on the board: [docs/measurements/2026-12-06-v09-ecu-claim/](docs/measurements/2026-12-06-v09-ecu-claim/) (the claim: EEC1 250.7 ms after it, a Request answered in 8 ms, a lower NAME answered in 3 ms) and [docs/measurements/2026-12-06-v09-crane-board/](docs/measurements/2026-12-06-v09-crane-board/) (40 of 40 criteria in seven hard runs, all `ok` at the first attempt).
+
+### Changed
+
+- **No trace or frame log of an earlier machine changes:** 52 runs (Level 1 traces and frame logs, Level 2 traces) are byte-identical to `v0.8.0`'s.
+- The stack on its worst path grows with the crane and the claim: `mc_step` 172 bytes (132), `mc_handle_frame` 168 (160), `ecu_step` 100 (80), `ecu_handle_frame` 88 (72).
+- ARCHITECTURE.md says what the crane forced to change in the core, and why.
+
+### Known limitations
+
+- **The power cap does not bind on `crane`:** the engine's full-load torque from 1000 rpm is above the pump's 955 Nm at relief. The turbocharger's lag is held by the ramp and anti-stall.
+- **The overshoot at a release:** with 60 t released at 1900 rpm, engine A reaches 2241–2247 rpm on the board and 2277–2280 rpm in the Level 2 loop, within 20–53 rpm of the controller's overspeed fault (2300). No criterion fails; a change to the controller's law waits for the maintainer's decision.
+- SR-38, SR-39 and SR-41 are graded at Level 1 only: Level 2's observables table has three free slots of open-tick's 16.
+- No hook sway, boom deflection, outriggers or tipping model; the load chart is our own and coarse (one moment and one load per boom length).
+
 ## v0.8.0: Level 1 governs Level 2 (2026-12-05)
 
 Level 1 governs Level 2 (v0.8): a machine controller and an engine ECU, each a device under test, in one loop. The reference controller gains anti-stall: on a hoist lever step at low speed, `v0.7.0`'s controller let the `d936la6` fall to 278–370 rpm and stopped in FAULT; it now holds 747 rpm at 750, 887–899 at 1000 and 1414–1422 at 1500. On the board it runs as its own process on `can0`, governing the reference ECU on the NUCLEO-G431KB (74 of 74 criteria; [docs/measurements/2026-12-05-v08-board/](docs/measurements/2026-12-05-v08-board/)). All four exit criteria of v0.8 are met.
