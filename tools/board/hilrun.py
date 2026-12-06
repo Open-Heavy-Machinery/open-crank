@@ -142,7 +142,8 @@ def main():
     ap.add_argument("--hil", required=True, help="open-crank-hil")
     ap.add_argument("--bitstream", required=True, help="open-tick's bridge.fs, loaded into the Tang's SRAM")
     ap.add_argument("--bridge-fidelity", default=os.path.join(ROOT, "external/open-tick/gateware/tang_nano_20k/fidelity.csv"))
-    ap.add_argument("--scenarios", help="comma-separated names in scenarios/l2 (default every one the board can play)")
+    ap.add_argument("--scenarios", help="comma-separated names in scenarios/l2, or paths under scenarios/ such as "
+                    "crane_l2/hoist_step_heavy (default every one of scenarios/l2 the board can play)")
     ap.add_argument("--iface", default="can0")
     ap.add_argument("--no-flash", action="store_true", help="the NUCLEO already runs oc-stm32g4-ecu")
     ap.add_argument("--mc", help="open-crank-mc: the machine controller as its own process on the interface (v0.8)")
@@ -162,14 +163,17 @@ def main():
         print(f"hilrun: no {a.iface}; bring it up first", file=sys.stderr)
         return 2
     l2 = os.path.join(ROOT, "scenarios", "l2")
+
+    def rel(n):  # a name with a "/" is relative to scenarios/ (crane_l2/hoist_step_heavy), else to scenarios/l2
+        return os.path.join("scenarios", n + ".csv") if "/" in n else os.path.join("scenarios", "l2", n + ".csv")
     if a.scenarios:
         names = [x.strip() for x in a.scenarios.split(",") if x.strip()]
     else:
         names = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(l2, "*.csv"))
                        if not p.endswith(".accept.csv") and os.path.basename(p)[:-4] not in NOT_ON_THE_BOARD)
     for n in names:
-        if not os.path.isfile(os.path.join(l2, n + ".csv")):
-            print(f"hilrun: no scenario {n} in scenarios/l2", file=sys.stderr)
+        if not os.path.isfile(os.path.join(ROOT, rel(n))):
+            print(f"hilrun: no scenario {rel(n)}", file=sys.stderr)
             return 2
     os.makedirs(a.out, exist_ok=True)
     vcp = one("/dev/serial/by-id/*STLINK*-if02", "ST-LINK virtual COM port")
@@ -193,14 +197,14 @@ def main():
     results = []
     for name in names:
         for attempt in (1, 2):
-            tag = name if attempt == 1 else name + ".attempt2"
+            tag = name.replace("/", "_") if attempt == 1 else name.replace("/", "_") + ".attempt2"
             load_bridge(a.bitstream)
             run([os.path.join(HERE, "reset.sh")], "reset the NUCLEO: the ECU starts from rest")
             time.sleep(1.0)
             print(f"== {name} (attempt {attempt})", flush=True)
             o = os.path.join(os.path.abspath(a.out), tag)
             # paths relative to the repository (run from its root): no home directory in the outputs
-            cmd = [os.path.abspath(a.hil), os.path.join("scenarios", "l2", name + ".csv"), "--dev", tang, "--can",
+            cmd = [os.path.abspath(a.hil), rel(name), "--dev", tang, "--can",
                    a.iface, "--quiet", "--fidelity", os.path.join("sim", "l2", "fidelity.csv"),
                    "--bridge-fidelity", os.path.relpath(os.path.abspath(a.bridge_fidelity), ROOT),
                    "--trace", o + ".trace.csv", "--frames", o + ".frames.csv", "--verdicts", o + ".verdicts.csv",

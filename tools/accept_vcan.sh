@@ -52,7 +52,7 @@ trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
 # The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
-MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power crane l2)
+MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power crane l2 crane_l2)
 criteria=("$ROOT"/scenarios/*.accept.csv)
 for m in "${MACHINES[@]}"; do
     criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
@@ -125,6 +125,9 @@ for crit in "${criteria[@]}"; do
     if [[ ${machine_args[1]:-} == l2 ]]; then
         mc_args=() # Level 2's machine is single: the controller commands 0x00, no claiming
         runner=("$BUILD/open-crank-l2-run" "$scenario" --can "$IF" --criteria "$crit" --quiet)
+    elif [[ ${machine_args[1]:-} == crane_l2 ]]; then
+        mc_args=(--claim --crane) # the crane at Level 2 (v0.9): engine A at Level 2, engine B and the crane beside it
+        runner=("$BUILD/open-crank-l2-run" "$scenario" --machine crane --can "$IF" --criteria "$crit" --quiet)
     fi
     echo "=== $name"
 

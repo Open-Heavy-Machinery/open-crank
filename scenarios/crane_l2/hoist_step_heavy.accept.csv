@@ -1,0 +1,12 @@
+# Criteria (docs/acceptance.md, "The crane at Level 2"): the C, H and R criteria grade the engine ECU, the CZ, CS and CP criteria the controller.
+id,from,until,tolerance_ms,condition,text
+C1,begin,end,0,misplaced == 0,ECU: every injection in its own cylinder's window
+C2,start=1+3000ms,end,0,first_injection_rev <= 3.5,ECU: first injection within 3.5 revolutions from rest
+C3a,start=1+4000ms,crane.hoist=0,0,misfires_1s == 0,ECU: no misfire once running, until the release
+C3b,crane.hoist=0+3000ms,end,0,misfires_1s == 0,ECU: no misfire once back from the release (the request falls from 1900 to 1000 rpm at 500 rpm/s and the governor cuts the fuel for about 1.9 s; a cut is not a misfire and misfires_1s counts the last second)
+H1,5.0,crane.hoist=100-10ms,0,plant_rpm >= 995 && plant_rpm <= 1005,ECU: the plant holds the requested 1000 rpm within 0.5 % before the step
+R2,crane.hoist=0+3000ms,end,0,plant_rpm >= 995 && plant_rpm <= 1005,ECU: back within 0.5 % of 1000 rpm within 3 s of the release
+CZ1,start=1+4000ms,end,0,mc_fault == 0,SR-40: controller: never in FAULT (its DM1's red lamp), so no FAULT stall
+CZ2,crane.hoist=100,end,0,ecu_rpm >= 600,SR-40: controller: engine A (its EEC1) stays at or above rpm_min (600 rpm) through the step and the release
+CS1,crane.hoist=100+2500ms,crane.hoist=0-10ms,0,speed_request_rpm >= 1899,controller: speed with flow: its TSC1 asks for 1900 rpm while the levers ask for more flow than 1000 rpm gives (500 rpm/s from 1000)
+CP1,crane.hoist=100+8000ms,crane.hoist=0-10ms,0,pump_cmd_pct >= 98.5,controller: the hoist's full flow (338.8 of the pump's 342 L/min at 1900 rpm: 99.1 %) delivered within 8 s of the step

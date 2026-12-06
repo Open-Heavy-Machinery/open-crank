@@ -53,7 +53,7 @@ foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)
 endforeach()
 file(GLOB OC_SCENARIO_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/*.csv ${OC_SCENARIO_DIR}/board/*.csv ${OC_SCENARIO_DIR}/l2/*.csv
-     ${OC_MACHINE_SCENARIO_GLOBS})
+     ${OC_SCENARIO_DIR}/crane_l2/*.csv ${OC_MACHINE_SCENARIO_GLOBS})
 list(FILTER OC_SCENARIO_FILES EXCLUDE REGEX "\\.accept\\.csv$") # acceptance criteria, not scenarios
 if(NOT OC_SCENARIO_FILES)
     message(FATAL_ERROR "no scenario files found in ${OC_SCENARIO_DIR}")
@@ -138,6 +138,15 @@ foreach(criteria ${OC_L2_ACCEPT_FILES})
              COMMAND open-crank-l2-run ${OC_SCENARIO_DIR}/l2/${scenario_name}.csv --quiet
                      --verdicts ${CMAKE_CURRENT_BINARY_DIR}/l2_${scenario_name}.verdicts.csv
                      --jitter ${CMAKE_CURRENT_BINARY_DIR}/l2_${scenario_name}.jitter.csv)
+endforeach()
+# v0.9: the crane at Level 2 (scenarios/crane_l2/), engine A at Level 2 beside engine B and the crane.
+file(GLOB OC_CRANE_L2_ACCEPT_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/crane_l2/*.accept.csv)
+foreach(criteria ${OC_CRANE_L2_ACCEPT_FILES})
+    get_filename_component(criteria_name ${criteria} NAME)
+    string(REGEX REPLACE "\\.accept\\.csv$" "" scenario_name ${criteria_name})
+    add_test(NAME l2_accept_crane_${scenario_name}
+             COMMAND open-crank-l2-run --machine crane ${OC_SCENARIO_DIR}/crane_l2/${scenario_name}.csv --quiet
+                     --verdicts ${CMAKE_CURRENT_BINARY_DIR}/l2_crane_${scenario_name}.verdicts.csv)
 endforeach()
 
 add_test(NAME accept_verdicts_hoist_step
