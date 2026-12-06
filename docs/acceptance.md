@@ -303,7 +303,7 @@ Every scenario starts both engines (engine A claims `0x00`, engine B `0x01`) and
 |---|---|---|---|
 | Z1 | 4 s after the start | `dm1_red_stop == 0` | SR-40: never in FAULT, so no FAULT stall |
 | Z2 | 4 s after the start | `engine_rpm >= 600` | SR-40: engine A at or above `rpm_min` |
-| Z3 | 4 s after the start, 100 ms tolerance | `spool_excess <= 0.1` | SR-41: no spool beyond its lever. 100 ms for a lever to reach the controller (every 20 ms) and its spools to come back; 0.1 % is two bits |
+| Z3 | 4 s after the start, 1100 ms tolerance | `spool_excess <= 0.1` | SR-41: no spool beyond its lever for longer than a release's ease-down (1 s at 100 %/s, SR-42) plus 100 ms for a lever to reach the controller (every 20 ms) and its spools to come back; 0.1 % is two bits |
 | Z4 | as Z3 | `share_spread <= 0.6` | SR-41: every held lever's spool the same share of it; 0.6 % of the lever is a bit at 10 % |
 | Z5 | as Z3 | `share_min > 0` | SR-41: no spool at 0 while its lever is held and the LMB does not cut it |
 | Z6 | 4 s after the start | `lmb_err_pct <= 1` | its utilisation within 1 % of the oracle's, from the same sensors |
@@ -317,20 +317,20 @@ The margins of 0.5 % around 90 and 100 % leave room for the controller's float a
 | Scenario | What happens | What it checks |
 |---|---|---|
 | `movements_light` | each lever at 100 % alone, a light hook | M1, M3–M5: each spool its whole lever once the ramp is done; M2: speed with flow raises engine A for the hoist's full flow. `tests/test_crane_ctrl.c` checks on this run that each movement reaches its published speed |
-| `hoist_and_slew_heavy` | hoisting 60 t and slewing together, from 1000 rpm: 527 L/min asked for | T1 (SR-41): both spools below their levers, neither stops |
+| `hoist_and_slew_heavy` | hoisting 60 t and slewing together, from 1000 rpm: 527 L/min asked for, released together | T1 (SR-41): both spools below their levers, neither stops; RS1, RS2 (SR-42) as in `hoist_step_heavy`, for both spools |
 | `all_four_heavy` | all four movements with 30 t, from 1000 rpm: 587 L/min asked for | F1 (SR-41): the four share the pump, none stops |
-| `hoist_step_heavy` | a hoist lever step to 100 % with 60 t at 1000 rpm | P1: the lever's full flow within 8 s; Z1, Z2 (SR-40): the ramp and the anti-stall hold engine A through the turbocharger's lag |
+| `hoist_step_heavy` | a hoist lever step to 100 % with 60 t at 1000 rpm, released at 16 s | P1: the lever's full flow within 8 s; Z1, Z2 (SR-40): the ramp and the anti-stall hold engine A through the turbocharger's lag; RS1 (SR-42, v1.0): engine A at or below 2200 rpm after the release, 100 rpm under the controller's overspeed fault; RS2: the released spool at 0 within the ease-down plus 100 ms |
 | `luff_down_overload` | luffing down with 20 t into overload, then 2 t more | L1 (SR-38): luffing down stopped at 100 %; L2: hoisting up, luffing down, telescoping out stay cut at 110 %; L3: luffing up stays allowed |
 | `tele_out_overload` | telescoping out with 18 t into overload, then 2 t more | E1, E2 (SR-38): telescoping out stopped, and stays cut; E3: telescoping in stays allowed |
 | `hoist_over_chart` | 30 t on the ground below a 30 m boom that allows 23.6 t, hoisted | O1 (SR-38): at 127 % hoisting up, luffing down and telescoping out are cut; O2: hoisting down stays allowed |
 
-CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades five broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), and no speed with flow (M1–M3).
+CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades seven broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), no speed with flow (M1–M3), and since v1.0 a release that falls at once (CR1, at Level 2) and one that never falls (Z3, RS2, CR2).
 
 ### The crane at Level 2
 
 `open-crank-l2-run --machine crane` and `open-crank-hil --machine crane`: engine A is the Level 2 plant, run by the claiming reference ECU (`oc-stm32g4-ecu-claim` on the board), engine B runs as Level 1 runs it, and the crane's plant sits on engine A. The Level 2 table keeps its observables, so SR-38, SR-39 and SR-41 are graded at Level 1 (in memory and on `vcan`), where the crane's table is. v0.8's lever steps cannot grade the crane: they move the hoist lever (OC_OPERATOR), which the controller in crane mode does not read.
 
-The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_slew_heavy` from `scenarios/crane/`, with three more seconds after the release. CTest runs them in memory (`l2_accept_crane_<name>`), `tools/accept_vcan.sh` with `open-crank-mc --claim --crane` as its own process, and `tools/board/hilrun.py --machine crane` on the board.
+The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_slew_heavy` from `scenarios/crane/`, with three more seconds after the release. CTest runs them in memory (`l2_accept_crane_<name>`), `tools/accept_vcan.sh` with `open-crank-mc --claim --crane` as its own process, and `tools/board/hilrun.py --machine crane` on the board, with the controller as its own process (`--mc`) or, from v1.0, on the Level 1 board (`--mc-board`).
 
 | Criterion | Window | Condition | Why |
 |---|---|---|---|
@@ -341,6 +341,8 @@ The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_sl
 | CZ2 | from the step | `ecu_rpm >= 600` | SR-40: engine A at or above `rpm_min` |
 | CS1 | from 2.5 s after the step to the release | `speed_request_rpm >= 1899` | speed with flow: 1900 rpm while the levers ask for more than 1000 rpm gives (500 rpm/s from 1000) |
 | CP1 | from 8 s after the step to the release | `pump_cmd_pct >= 98.5` (hoist), `>= 99.5` (hoist and slew) | the hoist's full flow (99.1 % of the pump at 1900 rpm); with the slew the levers ask for more than the pump gives, so all of it |
+| CR1 | from the release | `ecu_rpm <= 2200` | SR-42 (v1.0, F-102): engine A's EEC1 at or below 2200 rpm after releasing 60 t from 1900 rpm. v0.9 reached 2277–2280 rpm in memory and 2241–2247 rpm on the board |
+| CR2 | from 1.1 s after the release | `pump_cmd_pct <= 0.05` | SR-42: the pump at 0 within the ease-down plus 100 ms (the spools are graded at Level 1) |
 
 ## Level 2: the engine ECU (v0.4)
 

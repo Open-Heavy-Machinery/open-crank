@@ -542,6 +542,7 @@ Conventions:
 | D18 | Machine-independent runtime in open-tick, pinned as a git submodule | Keep it here; CMake `FetchContent`; a sibling checkout | A second application needs the same time, scenarios and bridges (the split D10 waited for). A submodule pins the exact commit, so a commit of open-crank always means the same build |
 | D19 | Traces compared byte for byte against the base branch in CI | Trust that refactors are refactors | Moving code must not move behaviour; a pull request that changes behaviour on purpose says so with the `behaviour-change` label |
 | D20 | The plant interface is a tag and a union (`OcEngine`), dispatched by one `switch` per call (`engine.c`) | A table of function pointers per kind (the first slice's hooks) with the state behind a `void *` | The bench holds its engines by value, without allocation, so it must know every kind's state to store it: a new kind changes `engine.h` whatever the dispatch. With a tag, `-Wswitch` names every call that misses the new kind, and tests and traces read each kind's state by name |
+| D21 | The API is the units' headers and call pattern, versioned with SemVer from 1.0.0 and checked against a committed snapshot (`docs/api.md`, `tools/check_api.py`, `api/v1.0.0.txt`); the contexts stay plain structs whose fields are not contract | Opaque handles with accessor functions; no declared API | A unit is stored statically by the platform, so its context's size must be visible: opaque handles need a heap or a size constant per unit, and both are in the way on a microcontroller. Documenting the fields as storage, and checking only what is declared, keeps static allocation while a minor version can still change them. A snapshot diff catches a removal or a changed signature before a release does |
 
 ## 8. Migration map from the earlier trees
 
@@ -567,7 +568,7 @@ The migration itself is recorded in [ROADMAP.md](ROADMAP.md), section "v0.1".
 - **Protocol abstraction.** v0.6 separated it only as far as the vessel needs: each kind of engine owns its frames, and the bench routes order frames and network management (§4.6, item 5). No general protocol layer.
 - **Level 2 signal layer.** The crank angle, the captured fuel, the in-memory loop and the hard-run runner exist (`sim/l2`, §4.1, §4.7); the analog sensors are *(planned)*.
 - **RTS/CTS transport.** After v0.3.1.
-- **Smarter reference controller.** v0.8 added anti-stall and a power cap, and v0.9 flow sharing and a load moment limiter. A control law on the engine's reported torque is v1.0's decision (F-99).
+- **Smarter reference controller.** v0.8 added anti-stall and a power cap, v0.9 flow sharing and a load moment limiter, and v1.0 eases the pump down at a release (F-102). Both engine ECUs now report torque with J1939's meaning (F-99), but the controller's laws still use speed: a law on the reported torque, and a governor that knows the Level 2 loop's delay (F-101), stay deferred.
 - **YAML profiles.** When added, they load in `sim/` only. `portable/` never reads files.
 - **FMI/FMU export.** Attractive for interoperability; revisit once the plant interface has settled.
 - **Aftertreatment, detailed thermal model.** Large modelling effort that does not exercise the skills the project exists for (control loops, protocol, timing). Backlog.

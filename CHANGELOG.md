@@ -10,6 +10,8 @@ All notable changes to this project. The project is pre-alpha; nothing here is a
 
 - **The API** (docs/api.md): the contract open-crank keeps from 1.0.0, the codec headers and the call pattern of the four reference units. `opencrank/version.h`; `install` rules for `portable/`; `examples/api_consumer`, built only against the installed headers; `tools/check_api.py` against the snapshot `api/v1.0.0.txt`. `PC_STEP_MAX_FRAMES` for the propulsion controller, as the other units have.
 - **SR-42, a release eases the load off the engine** (F-102): on `crane`, a lever moving towards 0 is followed down at 100 %/s.
+- **Two NUCLEO-G431KBs on one bench** (F-105): every tool in `tools/board/` picks its board by ST-LINK serial (`--serial`, `OC_STLINK_SERIAL`; `hilrun.py --l1-serial`, `--l2-serial`) and refuses to run with two connected and none named; CTest `board_select` checks it against a fake sysfs. `hilrun.py --mc-board` runs Level 2 with the controller on the Level 1 board.
+- **`oc-stm32g4-demo-crane`**, the claiming controller in crane mode, and in every controller build a 16-frame software transmit queue in front of the FDCAN's three buffers, with one line a second on the ST-LINK's virtual COM port (frames sent, the queue's high-water mark, drops, `mc_step`'s worst cycles).
 
 ### Changed
 

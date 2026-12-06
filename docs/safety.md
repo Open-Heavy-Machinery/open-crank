@@ -329,7 +329,7 @@ Until v0.8 no scenario drove the engine into a stall under control. Then a run o
 On a hoist lever step from 0 to 100 % with up to 300 bar on the hook, at any governed speed, the controller limits the pump so that the engine's speed in EEC1 stays at or above `rpm_min`, 600 rpm (the controller's `running_rpm`), and the controller does not enter FAULT. The lever's flow is delivered within 8 s. It does so in four ways:
 
 - **Work speed:** while the lever asks for flow, the speed request is at least `work_rpm`, 1000 rpm.
-- **Ramp:** the pump command rises at most `pump_rate_pct_per_s`, 50 %/s; it falls at once.
+- **Ramp:** the pump command rises at most `pump_rate_pct_per_s`, 50 %/s; it falls at once (on `crane`, a released lever eases down first: SR-42).
 - **Anti-stall:** when the request exceeds EEC1's speed by more than `as_on_rpm` (120 rpm) with the pump commanded, the pump limit falls at 300 %/s towards 20 %. Below `as_off_rpm` (40 rpm) it recovers at 20 %/s.
 - **Power cap:** the limit never exceeds the engine's full-load torque at its speed over the pump's torque at full displacement and relief pressure. With the `d936la6` and the hoist pump it is above 100 % at every speed from 600 rpm, so it never binds on `single`.
 
