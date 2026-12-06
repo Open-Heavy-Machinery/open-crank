@@ -6,7 +6,8 @@ The reference controller is [`portable/machine_ctrl`](../portable/machine_ctrl),
 
 1. **Once, at start:** `mc_init(&mc, &MC_DEFAULT_PARAMS);`. `McCtx` is plain storage, one per controller.
 2. **For every CAN frame received:** fill a `J1939Frame` (`id` is the 29-bit identifier with no flag bits, `dlc` is 0 to 8, `data` holds 8 bytes) and call `mc_handle_frame(&mc, &f, now_ms)`. Pass only extended (29-bit) data frames. The controller ignores the frames it does not use.
-3. **Every 10 ms:** `n = mc_step(&mc, now_ms, out, cap)`, then send the `n` frames written to `out`. It returns at most three: TSC1 and OC_PUMP_CMD every step, and the controller's own DM1 once a second. Give it a `cap` of at least 3. With less room nothing is lost from TSC1 and OC_PUMP_CMD, and the DM1 waits for a step with room. The transmit queue must take three frames per step: the STM32G4's FDCAN has three transmit buffers, emptied well within a 10 ms step at 250 kbit/s.
+3. **Every 10 ms:** `n = mc_step(&mc, now_ms, out, cap)`, then send the `n` frames written to `out`. It returns at most `MC_STEP_MAX_FRAMES` (5), in this order: with address claiming the J1939-81 frames due, TSC1 and OC_PUMP_CMD every step, OC_CRANE_VALVES on the crane, and the controller's own DM1 once a second. Give it a `cap` of `MC_STEP_MAX_FRAMES` and nothing is dropped; with less room the step's last frames are not written (a DM1 waits for a step with room). The transmit path must take a whole step: the STM32G4's FDCAN has three transmit buffers, fewer than a crane step's frames, so the reference firmware puts a software queue of 16 frames in front of them and drains it every pass of its main loop. At 250 kbit/s five frames take about 2.5 ms of a 10 ms step.
+5. **Which promises it keeps, and which version:** [api.md](api.md) is the contract from 1.0.0; `opencrank/version.h` says which version a build has.
 4. **Time:** `now_ms` is a millisecond counter that the platform keeps, as a `uint32_t` that only goes up; the controller copes with its wrap-around. Use the same counter in both calls.
 
 ## Rules
@@ -17,6 +18,12 @@ The reference controller is [`portable/machine_ctrl`](../portable/machine_ctrl),
 - **Resources.** No heap. `float` arithmetic, so a single-precision FPU helps. From the C library it needs only `memcpy`, `memmove`, `memset` and `memcmp`. Its worst-case stack, from the call graph, is in the [STM32G4 README](../platforms/stm32g4/README.md#stack-usage-of-the-controller).
 - **Bus-off** is the platform's job: the controller does not see the CAN controller. The STM32G4 demo does not recover from bus-off yet.
 - **After a reset** the controller starts waiting for the engine and takes control only once the engine reports it is running.
+
+## The two-board bench (v1.0)
+
+From v1.0 the reference bench runs both levels on boards: a NUCLEO-G431KB as the engine ECU (Level 2, `oc-stm32g4-ecu` or `oc-stm32g4-ecu-claim`, turned by the Tang Nano 20K) and a second NUCLEO-G431KB as the machine controller (Level 1, `oc-stm32g4-demo`, `-demo-claim` or `-demo-crane`), each with its own MCP2562FD on the same CAN bus, with the PC's adapter. Each board's transceiver is wired to its NUCLEO as the [Hardware](../platforms/stm32g4/README.md#hardware) section says, and both join the same CANH and CANL. The bus keeps exactly one 120 Ω terminator at each of its two ends, whichever nodes sit there: about 60 Ω between CANH and CANL with everything unpowered, as with one board.
+
+The two boards are the same part, and only their ST-LINK's serial number tells them apart. Every tool in `tools/board/` takes the board's serial (`--serial`, `OC_STLINK_SERIAL`, or `hilrun.py`'s `--l2-serial` and `--l1-serial`) and refuses to run with two ST-LINKs connected and none named (F-105). `tools/board/hilrun.py --mc-board` runs Level 2's scenarios with the controller on the Level 1 board; the runs are in [docs/measurements](measurements/).
 
 ## Checking a port
 

@@ -1,0 +1,26 @@
+94 whole seconds, 62712 frames, 667.1 frames/s, 138.6 bits per frame (stuffing included)
+bus load at 250000 bit/s: mean 37.0 % (37.8 % with the intermission); largest second 37.1 % (37.9 %, 668 frames)
+  0C000027     4702     50.0/s
+  0C000127     4702     50.0/s
+  0C000227     4702     50.0/s
+  0C000327     4702     50.0/s
+  0CF00400     9400    100.0/s
+  0CF00401     9400    100.0/s
+  0CF00402     9400    100.0/s
+  0CF00403     9400    100.0/s
+  0CFF4027        6      0.1/s
+  0CFF4150      940     10.0/s
+  0CFF4250     3760     40.0/s
+  18FECA00       94      1.0/s
+  18FECA01       94      1.0/s
+  18FECA02       94      1.0/s
+  18FECA03       94      1.0/s
+  18FECA27       94      1.0/s
+  18FEEE00       94      1.0/s
+  18FEEE01       94      1.0/s
+  18FEEE02       94      1.0/s
+  18FEEE03       94      1.0/s
+  18FEEF00      188      2.0/s
+  18FEEF01      188      2.0/s
+  18FEEF02      188      2.0/s
+  18FEEF03      188      2.0/s

@@ -5,7 +5,8 @@
  *        against the plant's (flows, load moment), the dead band, speed with
  *        flow, flow sharing, the load moment limiter's cut (SR-38), lost
  *        sensors and levers, the spools outside RUN, OC_CRANE_VALVES after
- *        OC_PUMP_CMD; and in closed loop with the bench, the published speeds
+ *        OC_PUMP_CMD, the ease-down at a release (v1.0, F-102, SR-42); and in
+ *        closed loop with the bench, the published speeds
  *        and the controller's utilisation against the plant's.
  */
 
@@ -192,8 +193,11 @@ static void test_speed_with_flow(void) {
     CHECK_NEAR(h.mc.target_rpm, 1900.0, 0.01);
     h.lever[0] = -60.0f; /* 203.3 + 43.7 = 247.0 L/min: 1372 rpm, 1441 with the 5 % margin */
     h_run(&h, 100U);
-    CHECK_NEAR(h.mc.target_rpm, 1.05f * (h.mc.crane_demand_lpm * 1000.0f) / 180.0f, 0.5);
+    /* from the levers themselves, not the eased ones (v1.0): the request falls from the release, as in v0.9 */
+    CHECK_NEAR(h.mc.target_rpm, 1.05 * ((0.6 * 338.8) + (0.5 * 87.3216)) * 1000.0 / 180.0, 0.5);
     CHECK(h.mc.target_rpm > 1400.0f && h.mc.target_rpm < 1480.0f);
+    CHECK(h.mc.crane_demand_lpm > 260.0f); /* while the hoist's flow is still easing down from 100 % */
+    h_run(&h, 1000U);
     h.lever[0] = 0.0f;
     h.lever[2] = 0.0f;
     h.lever[3] = 100.0f; /* 188.5 L/min: 1047 rpm, 1100 with the margin */
@@ -226,11 +230,14 @@ static void test_flow_sharing(void) {
     h.lever[0] = -100.0f;
     h_run(&h, 500U);
     CHECK(h.mc.crane_flow_lpm > 70.0f && h.mc.crane_flow_lpm < 90.0f);
-    /* and falls at once */
+    /* and falls with the lever, eased at 100 %/s (v1.0, F-102): from 100 to 10 % in 0.9 s */
     h_run(&h, 3000U);
     h.lever[0] = -10.0f;
     h_run(&h, 20U);
+    CHECK(h.mc.crane_flow_lpm > 300.0f);
+    h_run(&h, 900U);
     CHECK_NEAR(h.mc.crane_flow_lpm, 33.88, 0.01);
+    CHECK_NEAR(h.mc.crane_lever_pct[0], -10.0, 0.001); /* down to the lever, not past it */
 }
 
 /* At 100 % the movements that increase the load moment are cut, the others are not; the warning from 90 %. */
@@ -300,6 +307,9 @@ static void test_lost_inputs(void) {
     h.sensors.cylinder_valid = false;
     h.lever[0] = 50.0f;
     h_run(&h, 100U);
+    /* the lowering eases down (allowed at 100 %), hoisting up is cut: never a hoisting spool */
+    CHECK(h.mc.lmb == OC_CRANE_LMB_STOP && h.mc.spool_pct[0] < 0.0f && h.mc.spool_pct[0] > -45.0f);
+    h_run(&h, 500U);
     CHECK(h.mc.lmb == OC_CRANE_LMB_STOP && h.mc.spool_pct[0] == 0.0f);
     h.sensors.cylinder_valid = true;
     h_run(&h, 1000U);
@@ -310,6 +320,52 @@ static void test_lost_inputs(void) {
     CHECK(h.mc.spool_pct[0] > 0.0f);
     h_run(&h, 20U);
     CHECK(h.mc.crane_demand_lpm == 0.0f && h.mc.spool_pct[0] == 0.0f && h.valves.spool_pct[0] == 0.0f);
+}
+
+/* Easing down at a release (v1.0, F-102): a released lever's spool falls at 100 %/s, each spool keeping its
+ * share, and is at 0 within 1 s; a lever reversed eases to 0 first; the speed request falls from the release. */
+/* SR-42 */
+static void test_release_eases(void) {
+    Harness h;
+    h_init(&h);
+    h_to_run(&h);
+    h.lever[0] = -100.0f; /* lowering, never cut */
+    h.lever[3] = 50.0f;
+    h_run(&h, 5000U);
+    const float share = h.mc.spool_pct[0] / h.lever[0];
+    CHECK(share > 0.5f && share <= 1.0f);
+    h.lever[0] = 0.0f;
+    h.lever[3] = 0.0f;
+    h_run(&h, 500U); /* 50 steps of 1 %: half way */
+    CHECK_NEAR(h.mc.crane_lever_pct[0], -50.0, 0.01);
+    CHECK_NEAR(h.mc.crane_lever_pct[3], 0.0, 0.01); /* 50 % is eased out in 0.5 s */
+    CHECK(h.mc.spool_pct[0] < -40.0f && h.valves.spool_pct[0] < -40.0f); /* not at once */
+    CHECK(h.pump.displacement_pct > 10.0f);
+    CHECK(h.mc.target_rpm == g_params.work_rpm); /* the request falls from the release, to the work speed while the pump still turns a movement */
+    h_run(&h, 490U);
+    CHECK(h.mc.spool_pct[0] < 0.0f); /* not before 1 s */
+    h_run(&h, 20U);
+    CHECK(h.mc.spool_pct[0] == 0.0f && h.valves.spool_pct[0] == 0.0f && h.mc.crane_flow_lpm == 0.0f); /* within 1 s */
+    CHECK(h.pump.displacement_pct == 0.0f);
+    /* reversed: down to 0 first at the same rate, never past it, then the new direction at once */
+    h_init(&h);
+    h_to_run(&h);
+    h.lever[3] = 50.5f; /* 50.5 steps of 1 %: the last one ends at 0, not at -0.5 */
+    h_run(&h, 3000U);
+    h.lever[3] = -50.0f;
+    h_run(&h, 250U);
+    CHECK_NEAR(h.mc.crane_lever_pct[3], 25.5, 0.01);
+    CHECK(h.mc.spool_pct[3] > 0.0f);
+    h_run(&h, 260U);
+    CHECK_NEAR(h.mc.crane_lever_pct[3], 0.0, 0.01); /* stopped at 0 */
+    h_run(&h, 10U);
+    CHECK_NEAR(h.mc.crane_lever_pct[3], -50.0, 0.01);
+    /* a rise is not eased in the levers: the flow's ramp limits it */
+    h_init(&h);
+    h_to_run(&h);
+    h.lever[2] = -50.0f;
+    h_run(&h, 10U);
+    CHECK_NEAR(h.mc.crane_lever_pct[2], -50.0, 0.01);
 }
 
 /* The spools are 0 outside RUN, and OC_CRANE_VALVES is the fifth frame, after OC_PUMP_CMD. */
@@ -332,9 +388,18 @@ static void test_frames_and_states(void) {
     /* the engine lost: FAULT, the spools at 0 */
     h.engine_follows = false;
     h.engine_rpm = 0.0f;
-    h_run(&h, 1000U);
-    CHECK(h.mc.state == MC_STATE_FAULT);
+    for (int i = 0; i < 300 && h.mc.state != MC_STATE_FAULT; i++) {
+        h_tick(&h);
+    }
+    CHECK(h.mc.state == MC_STATE_FAULT); /* at once, not eased (F-102) */
     CHECK(h.mc.spool_pct[0] == 0.0f && h.valves.spool_pct[0] == 0.0f && h.mc.crane_flow_lpm == 0.0f);
+    /* nothing eases down out of FAULT: released meanwhile, the lever moves nothing once back in RUN */
+    h.lever[0] = 0.0f;
+    h.engine_follows = true;
+    h.engine_rpm = 750.0f;
+    mc_clear_fault(&h.mc);
+    h_to_run(&h);
+    CHECK(h.mc.crane_lever_pct[0] == 0.0f && h.mc.spool_pct[0] == 0.0f && h.valves.spool_pct[0] == 0.0f);
     /* without the flag, no crane frame and the crane's frames are not taken */
     McCtx c;
     mc_init(&c, &MC_DEFAULT_PARAMS);
@@ -464,6 +529,7 @@ int main(void) {
     RUN_TEST(test_lmb_cut);
     RUN_TEST(test_lost_inputs);
     RUN_TEST(test_frames_and_states);
+    RUN_TEST(test_release_eases);
     RUN_TEST(test_closed_loop);
     RUN_TEST(test_published_speeds);
     return check_report();

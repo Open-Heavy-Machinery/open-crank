@@ -1,0 +1,9 @@
+# oc-l2-jitter 1; source=open-crank-hil; scenario=scenarios/l2/overspeed.csv; capture_lag_max_steps=29; bitstream_md5=6659c249a3a8c779c0f7bb9cac6e6fa5; commit=a20c8529044a0d711085c95f811550baa4bc464e
+quantity,declared,measured,unit,within
+injections,,249,count,
+soi_err_p50_deg,,0.021419,deg,
+soi_err_p99_deg,0.1,0.032522,deg,yes
+soi_err_max_deg,0.5,0.034038,deg,yes
+width_err_max_us,,,us,
+width_err_max_rel,,,,
+width_err_over_0.3pct_us,1,,us,

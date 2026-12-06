@@ -1,0 +1,5 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,1.000000,85.000000,,,,,,SR-21: every telegraph carries a valid checksum and a counter that moves by one
+G2,PASS,ok,1.000000,85.000000,,,,,,SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)
+L1,PASS,ok,2.300000,85.000000,lever_rpm=100,2.000000,measured,100,,the order follows the lever through the heavy running
+F1,PASS,ok,0.000000,85.000000,,,,,,no fault of its own

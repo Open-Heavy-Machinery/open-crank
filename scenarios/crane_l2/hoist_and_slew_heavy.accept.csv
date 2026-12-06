@@ -10,3 +10,5 @@ CZ1,start=1+4000ms,end,0,mc_fault == 0,SR-40: controller: never in FAULT (its DM
 CZ2,crane.hoist=100,end,0,ecu_rpm >= 600,SR-40: controller: engine A (its EEC1) stays at or above rpm_min (600 rpm) through the step and the release
 CS1,crane.hoist=100+2500ms,crane.hoist=0-10ms,0,speed_request_rpm >= 1899,controller: speed with flow: its TSC1 asks for 1900 rpm while the levers ask for more flow than 1000 rpm gives (500 rpm/s from 1000)
 CP1,crane.hoist=100+8000ms,crane.hoist=0-10ms,0,pump_cmd_pct >= 99.5,controller: hoisting and slewing ask for 527 L/min, more than the pump gives: the pump at full displacement within 8 s of the step (the sharing itself is graded at Level 1, scenarios/crane/)
+CR1,crane.hoist=0,end,0,ecu_rpm <= 2200,SR-42: controller: at the release of 60 t from 1900 rpm engine A (its EEC1) stays at or below 2200 rpm, 100 rpm under the overspeed fault (F-102)
+CR2,crane.hoist=0+1100ms,end,0,pump_cmd_pct <= 0.05,SR-42: controller: with every lever released the pump is at 0 within the ease-down (1 s) plus 100 ms (the spools are graded at Level 1)

@@ -1,4 +1,4 @@
-# STM32G4 reference board (v0.2; the engine ECU since v0.4)
+# STM32G4 reference board (v0.2; the engine ECU since v0.4; two boards since v1.0)
 
 ## What this is
 
@@ -54,6 +54,8 @@ tools/board/reset.sh          # resets the board, as the reset button does
 - `setup.sh` installs `openocd`, `can-utils`, `cmake` and a host compiler with `apt` (it asks first), and the pinned Arm GNU Toolchain 14.2.rel1 into `~/.cache/open-crank` without `sudo` ([`tools/board/arm_toolchain.sh`](../../tools/board/arm_toolchain.sh), SHA-256 checked). It reports, and never changes, group membership (`plugdev`, `dialout`) and whether an ST-LINK and a USB-CAN adapter are plugged in. `--check` installs nothing.
 - `flash.sh echo` programs the round-trip echo instead. `--no-build` programs what is already built.
 - `flash.sh demo-claim` (v0.5) programs `oc-stm32g4-demo-claim`, the reference controller built with `OC_MC_ADDRESS_CLAIMING`. It claims `0x27` and follows its engine by NAME (J1939-81), as the two-engine machines (`twin`, `mixed`, …) expect. `oc-stm32g4-demo` does not claim, as the machine `single` expects.
+- `flash.sh demo-crane` (v1.0) programs `oc-stm32g4-demo-crane`, the claiming controller in crane mode (`McParams.crane`): the Level 1 board of [the two-board bench](#two-boards-on-one-bench-v10).
+- `--serial <ST-LINK serial>` (or `OC_STLINK_SERIAL`) names the board, for `flash.sh`, `reset.sh` and every other tool here. With one ST-LINK connected it may be left out; with two, the tools refuse to run without it (F-105).
 - `flash.sh propulsion` (v0.6) programs `oc-stm32g4-propulsion`, the reference propulsion controller (`portable/propulsion_ctrl`) for the machine `vessel`: it follows the bridge lever (OC_ME_BRIDGE) and sends OC_ME_TELEGRAPH to the two-stroke engine.
 - `flash.sh pms` (v0.7) programs `oc-stm32g4-pms`, the reference power management system (`portable/pms_ctrl`) for the machine `power`: it sends TSC1 to the four generator sets (two per 10 ms step, each set every 20 ms) and OC_EP_BREAKER to the switchboard. `pms_step` returns up to four frames and the FDCAN has three transmit buffers, so the frames wait in a queue of the firmware's own (eight frames) and go into the buffers as they free, in order; the loop never blocks. The firmware counts the queue's deepest point (`tx_queue_max`), frames lost because it was full (`tx_dropped`) and frames the FDCAN lost because RX FIFO 0 was full (`rx_fifo_lost`).
 - Programming and reset go through the Nucleo's on-board ST-LINK with OpenOCD (`interface/stlink.cfg`, `target/stm32g4x.cfg`); the reset is a system reset over SWD, no wire to add.
@@ -209,6 +211,32 @@ Only the *Nominal* fields count in Classic mode; leave the *Data* fields as Cube
    A build variable such as `${...}` does not resolve in the maintainer's installation; see the notes.
 4. **Paste [`demo/main_user_code.c`](demo/main_user_code.c)** into the matching `USER CODE` zones of `Core/Src/main.c`: `Includes`, `PV`, `0`, `2` and `WHILE`. The `WHILE` zone opens the `while (1)` loop; its closing brace is the generated one after `USER CODE BEGIN 3`.
 
+## Two boards on one bench (v1.0)
+
+From v1.0 the reference bench has two NUCLEO-G431KBs on the same CAN bus, each with its own MCP2562FD wired as in [Hardware](#hardware): the **Level 2 board** runs the engine ECU (`ecu`, `ecu-claim`), turned by the Tang Nano 20K as [WIRING-L2.md](WIRING-L2.md) says, and the **Level 1 board** runs the machine controller (`demo`, `demo-claim`, `demo-crane`) or, for `vessel` and `power`, `propulsion` and `pms`. The bus keeps one 120 Ω terminator at each of its two ends. How the two levels meet is in [docs/porting.md, "The two-board bench"](../../docs/porting.md#the-two-board-bench-v10).
+
+The two boards are the same part: only the ST-LINK's serial number tells them apart, and OpenOCD would otherwise program whichever it finds first. List them, then name one in every command:
+
+```sh
+for d in /sys/bus/usb/devices/*; do [ "$(cat $d/idVendor 2>/dev/null)" = 0483 ] && cat $d/serial; done
+tools/board/flash.sh demo-crane --serial <Level 1 serial>
+tools/board/flash.sh ecu-claim --serial <Level 2 serial>
+tools/board/hilrun.py --mc-board --machine crane --l1-serial <Level 1 serial> --l2-serial <Level 2 serial> \
+    --hil build/open-crank-hil --bitstream <open-tick>/build-gateware/bridge.fs
+```
+
+`hilrun.py --mc-board` programs the controller build that matches the machine into the Level 1 board, resets both boards before each run, and keeps both boards' serial lines. `tools/board/test_select.sh` (CTest `board_select`) checks the choice and the refusal against a fake sysfs.
+
+**The controller's serial lines (v1.0, CMake build only).** `oc-stm32g4-demo` and its variants print on the ST-LINK's virtual COM port (USART2 on PA2, 115200 8N1) a header and one row a second:
+
+```
+# oc-stm32g4-demo start; build=crane; reset=other
+ms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max
+1005,0,0,101,228,4,0,11859
+```
+
+`state` and `fault` are `McState` and `McFault`, `rx_frames` the frames received, `tx_sent` the frames handed to the FDCAN, `txq_max` the software transmit queue's deepest point, `tx_dropped` the frames that found it full, and `mc_step_cycles_max` the worst `mc_step()` in CPU cycles at 170 MHz. The queue (16 frames) sits in front of the FDCAN's three transmit buffers, because a crane step returns up to five frames (`MC_STEP_MAX_FRAMES`); it is drained every pass of the main loop and never blocks. `demo/main_user_code.c` (CubeIDE) has neither the queue nor these lines yet, as it has no watchdog. It builds the controller for `single` only, whose steps fit in the three buffers.
+
 ## Running the demo
 
 ```sh
@@ -307,7 +335,7 @@ On top of it comes the exception frame: 32 bytes, or 104 with the floating-point
 
 The reference firmware runs the independent watchdog (`board/watchdog.c`, IWDG, 100 ms, register level, no HAL module), kicked once per 10 ms control period. At start-up it reads the reset cause and then clears the reset flags (`RCC->CSR |= RCC_CSR_RMVF`), so that a later reset of another kind is not taken for a watchdog one. After a watchdog reset the controller starts in FAULT (`mc_init_after_watchdog`, docs/safety.md SR-11); after any other reset, in WAIT_ENGINE. While a debugger halts the core, the watchdog stops (`DBG_IWDG_STOP`).
 
-`tools/board/watchdog_check.sh [--iface can0] [--out DIR]` tests it on the bus, in about 30 s:
+`tools/board/watchdog_check.sh [--iface can0] [--out DIR] [--serial SERIAL]` tests it on the bus, in about 30 s:
 - it programs `oc-stm32g4-demo-hangtest`. This build exists only for the test: it is the demo compiled with `OC_WDG_HANG_TEST`, which stops the control loop when the bench sends the test frame `0x18FF2DFC` (signal `test.dut_hang`). CI fails if the reference firmware contains the hang (`oc_test_hang`);
 - it plays `scenarios/board/watchdog_reset.csv`;
 - whatever happens, it programs the reference controller back.

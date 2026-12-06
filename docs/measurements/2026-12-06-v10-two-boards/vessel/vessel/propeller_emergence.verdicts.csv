@@ -1,0 +1,6 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+G1,PASS,ok,1.000000,100.000000,,,,,,SR-21: every telegraph carries a valid checksum and a counter that moves by one
+G2,PASS,ok,1.000000,100.000000,,,,,,SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)
+L1,PASS,ok,2.300000,75.000000,lever_rpm=127,2.000000,measured,100,,the order follows the lever (full ahead)
+E1,PASS,ok,80.000000,100.000000,prop.emergence=1,75.000000,measured,470,,SR-23: stop after the engine's overspeed shutdown although the lever stays at full ahead
+E2,PASS,ok,81.000000,100.000000,prop.emergence=1,75.000000,measured,970,,SR-25: the controller reports the engine's shutdown as its own fault (SPN 520224 + 2)

@@ -36,6 +36,15 @@ engine A (open-crank-hil --machine). The NUCLEO gets oc-stm32g4-ecu-claim:
 with two engines on the segment the ECU claims its address (J1939-81), and
 with --mc the controller runs with --claim (and --crane for crane).
 
+With --mc-board (v1.0), the machine controller is the Level 1 board, a second
+NUCLEO-G431KB on the bus running oc-stm32g4-demo (oc-stm32g4-demo-claim with
+--machine, oc-stm32g4-demo-crane for crane): no open-crank-mc is started,
+open-crank-hil gets --external-mc as with --mc, candump logs the bus, and the
+Level 1 board is reset before each run and its USART2 lines kept as well. The two boards are the same part and
+only their ST-LINK serial tells them apart (F-105): with two ST-LINKs
+connected, --l2-serial (the ECU's board) is required, and --l1-serial with
+--mc-board.
+
 scenarios/l2/crank_tooth_lost is left out: it removes crank teeth in the
 in-memory edge model, and the bridge has no such fault.
 
@@ -43,12 +52,14 @@ Usage:
   tools/board/hilrun.py --hil build/open-crank-hil \\
       --bitstream <open-tick>/build-gateware/bridge.fs [--scenarios a,b,...]
       [--bridge-fidelity external/open-tick/gateware/tang_nano_20k/fidelity.csv]
-      [--iface can0] [--no-flash] [--mc build/open-crank-mc] [--machine crane] [--out DIR]
+      [--iface can0] [--no-flash] [--mc build/open-crank-mc | --mc-board] [--machine crane]
+      [--l2-serial SERIAL] [--l1-serial SERIAL] [--out DIR]
 
 Needs openFPGALoader on PATH (open-tick: eval "$(tools/fpga_toolchain.sh)"),
 the CAN interface up, and the tools of tools/board/setup.sh. Python standard
 library only. Exit 0 every scenario passed, 1 one did not, 2 the bench is not
-ready. The NUCLEO is left running oc-stm32g4-ecu (oc-stm32g4-ecu-claim with --machine).
+ready. The NUCLEO is left running oc-stm32g4-ecu (oc-stm32g4-ecu-claim with --machine),
+and with --mc-board the Level 1 board its controller build.
 """
 import argparse
 import glob
@@ -64,6 +75,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.dont_write_bytecode = True  # no __pycache__ next to the tools
 sys.path.insert(0, HERE)
 from wirecheck import SerialLines, one, run  # noqa: E402
+import stlink  # noqa: E402
 
 NOT_ON_THE_BOARD = {"crank_tooth_lost"}  # a fault of the in-memory edge model only
 
@@ -148,6 +160,9 @@ def main():
     ap.add_argument("--no-flash", action="store_true", help="the NUCLEO already runs oc-stm32g4-ecu")
     ap.add_argument("--mc", help="open-crank-mc: the machine controller as its own process on the interface (v0.8)")
     ap.add_argument("--mc-address", type=lambda x: int(x, 0), default=0x27, help="its source address (default 0x27)")
+    ap.add_argument("--mc-board", action="store_true", help="the machine controller is the Level 1 board on the bus (v1.0)")
+    ap.add_argument("--l2-serial", help="the ST-LINK serial of the Level 2 board (the ECU); needed with two connected (F-105)")
+    ap.add_argument("--l1-serial", help="the ST-LINK serial of the Level 1 board (the controller), with --mc-board")
     ap.add_argument("--machine", help="a machine with a second engine (twin, mixed, crane; v0.9): the board runs oc-stm32g4-ecu-claim")
     ap.add_argument("--out", default="hilrun-out")
     a = ap.parse_args()
@@ -155,6 +170,9 @@ def main():
     mc_args = (["--claim"] + (["--crane"] if a.machine == "crane" else [])) if a.machine else []
     if not os.access(a.hil, os.X_OK) or not os.path.isfile(a.bitstream) or not os.path.isfile(a.bridge_fidelity):
         print("hilrun: --hil must be an executable, --bitstream and --bridge-fidelity files", file=sys.stderr)
+        return 2
+    if a.mc and a.mc_board:
+        print("hilrun: --mc and --mc-board are two different controllers: give one", file=sys.stderr)
         return 2
     if a.mc and not os.access(a.mc, os.X_OK):
         print("hilrun: --mc must be an executable", file=sys.stderr)
@@ -176,7 +194,19 @@ def main():
             print(f"hilrun: no scenario {rel(n)}", file=sys.stderr)
             return 2
     os.makedirs(a.out, exist_ok=True)
-    vcp = one("/dev/serial/by-id/*STLINK*-if02", "ST-LINK virtual COM port")
+    try:
+        l2_serial = stlink.select(a.l2_serial or os.environ.get("OC_STLINK_SERIAL"), "the Level 2 board (--l2-serial)")
+        l1_serial = stlink.select(a.l1_serial, "the Level 1 board (--l1-serial)") if a.mc_board else None
+        if l1_serial == l2_serial:
+            raise SystemExit("--l1-serial and --l2-serial name the same board")
+        vcp = stlink.vcp(l2_serial)
+        l1_vcp = stlink.vcp(l1_serial) if l1_serial else None
+    except SystemExit as e:
+        print(f"hilrun: {e}", file=sys.stderr)
+        return 2
+    # the controller claims its address when the ECU does (--machine), and runs crane mode on crane
+    mc_firmware = {"crane": "demo-crane", None: "demo"}.get(a.machine, "demo-claim")
+    external = a.mc or a.mc_board
     tang = one("/dev/serial/by-id/usb-SIPEED_USB_Debugger_*-if01-port0", "Tang Nano 20K UART")
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
     bmd5 = md5(a.bitstream)
@@ -187,19 +217,29 @@ def main():
         f.write(f"commit={commit}\nbitstream_md5={bmd5}\nbridge_fidelity_md5={md5(a.bridge_fidelity)}\n"
                 f"tang_usb={usb}\nusb_path={port} hubs_between_root_and_bl616={hubs}\n"
                 f"host={os.uname().nodename}\niface={a.iface}\nscenarios={','.join(names)}\n"
-                f"controller={'open-crank-mc on ' + a.iface + ' (external)' if a.mc else 'in the loop'}\n"
-                f"machine={a.machine or 'single'}\nfirmware=oc-stm32g4-{firmware}\n")
+                f"controller={'open-crank-mc on ' + a.iface + ' (external)' if a.mc else ('the Level 1 board, oc-stm32g4-' + mc_firmware + ', on ' + a.iface) if a.mc_board else 'in the loop'}\n"
+                f"machine={a.machine or 'single'}\nfirmware=oc-stm32g4-{firmware}\n"
+                f"l2_stlink={l2_serial}\n" + (f"l1_stlink={l1_serial}\n" if l1_serial else ""))
 
     if not a.no_flash:
-        run([os.path.join(HERE, "flash.sh"), firmware], "build and program oc-stm32g4-" + firmware)
+        run([os.path.join(HERE, "flash.sh"), firmware], "build and program oc-stm32g4-" + firmware, env=stlink.env(l2_serial))
+        if a.mc_board:
+            run([os.path.join(HERE, "flash.sh"), mc_firmware],
+                "program oc-stm32g4-" + mc_firmware + " into the Level 1 board", env=stlink.env(l1_serial))
     reader = SerialLines(vcp)
     reader.start()
+    l1_reader = SerialLines(l1_vcp) if l1_vcp else None
+    if l1_reader:
+        l1_reader.start()
     results = []
     for name in names:
         for attempt in (1, 2):
             tag = name.replace("/", "_") if attempt == 1 else name.replace("/", "_") + ".attempt2"
             load_bridge(a.bitstream)
-            run([os.path.join(HERE, "reset.sh")], "reset the NUCLEO: the ECU starts from rest")
+            run([os.path.join(HERE, "reset.sh")], "reset the NUCLEO: the ECU starts from rest", env=stlink.env(l2_serial))
+            if a.mc_board:
+                run([os.path.join(HERE, "reset.sh")], "reset the Level 1 board: the controller starts from INIT",
+                    env=stlink.env(l1_serial))
             time.sleep(1.0)
             print(f"== {name} (attempt {attempt})", flush=True)
             o = os.path.join(os.path.abspath(a.out), tag)
@@ -213,12 +253,15 @@ def main():
             if a.machine:
                 cmd += ["--machine", a.machine]
             side = []
-            if a.mc:
+            if external:
                 cmd.append("--external-mc")
                 dump = open(o + ".candump.log", "w")
+                side = [subprocess.Popen(["candump", "-L", a.iface], stdout=dump, stderr=subprocess.STDOUT)]
+            if a.mc:
                 mclog = open(o + ".mc.log", "w")
-                side = [subprocess.Popen(["candump", "-L", a.iface], stdout=dump, stderr=subprocess.STDOUT),
-                        subprocess.Popen([os.path.abspath(a.mc), a.iface] + mc_args, stdout=mclog, stderr=subprocess.STDOUT)]
+                side.append(subprocess.Popen([os.path.abspath(a.mc), a.iface] + mc_args, stdout=mclog,
+                                             stderr=subprocess.STDOUT))
+            if external:
                 time.sleep(0.5)  # the controller is up and sending before the plant starts
             t0 = time.monotonic()
             r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=ROOT)
@@ -227,8 +270,9 @@ def main():
             for p in reversed(side):
                 p.terminate()
                 p.wait()
-            if a.mc:
+            if external:
                 dump.close()
+            if a.mc:
                 mclog.close()
             with open(o + ".txt", "w") as f:
                 f.write(r.stdout)
@@ -236,12 +280,17 @@ def main():
                 for t, x in reader.lines:
                     if t0 <= t <= t1 + 0.3:
                         f.write(f"{t - t0:.3f} {x}\n")
+            if l1_reader:
+                with open(o + ".l1.usart2.log", "w") as f:
+                    for t, x in l1_reader.lines:
+                        if t0 - 1.5 <= t <= t1 + 0.3:  # from its reset, before the plant starts
+                            f.write(f"{t - t0:.3f} {x}\n")
             print(r.stdout, end="", flush=True)
             if r.returncode != 3:
                 break
             print("   the hard run was not ok (exit 3); " + ("retrying once" if attempt == 1 else "giving up"), flush=True)
         crit = re.findall(r"^(PASS|FAIL)  ", r.stdout, re.M)
-        per = sorted(tsc1_periods(o + ".candump.log", a.mc_address, 0x00)) if a.mc else []
+        per = sorted(tsc1_periods(o + ".candump.log", a.mc_address, 0x00)) if external else []
         results.append({
             "name": name, "rc": r.returncode, "attempt": attempt,
             "hard": field(r"hard run (\w+):", r.stdout, str, "?"),
@@ -255,11 +304,13 @@ def main():
             "rtt": budget_row(o + ".budget.csv", "rtt_p99_ns"),
             "tsc1": (len(per), pct(per, 0.50), pct(per, 0.99), per[-1]) if per else None,
         })
-    reader.stop = True
-    reader.join()
+    for rd in (reader, l1_reader):
+        if rd:
+            rd.stop = True
+            rd.join()
 
     lines = ["scenario | criteria | hard run | injections | misplaced | first injection | capture lag max | "
-             "start of injection p99 / max | round trip p99" + (" | TSC1 period p50 / p99 / max (n)" if a.mc else "")]
+             "start of injection p99 / max | round trip p99" + (" | TSC1 period p50 / p99 / max (n)" if external else "")]
     for x in results:
         p99 = f"{x['p99']:.4f}" if x["p99"] is not None else "-"
         mx = f"{x['max']:.4f}" if x["max"] is not None else "-"
@@ -268,10 +319,11 @@ def main():
         lines.append(f"{x['name']} | {x['pass']} of {x['n']} | {x['hard']}{retry} | {x['inj']} | {x['misplaced']} | "
                      f"{x['first_rev']:.2f} rev | {x['lag']} steps | {p99} / {mx} deg | {rtt}"
                      + ((f" | {x['tsc1'][1] * 1e3:.2f} / {x['tsc1'][2] * 1e3:.2f} / {x['tsc1'][3] * 1e3:.2f} ms"
-                         f" ({x['tsc1'][0]})" if x["tsc1"] else " | -") if a.mc else ""))
+                         f" ({x['tsc1'][0]})" if x["tsc1"] else " | -") if external else ""))
     failed = [x["name"] for x in results if x["rc"] != 0]
     lines.append("hilrun: " + ("every scenario passed" if not failed else f"FAILED: {', '.join(failed)}"))
-    lines.append("the NUCLEO runs oc-stm32g4-" + firmware)
+    lines.append("the NUCLEO runs oc-stm32g4-" + firmware
+                 + (f"; the Level 1 board oc-stm32g4-{mc_firmware}" if a.mc_board else ""))
     with open(os.path.join(a.out, "summary.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print()

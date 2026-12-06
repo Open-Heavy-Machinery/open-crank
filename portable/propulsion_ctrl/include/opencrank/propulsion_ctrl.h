@@ -29,6 +29,11 @@
  * PC_DM1_PERIOD_MS from the first pc_step(): in FAULT the red stop lamp and
  * one DTC, SPN PC_DM1_SPN_BASE + the PcFault number, FMI 31, occurrence
  * count 1; outside FAULT every lamp off and no DTC. Always one frame.
+ *
+ * API (docs/api.md): the functions, PC_STEP_MAX_FRAMES, PcParams with
+ * PC_DEFAULT_PARAMS, and the context rules of docs/porting.md are open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
+ * The fields of PcCtx are storage, not contract: never rely on them.
  */
 
 #ifndef OPEN_CRANK_PROPULSION_CTRL_H
@@ -42,6 +47,7 @@
 #include <opencrank/oc_me_msgs.h>
 
 #define PC_TELEGRAPH_PERIOD_MS 100U /**< one OC_ME_TELEGRAPH this often */
+#define PC_STEP_MAX_FRAMES 2U       /**< pc_step() writes at most this many frames (v1.0) */
 #define PC_DM1_PERIOD_MS 1000U      /**< the controller's DM1 this often */
 #define PC_DM1_SPN_BASE 520224U     /**< 0x7F020, in J1939's proprietary SPN range, after the machine controller's; SPN = this + PcFault */
 #define PC_DM1_FMI 31U              /**< FMI 31: condition exists */
@@ -107,7 +113,7 @@ void pc_handle_frame(PcCtx *c, const J1939Frame *f, uint32_t now_ms);
 /**
  * @brief Runs one control period.
  * @return frames written to @p out (OC_ME_TELEGRAPH and this controller's DM1
- *         when due), at most @p cap; at most two.
+ *         when due), at most @p cap; at most PC_STEP_MAX_FRAMES.
  */
 size_t pc_step(PcCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap);
 

@@ -1,0 +1,508 @@
+# open-crank's API at v1.0.0 (tools/check_api.py --write). Do not edit by hand.
+ecu.h	const ECU_CYLINDERS	6
+ecu.h	const ECU_GOV_CRANKING	1
+ecu.h	const ECU_GOV_RUNNING	2
+ecu.h	const ECU_GOV_STOPPED	0
+ecu.h	const ECU_SPEED_RING	24
+ecu.h	const ECU_STEP_MAX_FRAMES	2
+ecu.h	const ECU_SYNC_CRANK	2
+ecu.h	const ECU_SYNC_FULL	3
+ecu.h	const ECU_SYNC_NONE	0
+ecu.h	const ECU_SYNC_SEEKING	1
+ecu.h	const ECU_TEETH	58
+ecu.h	define ECU_FULL_LOAD_POINTS	6U
+ecu.h	enum EcuGovState	public
+ecu.h	enum EcuSync	public
+ecu.h	extern ECU_DEFAULT_PARAMS	const EcuParams
+ecu.h	field EcuArm.delay_ticks	uint32_t
+ecu.h	field EcuArm.injector	uint8_t
+ecu.h	field EcuArm.width_ticks	uint32_t
+ecu.h	field EcuParams.address_claiming	bool
+ecu.h	field EcuParams.cam_deg	float
+ecu.h	field EcuParams.cam_window_deg	float
+ecu.h	field EcuParams.friction_c0_nm	float
+ecu.h	field EcuParams.friction_c1_nm_per_rpm	float
+ecu.h	field EcuParams.full_load_nm	float[ECU_FULL_LOAD_POINTS]
+ecu.h	field EcuParams.full_load_rpm	float[ECU_FULL_LOAD_POINTS]
+ecu.h	field EcuParams.high_idle_rpm	float
+ecu.h	field EcuParams.injector_dead_us	float
+ecu.h	field EcuParams.injector_full_us	float
+ecu.h	field EcuParams.ki_pct_per_rpm_s	float
+ecu.h	field EcuParams.kp_pct_per_rpm	float
+ecu.h	field EcuParams.low_idle_rpm	float
+ecu.h	field EcuParams.name	uint64_t
+ecu.h	field EcuParams.no_tooth_ms	uint32_t
+ecu.h	field EcuParams.overspeed_trip_rpm	float
+ecu.h	field EcuParams.reference_torque_nm	float
+ecu.h	field EcuParams.request_timeout_ms	uint32_t
+ecu.h	field EcuParams.running_rpm	float
+ecu.h	field EcuParams.soi_btdc_deg	float
+ecu.h	field EcuParams.source_address	uint8_t
+ecu.h	field EcuParams.start_fuel_pct	float
+ecu.h	field EcuParams.tdc_deg	float[ECU_CYLINDERS]
+ecu.h	field EcuParams.tick_hz	uint32_t
+ecu.h	field EcuParams.tooth0_deg	float
+ecu.h	field EcuWheelStatus.arms	uint32_t
+ecu.h	field EcuWheelStatus.cam_edges	uint32_t
+ecu.h	field EcuWheelStatus.gaps	uint32_t
+ecu.h	field EcuWheelStatus.rev	uint8_t
+ecu.h	field EcuWheelStatus.rpm	float
+ecu.h	field EcuWheelStatus.stops	uint32_t
+ecu.h	field EcuWheelStatus.sync	EcuSync
+ecu.h	field EcuWheelStatus.sync_losses	uint32_t
+ecu.h	field EcuWheelStatus.teeth	uint32_t
+ecu.h	field EcuWheelStatus.tooth	uint8_t
+ecu.h	func ecu_handle_frame	void (EcuCtx *, const J1939Frame *, uint32_t)
+ecu.h	func ecu_init	void (EcuCtx *, const EcuParams *)
+ecu.h	func ecu_step	size_t (EcuCtx *, const EcuWheelStatus *, uint32_t, J1939Frame *, size_t)
+ecu.h	func ecu_wheel_cam	void (EcuWheel *, uint32_t)
+ecu.h	func ecu_wheel_init	void (EcuWheel *, const EcuParams *)
+ecu.h	func ecu_wheel_poll	void (EcuWheel *, uint32_t)
+ecu.h	func ecu_wheel_set_width	void (EcuWheel *, uint32_t)
+ecu.h	func ecu_wheel_status	void (const EcuWheel *, EcuWheelStatus *)
+ecu.h	func ecu_wheel_tooth	bool (EcuWheel *, uint32_t, EcuArm *)
+ecu.h	func ecu_width_ticks	uint32_t (const EcuCtx *)
+ecu.h	struct EcuArm	public
+ecu.h	struct EcuArmPoint	opaque
+ecu.h	struct EcuCtx	opaque
+ecu.h	struct EcuParams	public
+ecu.h	struct EcuWheel	opaque
+ecu.h	struct EcuWheelStatus	public
+j1939.h	const J1939_OVERRIDE_DISABLED	0
+j1939.h	const J1939_OVERRIDE_SPEED	1
+j1939.h	const J1939_OVERRIDE_SPEED_TORQUE_LIMIT	3
+j1939.h	const J1939_OVERRIDE_TORQUE	2
+j1939.h	define J1939_ADDR_ENGINE_1	0x00U
+j1939.h	define J1939_ADDR_GLOBAL	0xFFU
+j1939.h	define J1939_ADDR_NULL	0xFEU
+j1939.h	define J1939_PGN_EEC1	0x0F004U
+j1939.h	define J1939_PGN_EFLP1	0x0FEEFU
+j1939.h	define J1939_PGN_ET1	0x0FEEEU
+j1939.h	define J1939_PGN_TSC1	0x00000U
+j1939.h	define J1939_PRIORITY_CONTROL	3U
+j1939.h	define J1939_PRIORITY_INFO	6U
+j1939.h	define J1939_TORQUE_MODE_LOW_IDLE	0U
+j1939.h	define J1939_TORQUE_MODE_NA	0x0FU
+j1939.h	enum J1939OverrideMode	public
+j1939.h	field J1939Eec1.actual_torque_pct	float
+j1939.h	field J1939Eec1.actual_torque_valid	bool
+j1939.h	field J1939Eec1.controlling_address	uint8_t
+j1939.h	field J1939Eec1.driver_demand_torque_pct	float
+j1939.h	field J1939Eec1.driver_demand_torque_valid	bool
+j1939.h	field J1939Eec1.engine_speed_rpm	float
+j1939.h	field J1939Eec1.engine_speed_valid	bool
+j1939.h	field J1939Eec1.torque_mode	uint8_t
+j1939.h	field J1939Eflp1.oil_pressure_kpa	float
+j1939.h	field J1939Eflp1.oil_pressure_valid	bool
+j1939.h	field J1939Et1.coolant_temp_c	float
+j1939.h	field J1939Et1.coolant_temp_valid	bool
+j1939.h	field J1939Frame.data	uint8_t[8]
+j1939.h	field J1939Frame.dlc	uint8_t
+j1939.h	field J1939Frame.id	uint32_t
+j1939.h	field J1939Tsc1.checksum_valid	bool
+j1939.h	field J1939Tsc1.message_counter	uint8_t
+j1939.h	field J1939Tsc1.mode_priority	uint8_t
+j1939.h	field J1939Tsc1.override_mode	J1939OverrideMode
+j1939.h	field J1939Tsc1.requested_speed_rpm	float
+j1939.h	field J1939Tsc1.requested_speed_valid	bool
+j1939.h	field J1939Tsc1.requested_torque_pct	float
+j1939.h	field J1939Tsc1.requested_torque_valid	bool
+j1939.h	field J1939Tsc1.speed_conditions	uint8_t
+j1939.h	func j1939_decode_eec1	bool (const J1939Frame *, J1939Eec1 *)
+j1939.h	func j1939_decode_eflp1	bool (const J1939Frame *, J1939Eflp1 *)
+j1939.h	func j1939_decode_et1	bool (const J1939Frame *, J1939Et1 *)
+j1939.h	func j1939_decode_tsc1	bool (const J1939Frame *, J1939Tsc1 *)
+j1939.h	func j1939_encode_eec1	void (const J1939Eec1 *, uint8_t, J1939Frame *)
+j1939.h	func j1939_encode_eflp1	void (const J1939Eflp1 *, uint8_t, J1939Frame *)
+j1939.h	func j1939_encode_et1	void (const J1939Et1 *, uint8_t, J1939Frame *)
+j1939.h	func j1939_encode_tsc1	void (const J1939Tsc1 *, uint8_t, uint8_t, J1939Frame *)
+j1939.h	func j1939_id_dest	uint8_t (uint32_t)
+j1939.h	func j1939_id_pgn	uint32_t (uint32_t)
+j1939.h	func j1939_id_priority	uint8_t (uint32_t)
+j1939.h	func j1939_id_source	uint8_t (uint32_t)
+j1939.h	func j1939_make_id	uint32_t (uint8_t, uint32_t, uint8_t, uint8_t)
+j1939.h	func j1939_tsc1_checksum	uint8_t (const J1939Frame *, uint8_t)
+j1939.h	struct J1939Eec1	public
+j1939.h	struct J1939Eflp1	public
+j1939.h	struct J1939Et1	public
+j1939.h	struct J1939Frame	public
+j1939.h	struct J1939Tsc1	public
+j1939_81.h	define J1939_FUNC_ENGINE	0U
+j1939_81.h	define J1939_FUNC_MANAGEMENT_COMPUTER	30U
+j1939_81.h	define J1939_IG_CONSTRUCTION	3U
+j1939_81.h	define J1939_PGN_ADDRESS_CLAIMED	0x0EE00U
+j1939_81.h	define J1939_PGN_REQUEST	0x0EA00U
+j1939_81.h	define J1939_PRIORITY_ADDRESS_CLAIM	J1939_PRIORITY_INFO
+j1939_81.h	field J1939Name.arbitrary_address_capable	bool
+j1939_81.h	field J1939Name.ecu_instance	uint8_t
+j1939_81.h	field J1939Name.function	uint8_t
+j1939_81.h	field J1939Name.function_instance	uint8_t
+j1939_81.h	field J1939Name.identity_number	uint32_t
+j1939_81.h	field J1939Name.industry_group	uint8_t
+j1939_81.h	field J1939Name.manufacturer_code	uint16_t
+j1939_81.h	field J1939Name.vehicle_system	uint8_t
+j1939_81.h	field J1939Name.vehicle_system_instance	uint8_t
+j1939_81.h	func j1939_decode_address_claimed	bool (const J1939Frame *, uint64_t *, uint8_t *)
+j1939_81.h	func j1939_decode_request	bool (const J1939Frame *, uint32_t *)
+j1939_81.h	func j1939_encode_address_claimed	void (uint64_t, uint8_t, J1939Frame *)
+j1939_81.h	func j1939_encode_cannot_claim	void (uint64_t, J1939Frame *)
+j1939_81.h	func j1939_encode_request	void (uint32_t, uint8_t, uint8_t, J1939Frame *)
+j1939_81.h	func j1939_name_pack	uint64_t (const J1939Name *)
+j1939_81.h	func j1939_name_unpack	void (uint64_t, J1939Name *)
+j1939_81.h	func j1939_name_wins	bool (uint64_t, uint64_t)
+j1939_81.h	struct J1939Name	public
+j1939_diag.h	const J1939_LAMP_OFF	0
+j1939_diag.h	const J1939_LAMP_ON	1
+j1939_diag.h	define J1939_DM1_MAX_DTC	8U
+j1939_diag.h	define J1939_DM1_MAX_LEN	(2U +(4U *J1939_DM1_MAX_DTC))
+j1939_diag.h	define J1939_PGN_DM1	0x0FECAU
+j1939_diag.h	define J1939_PGN_TP_CM	0x0EC00U
+j1939_diag.h	define J1939_PGN_TP_DT	0x0EB00U
+j1939_diag.h	define J1939_TP_CM_BAM	32U
+j1939_diag.h	define J1939_TP_MAX_PACKETS	((J1939_DM1_MAX_LEN + 6U)/ 7U)
+j1939_diag.h	define J1939_TP_T1_MS	750U
+j1939_diag.h	field J1939BamRx.active	bool
+j1939_diag.h	field J1939BamRx.buf	uint8_t[J1939_TP_MAX_PACKETS *7U]
+j1939_diag.h	field J1939BamRx.last_ms	uint32_t
+j1939_diag.h	field J1939BamRx.next_seq	uint8_t
+j1939_diag.h	field J1939BamRx.packets	uint8_t
+j1939_diag.h	field J1939BamRx.pgn	uint32_t
+j1939_diag.h	field J1939BamRx.size	uint16_t
+j1939_diag.h	field J1939Dm1.amber_warning	uint8_t
+j1939_diag.h	field J1939Dm1.dtc	J1939Dtc[J1939_DM1_MAX_DTC]
+j1939_diag.h	field J1939Dm1.mil	uint8_t
+j1939_diag.h	field J1939Dm1.n_dtc	uint8_t
+j1939_diag.h	field J1939Dm1.protect	uint8_t
+j1939_diag.h	field J1939Dm1.red_stop	uint8_t
+j1939_diag.h	field J1939Dtc.fmi	uint8_t
+j1939_diag.h	field J1939Dtc.oc	uint8_t
+j1939_diag.h	field J1939Dtc.spn	uint32_t
+j1939_diag.h	func j1939_bam_rx_frame	bool (J1939BamRx *, const J1939Frame *, uint32_t, uint32_t *)
+j1939_diag.h	func j1939_bam_rx_init	void (J1939BamRx *)
+j1939_diag.h	func j1939_decode_dm1	bool (const uint8_t *, size_t, J1939Dm1 *)
+j1939_diag.h	func j1939_encode_dm1	size_t (const J1939Dm1 *, uint8_t *, size_t)
+j1939_diag.h	struct J1939BamRx	public
+j1939_diag.h	struct J1939Dm1	public
+j1939_diag.h	struct J1939Dtc	public
+machine_ctrl.h	const MC_FAULT_ENGINE_ADDRESS_LOST	7
+machine_ctrl.h	const MC_FAULT_ENGINE_RED_STOP	6
+machine_ctrl.h	const MC_FAULT_ENGINE_STATUS_LOST	1
+machine_ctrl.h	const MC_FAULT_NONE	0
+machine_ctrl.h	const MC_FAULT_OVERRIDE_REJECTED	4
+machine_ctrl.h	const MC_FAULT_OVERSPEED	2
+machine_ctrl.h	const MC_FAULT_OWN_ADDRESS_LOST	8
+machine_ctrl.h	const MC_FAULT_STALL	3
+machine_ctrl.h	const MC_FAULT_WATCHDOG_RESET	5
+machine_ctrl.h	const MC_STATE_FAULT	2
+machine_ctrl.h	const MC_STATE_RUN	1
+machine_ctrl.h	const MC_STATE_WAIT_ENGINE	0
+machine_ctrl.h	const MC_STEP_MAX_FRAMES	5
+machine_ctrl.h	define MC_CLAIM_WAIT_MS	250U
+machine_ctrl.h	define MC_DM1_FMI	31U
+machine_ctrl.h	define MC_DM1_PERIOD_MS	1000U
+machine_ctrl.h	define MC_DM1_SPN_BASE	520192U
+machine_ctrl.h	define MC_ENGINE_NAME_DEFAULT	0x30000000FFE00001ULL
+machine_ctrl.h	define MC_FULL_LOAD_POINTS	6U
+machine_ctrl.h	define MC_NAME_DEFAULT	0x30001E00FFE00003ULL
+machine_ctrl.h	enum McFault	public
+machine_ctrl.h	enum McState	public
+machine_ctrl.h	extern MC_DEFAULT_PARAMS	const McParams
+machine_ctrl.h	field McParams.address_claiming	bool
+machine_ctrl.h	field McParams.as_down_pct_per_s	float
+machine_ctrl.h	field McParams.as_floor_pct	float
+machine_ctrl.h	field McParams.as_off_rpm	float
+machine_ctrl.h	field McParams.as_on_rpm	float
+machine_ctrl.h	field McParams.as_up_pct_per_s	float
+machine_ctrl.h	field McParams.crane	bool
+machine_ctrl.h	field McParams.eec1_timeout_ms	uint32_t
+machine_ctrl.h	field McParams.engine_address	uint8_t
+machine_ctrl.h	field McParams.engine_name	uint64_t
+machine_ctrl.h	field McParams.full_load_nm	float[MC_FULL_LOAD_POINTS]
+machine_ctrl.h	field McParams.full_load_rpm	float[MC_FULL_LOAD_POINTS]
+machine_ctrl.h	field McParams.limp_pump_pct	float
+machine_ctrl.h	field McParams.limp_pump_rate_pct_per_s	float
+machine_ctrl.h	field McParams.limp_rpm	float
+machine_ctrl.h	field McParams.name	uint64_t
+machine_ctrl.h	field McParams.operator_timeout_ms	uint32_t
+machine_ctrl.h	field McParams.override_confirm_ms	uint32_t
+machine_ctrl.h	field McParams.overspeed_rpm	float
+machine_ctrl.h	field McParams.pump_full_torque_nm	float
+machine_ctrl.h	field McParams.pump_rate_pct_per_s	float
+machine_ctrl.h	field McParams.request_max_rpm	float
+machine_ctrl.h	field McParams.request_min_rpm	float
+machine_ctrl.h	field McParams.run_confirm_ms	uint32_t
+machine_ctrl.h	field McParams.running_rpm	float
+machine_ctrl.h	field McParams.slew_rpm_per_s	float
+machine_ctrl.h	field McParams.source_address	uint8_t
+machine_ctrl.h	field McParams.stall_rpm	float
+machine_ctrl.h	field McParams.work_rpm	float
+machine_ctrl.h	func mc_clear_fault	void (McCtx *)
+machine_ctrl.h	func mc_fault_name	const char * (McFault)
+machine_ctrl.h	func mc_handle_frame	void (McCtx *, const J1939Frame *, uint32_t)
+machine_ctrl.h	func mc_init	void (McCtx *, const McParams *)
+machine_ctrl.h	func mc_init_after_watchdog	void (McCtx *, const McParams *)
+machine_ctrl.h	func mc_state_name	const char * (McState)
+machine_ctrl.h	func mc_step	size_t (McCtx *, uint32_t, J1939Frame *, size_t)
+machine_ctrl.h	struct McCtx	opaque
+machine_ctrl.h	struct McParams	public
+oc_crane_msgs.h	const OC_CRANE_LMB_NA	3
+oc_crane_msgs.h	const OC_CRANE_LMB_NORMAL	0
+oc_crane_msgs.h	const OC_CRANE_LMB_STOP	2
+oc_crane_msgs.h	const OC_CRANE_LMB_WARNING	1
+oc_crane_msgs.h	define OC_CRANE_AXES	4U
+oc_crane_msgs.h	define OC_CRANE_BOOM_RES	0.02f
+oc_crane_msgs.h	define OC_CRANE_CYLINDER_RES	0.1f
+oc_crane_msgs.h	define OC_CRANE_LEVER_OFFSET	-320.0f
+oc_crane_msgs.h	define OC_CRANE_LEVER_RES	0.01f
+oc_crane_msgs.h	define OC_CRANE_LUFF_OFFSET	-5.0f
+oc_crane_msgs.h	define OC_CRANE_LUFF_RES	0.025f
+oc_crane_msgs.h	define OC_CRANE_ROPE_RES	0.1f
+oc_crane_msgs.h	define OC_CRANE_SLEW_RES	0.01f
+oc_crane_msgs.h	define OC_CRANE_SPOOL_OFFSET	-100.0f
+oc_crane_msgs.h	define OC_CRANE_SPOOL_RES	0.05f
+oc_crane_msgs.h	define OC_CRANE_U12_MAX_VALID	0xFAFU
+oc_crane_msgs.h	define OC_CRANE_UTIL_RES	0.5f
+oc_crane_msgs.h	define OC_PGN_CRANE_LEVERS	0x0FF50U
+oc_crane_msgs.h	define OC_PGN_CRANE_SENSORS	0x0FF52U
+oc_crane_msgs.h	define OC_PGN_CRANE_VALVES	0x0FF51U
+oc_crane_msgs.h	enum OcCraneLmbState	public
+oc_crane_msgs.h	field OcCraneLevers.lever_pct	float[OC_CRANE_AXES]
+oc_crane_msgs.h	field OcCraneLevers.valid	bool[OC_CRANE_AXES]
+oc_crane_msgs.h	field OcCraneSensors.boom_m	float
+oc_crane_msgs.h	field OcCraneSensors.boom_valid	bool
+oc_crane_msgs.h	field OcCraneSensors.cylinder_bar	float
+oc_crane_msgs.h	field OcCraneSensors.cylinder_valid	bool
+oc_crane_msgs.h	field OcCraneSensors.luff_deg	float
+oc_crane_msgs.h	field OcCraneSensors.luff_valid	bool
+oc_crane_msgs.h	field OcCraneSensors.rope_m	float
+oc_crane_msgs.h	field OcCraneSensors.rope_valid	bool
+oc_crane_msgs.h	field OcCraneSensors.slew_deg	float
+oc_crane_msgs.h	field OcCraneSensors.slew_valid	bool
+oc_crane_msgs.h	field OcCraneValves.lmb	OcCraneLmbState
+oc_crane_msgs.h	field OcCraneValves.spool_pct	float[OC_CRANE_AXES]
+oc_crane_msgs.h	field OcCraneValves.utilisation_pct	float
+oc_crane_msgs.h	field OcCraneValves.utilisation_valid	bool
+oc_crane_msgs.h	field OcCraneValves.valid	bool[OC_CRANE_AXES]
+oc_crane_msgs.h	func oc_decode_crane_levers	bool (const J1939Frame *, OcCraneLevers *)
+oc_crane_msgs.h	func oc_decode_crane_sensors	bool (const J1939Frame *, OcCraneSensors *)
+oc_crane_msgs.h	func oc_encode_crane_valves	void (const OcCraneValves *, uint8_t, J1939Frame *)
+oc_crane_msgs.h	struct OcCraneLevers	public
+oc_crane_msgs.h	struct OcCraneSensors	public
+oc_crane_msgs.h	struct OcCraneValves	public
+oc_ep_msgs.h	const OC_EP_BREAKER_CLOSED	1
+oc_ep_msgs.h	const OC_EP_BREAKER_CLOSING	2
+oc_ep_msgs.h	const OC_EP_BREAKER_NA	3
+oc_ep_msgs.h	const OC_EP_BREAKER_OPEN	0
+oc_ep_msgs.h	const OC_EP_EVENT_NA	15
+oc_ep_msgs.h	const OC_EP_EVENT_NONE	0
+oc_ep_msgs.h	const OC_EP_EVENT_OVERLOAD	4
+oc_ep_msgs.h	const OC_EP_EVENT_POLE_SLIP	3
+oc_ep_msgs.h	const OC_EP_EVENT_REFUSED	1
+oc_ep_msgs.h	const OC_EP_EVENT_REVERSE_POWER	2
+oc_ep_msgs.h	const OC_EP_ORDER_NONE	3
+oc_ep_msgs.h	const OC_EP_ORDER_OFF	0
+oc_ep_msgs.h	const OC_EP_ORDER_ON	1
+oc_ep_msgs.h	define OC_EP_MAX_GENERATORS	4U
+oc_ep_msgs.h	define OC_PGN_EP_BREAKER	0x0FF40U
+oc_ep_msgs.h	define OC_PGN_EP_GEN	0x0FF42U
+oc_ep_msgs.h	define OC_PGN_EP_STATUS	0x0FF41U
+oc_ep_msgs.h	enum OcEpBreakerState	public
+oc_ep_msgs.h	enum OcEpEvent	public
+oc_ep_msgs.h	enum OcEpOrder	public
+oc_ep_msgs.h	field OcEpBreaker.breaker	OcEpOrder[OC_EP_MAX_GENERATORS]
+oc_ep_msgs.h	field OcEpBreaker.counter	uint8_t
+oc_ep_msgs.h	field OcEpBreaker.set	OcEpOrder[OC_EP_MAX_GENERATORS]
+oc_ep_msgs.h	field OcEpBreaker.shed	OcEpOrder
+oc_ep_msgs.h	field OcEpGen.angle_deg	float
+oc_ep_msgs.h	field OcEpGen.angle_valid	bool
+oc_ep_msgs.h	field OcEpGen.close_permitted	bool
+oc_ep_msgs.h	field OcEpGen.generator	uint8_t
+oc_ep_msgs.h	field OcEpGen.kw	float
+oc_ep_msgs.h	field OcEpGen.kw_valid	bool
+oc_ep_msgs.h	field OcEpGen.slip_hz	float
+oc_ep_msgs.h	field OcEpGen.slip_valid	bool
+oc_ep_msgs.h	field OcEpStatus.blackout	bool
+oc_ep_msgs.h	field OcEpStatus.breaker	OcEpBreakerState[OC_EP_MAX_GENERATORS]
+oc_ep_msgs.h	field OcEpStatus.bus_hz	float
+oc_ep_msgs.h	field OcEpStatus.bus_hz_valid	bool
+oc_ep_msgs.h	field OcEpStatus.event	OcEpEvent[OC_EP_MAX_GENERATORS]
+oc_ep_msgs.h	field OcEpStatus.load_kw	float
+oc_ep_msgs.h	field OcEpStatus.load_valid	bool
+oc_ep_msgs.h	field OcEpStatus.overload	bool
+oc_ep_msgs.h	field OcEpStatus.shed	bool
+oc_ep_msgs.h	func oc_decode_ep_breaker	bool (const J1939Frame *, OcEpBreaker *)
+oc_ep_msgs.h	func oc_decode_ep_gen	bool (const J1939Frame *, OcEpGen *)
+oc_ep_msgs.h	func oc_decode_ep_status	bool (const J1939Frame *, OcEpStatus *)
+oc_ep_msgs.h	func oc_encode_ep_breaker	void (const OcEpBreaker *, uint8_t, J1939Frame *)
+oc_ep_msgs.h	func oc_encode_ep_gen	void (const OcEpGen *, uint8_t, J1939Frame *)
+oc_ep_msgs.h	func oc_encode_ep_status	void (const OcEpStatus *, uint8_t, J1939Frame *)
+oc_ep_msgs.h	func oc_ep_breaker_checksum_ok	bool (const J1939Frame *)
+oc_ep_msgs.h	struct OcEpBreaker	public
+oc_ep_msgs.h	struct OcEpGen	public
+oc_ep_msgs.h	struct OcEpStatus	public
+oc_me_msgs.h	const OC_ME_SHUTDOWN_LUBE_OIL	2
+oc_me_msgs.h	const OC_ME_SHUTDOWN_NONE	0
+oc_me_msgs.h	const OC_ME_SHUTDOWN_OVERSPEED	1
+oc_me_msgs.h	const OC_ME_SLOWDOWN_COOLANT	1
+oc_me_msgs.h	const OC_ME_SLOWDOWN_NONE	0
+oc_me_msgs.h	const OC_ME_STATE_NA	15
+oc_me_msgs.h	const OC_ME_STATE_OFF	0
+oc_me_msgs.h	const OC_ME_STATE_READY	1
+oc_me_msgs.h	const OC_ME_STATE_RUNNING	3
+oc_me_msgs.h	const OC_ME_STATE_SHUTDOWN	5
+oc_me_msgs.h	const OC_ME_STATE_STARTING	2
+oc_me_msgs.h	const OC_ME_STATE_STOPPING	4
+oc_me_msgs.h	define OC_ME_SPEED_OFFSET_RPM	(-320.0f)
+oc_me_msgs.h	define OC_ME_SPEED_RES_RPM	0.01f
+oc_me_msgs.h	define OC_PGN_ME_BRIDGE	0x0FF32U
+oc_me_msgs.h	define OC_PGN_ME_STATUS	0x0FF31U
+oc_me_msgs.h	define OC_PGN_ME_TELEGRAPH	0x0FF30U
+oc_me_msgs.h	enum OcMeShutdownCause	public
+oc_me_msgs.h	enum OcMeSlowdownCause	public
+oc_me_msgs.h	enum OcMeState	public
+oc_me_msgs.h	field OcMeBridge.lever_rpm	float
+oc_me_msgs.h	field OcMeBridge.lever_valid	bool
+oc_me_msgs.h	field OcMeBridge.reset_pressed	bool
+oc_me_msgs.h	field OcMeStatus.blowers	bool
+oc_me_msgs.h	field OcMeStatus.fuel_index_pct	float
+oc_me_msgs.h	field OcMeStatus.fuel_valid	bool
+oc_me_msgs.h	field OcMeStatus.local_control	bool
+oc_me_msgs.h	field OcMeStatus.receiver_bar	float
+oc_me_msgs.h	field OcMeStatus.receiver_valid	bool
+oc_me_msgs.h	field OcMeStatus.remote_lost	bool
+oc_me_msgs.h	field OcMeStatus.shutdown	bool
+oc_me_msgs.h	field OcMeStatus.shutdown_cause	OcMeShutdownCause
+oc_me_msgs.h	field OcMeStatus.slowdown	bool
+oc_me_msgs.h	field OcMeStatus.slowdown_cause	OcMeSlowdownCause
+oc_me_msgs.h	field OcMeStatus.speed_rpm	float
+oc_me_msgs.h	field OcMeStatus.speed_valid	bool
+oc_me_msgs.h	field OcMeStatus.start_blocked	bool
+oc_me_msgs.h	field OcMeStatus.state	OcMeState
+oc_me_msgs.h	field OcMeTelegraph.counter	uint8_t
+oc_me_msgs.h	field OcMeTelegraph.order_valid	bool
+oc_me_msgs.h	field OcMeTelegraph.reset	bool
+oc_me_msgs.h	field OcMeTelegraph.speed_order_rpm	float
+oc_me_msgs.h	func oc_decode_me_bridge	bool (const J1939Frame *, OcMeBridge *)
+oc_me_msgs.h	func oc_decode_me_status	bool (const J1939Frame *, OcMeStatus *)
+oc_me_msgs.h	func oc_decode_me_telegraph	bool (const J1939Frame *, OcMeTelegraph *)
+oc_me_msgs.h	func oc_encode_me_bridge	void (const OcMeBridge *, uint8_t, J1939Frame *)
+oc_me_msgs.h	func oc_encode_me_status	void (const OcMeStatus *, uint8_t, J1939Frame *)
+oc_me_msgs.h	func oc_encode_me_telegraph	void (const OcMeTelegraph *, uint8_t, J1939Frame *)
+oc_me_msgs.h	func oc_me_telegraph_checksum_ok	bool (const J1939Frame *)
+oc_me_msgs.h	struct OcMeBridge	public
+oc_me_msgs.h	struct OcMeStatus	public
+oc_me_msgs.h	struct OcMeTelegraph	public
+oc_msgs.h	define OC_ADDR_BENCH	0xFCU
+oc_msgs.h	define OC_ADDR_MACHINE_CTRL	0x27U
+oc_msgs.h	define OC_PGN_OPERATOR	0x0FF20U
+oc_msgs.h	define OC_PGN_PUMP_CMD	0x0FF21U
+oc_msgs.h	field OcOperator.fault_reset_pressed	bool
+oc_msgs.h	field OcOperator.hoist_demand_pct	float
+oc_msgs.h	field OcOperator.hoist_demand_valid	bool
+oc_msgs.h	field OcOperator.target_speed_rpm	float
+oc_msgs.h	field OcOperator.target_speed_valid	bool
+oc_msgs.h	field OcPumpCmd.displacement_pct	float
+oc_msgs.h	field OcPumpCmd.displacement_valid	bool
+oc_msgs.h	func oc_decode_operator	bool (const J1939Frame *, OcOperator *)
+oc_msgs.h	func oc_decode_pump_cmd	bool (const J1939Frame *, OcPumpCmd *)
+oc_msgs.h	func oc_encode_operator	void (const OcOperator *, uint8_t, J1939Frame *)
+oc_msgs.h	func oc_encode_pump_cmd	void (const OcPumpCmd *, uint8_t, J1939Frame *)
+oc_msgs.h	struct OcOperator	public
+oc_msgs.h	struct OcPumpCmd	public
+pms_ctrl.h	const PMS_ALARM_COUNT	5
+pms_ctrl.h	const PMS_ALARM_NONE	0
+pms_ctrl.h	const PMS_ALARM_SET_FAILED	4
+pms_ctrl.h	const PMS_ALARM_SET_NOT_CONTROLLED	2
+pms_ctrl.h	const PMS_ALARM_SET_STATUS_LOST	3
+pms_ctrl.h	const PMS_ALARM_SWITCHBOARD_LOST	1
+pms_ctrl.h	const PMS_SET_CLOSING	3
+pms_ctrl.h	const PMS_SET_FAILED	6
+pms_ctrl.h	const PMS_SET_OFF	0
+pms_ctrl.h	const PMS_SET_ONLINE	4
+pms_ctrl.h	const PMS_SET_READY	2
+pms_ctrl.h	const PMS_SET_STARTING	1
+pms_ctrl.h	const PMS_SET_UNLOADING	5
+pms_ctrl.h	define PMS_DM1_FMI	31U
+pms_ctrl.h	define PMS_DM1_PERIOD_MS	1000U
+pms_ctrl.h	define PMS_DM1_SPN_BASE	520240U
+pms_ctrl.h	define PMS_MAX_FRAMES	4U
+pms_ctrl.h	define PMS_MAX_SETS	OC_EP_MAX_GENERATORS
+pms_ctrl.h	enum PmsAlarm	public
+pms_ctrl.h	enum PmsSetState	public
+pms_ctrl.h	extern PMS_DEFAULT_PARAMS	const PmsParams
+pms_ctrl.h	field PmsParams.blackout_sets	uint8_t
+pms_ctrl.h	field PmsParams.close_attempts	uint8_t
+pms_ctrl.h	field PmsParams.close_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.control_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.eec1_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.freq_ki_rpm_per_hz_s	float
+pms_ctrl.h	field PmsParams.gen_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.max_rpm	float
+pms_ctrl.h	field PmsParams.min_online	uint8_t
+pms_ctrl.h	field PmsParams.min_rpm	float
+pms_ctrl.h	field PmsParams.n_sets	uint8_t
+pms_ctrl.h	field PmsParams.rated_hz	float
+pms_ctrl.h	field PmsParams.rated_kw	float
+pms_ctrl.h	field PmsParams.rated_rpm	float
+pms_ctrl.h	field PmsParams.ready_band_pct	float
+pms_ctrl.h	field PmsParams.restore_delay_ms	uint32_t
+pms_ctrl.h	field PmsParams.restore_pct	float
+pms_ctrl.h	field PmsParams.set_address	uint8_t[PMS_MAX_SETS]
+pms_ctrl.h	field PmsParams.share_ki_rpm_per_pu_s	float
+pms_ctrl.h	field PmsParams.shed_overload_ms	uint32_t
+pms_ctrl.h	field PmsParams.source_address	uint8_t
+pms_ctrl.h	field PmsParams.start_delay_ms	uint32_t
+pms_ctrl.h	field PmsParams.start_load_pct	float
+pms_ctrl.h	field PmsParams.start_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.status_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.stop_delay_ms	uint32_t
+pms_ctrl.h	field PmsParams.stop_load_pct	float
+pms_ctrl.h	field PmsParams.switchboard_address	uint8_t
+pms_ctrl.h	field PmsParams.sync_angle_max_deg	float
+pms_ctrl.h	field PmsParams.sync_angle_min_deg	float
+pms_ctrl.h	field PmsParams.sync_angle_span_deg	float
+pms_ctrl.h	field PmsParams.sync_ki_rpm_per_hz_s	float
+pms_ctrl.h	field PmsParams.sync_kp_rpm_per_hz	float
+pms_ctrl.h	field PmsParams.sync_slip_hz	float
+pms_ctrl.h	field PmsParams.sync_timeout_ms	uint32_t
+pms_ctrl.h	field PmsParams.unload_pct	float
+pms_ctrl.h	field PmsParams.unload_rpm_per_s	float
+pms_ctrl.h	field PmsParams.unload_timeout_ms	uint32_t
+pms_ctrl.h	func pms_handle_frame	void (PmsCtx *, const J1939Frame *, uint32_t)
+pms_ctrl.h	func pms_init	void (PmsCtx *, const PmsParams *)
+pms_ctrl.h	func pms_step	size_t (PmsCtx *, uint32_t, J1939Frame *, size_t)
+pms_ctrl.h	struct PmsCtx	opaque
+pms_ctrl.h	struct PmsParams	public
+pms_ctrl.h	struct PmsSet	opaque
+propulsion_ctrl.h	const PC_FAULT_ENGINE_SHUTDOWN	2
+propulsion_ctrl.h	const PC_FAULT_ENGINE_STATUS_LOST	1
+propulsion_ctrl.h	const PC_FAULT_LEVER_LOST	3
+propulsion_ctrl.h	const PC_FAULT_NONE	0
+propulsion_ctrl.h	const PC_STATE_CONTROL	1
+propulsion_ctrl.h	const PC_STATE_FAULT	2
+propulsion_ctrl.h	const PC_STATE_STANDBY	0
+propulsion_ctrl.h	define PC_DM1_FMI	31U
+propulsion_ctrl.h	define PC_DM1_PERIOD_MS	1000U
+propulsion_ctrl.h	define PC_DM1_SPN_BASE	520224U
+propulsion_ctrl.h	define PC_STEP_MAX_FRAMES	2U
+propulsion_ctrl.h	define PC_TELEGRAPH_PERIOD_MS	100U
+propulsion_ctrl.h	enum PcFault	public
+propulsion_ctrl.h	enum PcState	public
+propulsion_ctrl.h	extern PC_DEFAULT_PARAMS	const PcParams
+propulsion_ctrl.h	field PcParams.engine_address	uint8_t
+propulsion_ctrl.h	field PcParams.lever_timeout_ms	uint32_t
+propulsion_ctrl.h	field PcParams.max_ahead_rpm	float
+propulsion_ctrl.h	field PcParams.max_astern_rpm	float
+propulsion_ctrl.h	field PcParams.source_address	uint8_t
+propulsion_ctrl.h	field PcParams.status_timeout_ms	uint32_t
+propulsion_ctrl.h	field PcParams.stop_band_rpm	float
+propulsion_ctrl.h	func pc_handle_frame	void (PcCtx *, const J1939Frame *, uint32_t)
+propulsion_ctrl.h	func pc_init	void (PcCtx *, const PcParams *)
+propulsion_ctrl.h	func pc_step	size_t (PcCtx *, uint32_t, J1939Frame *, size_t)
+propulsion_ctrl.h	struct PcCtx	opaque
+propulsion_ctrl.h	struct PcParams	public
+version.h	define OC_VERSION_MAJOR	
+version.h	define OC_VERSION_MINOR	
+version.h	define OC_VERSION_NUMBER	((OC_VERSION_MAJOR *10000U)+(OC_VERSION_MINOR *100U)+ OC_VERSION_PATCH)
+version.h	define OC_VERSION_PATCH	
+version.h	define OC_VERSION_STRING	

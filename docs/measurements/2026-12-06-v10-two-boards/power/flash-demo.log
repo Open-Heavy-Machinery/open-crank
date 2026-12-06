@@ -1,0 +1,31 @@
+== program build-stm32g4/oc-stm32g4-pms.elf into the board with ST-LINK <L1 serial>
+Open On-Chip Debugger 0.11.0
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : auto-selecting first available session transport "hla_swd". To override use 'transport select <transport>'.
+Info : The selected transport took over low-level target control. The results might differ compared to plain JTAG/SWD
+Info : clock speed 2000 kHz
+Info : STLINK V3J9M3 (API v3) VID:PID 0483:374E
+Info : Target voltage: 3.302605
+Info : stm32g4x.cpu: hardware has 6 breakpoints, 4 watchpoints
+Info : starting gdb server for stm32g4x.cpu on 3333
+Info : Listening on port 3333 for gdb connections
+Info : Unable to match requested speed 2000 kHz, using 1000 kHz
+Info : Unable to match requested speed 2000 kHz, using 1000 kHz
+target halted due to debug-request, current mode: Thread 
+xPSR: 0x01000000 pc: 0x08000630 msp: 0x20008000
+** Programming Started **
+Info : device idcode = 0x20036468 (STM32G43/G44xx - Rev 'unknown' : 0x2003)
+Info : flash size = 128kbytes
+Info : flash mode : single-bank
+Info : Padding image section 1 at 0x080050bc with 4 bytes (bank write end alignment)
+Warn : Adding extra erase range, 0x080050c0 .. 0x080057ff
+** Programming Finished **
+** Verify Started **
+** Verified OK **
+** Resetting Target **
+Info : Unable to match requested speed 2000 kHz, using 1000 kHz
+Info : Unable to match requested speed 2000 kHz, using 1000 kHz
+shutdown command invoked
+flash.sh: pms programmed, verified and running

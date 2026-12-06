@@ -26,7 +26,10 @@ takes as the crank's jitter.
 Usage:
   tools/board/wirecheck.py --probe <open-tick build>/otk-hard-probe \\
       --bitstream <open-tick>/build-gateware/bridge.fs [--seconds 10] [--rpm 1500]
-      [--inj-hz 10] [--lines crank,cam,inj1,...] [--no-flash] [--out DIR]
+      [--inj-hz 10] [--lines crank,cam,inj1,...] [--no-flash] [--serial SERIAL] [--out DIR]
+
+With two ST-LINKs connected (v1.0's two boards), --serial (or OC_STLINK_SERIAL)
+names the Level 2 board; without it the check refuses to run (F-105).
 
 Needs openFPGALoader on PATH (open-tick: eval "$(tools/fpga_toolchain.sh)"),
 and the tools of tools/board/setup.sh for the NUCLEO. Python standard library
@@ -41,6 +44,10 @@ import sys
 import termios
 import threading
 import time
+
+sys.dont_write_bytecode = True  # no __pycache__ next to the tools
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stlink  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -109,9 +116,9 @@ class SerialLines(threading.Thread):
         os.close(self.fd)
 
 
-def run(cmd, what):
+def run(cmd, what, env=None):
     print(f"== {what}", flush=True)
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     if r.returncode != 0:
         print(r.stdout)
         sys.exit(f"wirecheck: {what} failed (exit {r.returncode})")
@@ -134,6 +141,7 @@ def main():
     ap.add_argument("--lines", default="crank,cam,inj1,inj2,inj3,inj4,inj5,inj6",
                     help="the lines to judge, comma-separated (default all)")
     ap.add_argument("--no-flash", action="store_true", help="the NUCLEO already runs oc-stm32g4-wirecheck")
+    ap.add_argument("--serial", help="the ST-LINK serial of the Level 2 board; needed with two connected (F-105)")
     ap.add_argument("--out", help="a directory to keep the NUCLEO's lines (nucleo.log) and the probe's output (probe.txt)")
     a = ap.parse_args()
     lines = [x.strip() for x in a.lines.split(",") if x.strip()]
@@ -150,11 +158,17 @@ def main():
         print("wirecheck: --probe must be an executable and --bitstream a file", file=sys.stderr)
         return 2
 
-    vcp = one("/dev/serial/by-id/*STLINK*-if02", "ST-LINK virtual COM port")
+    try:
+        serial = stlink.select(a.serial or os.environ.get("OC_STLINK_SERIAL"), "the Level 2 board (--serial)")
+        vcp = stlink.vcp(serial)
+    except SystemExit as e:
+        print(f"{os.path.basename(__file__)}: {e}", file=sys.stderr)
+        return 2
+    env = stlink.env(serial)
     tang = one("/dev/serial/by-id/usb-SIPEED_USB_Debugger_*-if01-port0", "Tang Nano 20K UART")
 
     if not a.no_flash:
-        run([os.path.join(HERE, "flash.sh"), "wirecheck"], "build and program oc-stm32g4-wirecheck")
+        run([os.path.join(HERE, "flash.sh"), "wirecheck"], "build and program oc-stm32g4-wirecheck", env=env)
     run(["openFPGALoader", "-b", "tangnano20k", a.bitstream], "load the bridge into the Tang's SRAM")
     time.sleep(1.0)
 

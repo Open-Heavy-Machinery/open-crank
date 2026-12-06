@@ -7,6 +7,7 @@
 # or simply tools/board/flash.sh, which also programs the board. Outputs:
 # oc-stm32g4-demo.elf/.bin/.map (the reference controller) and
 # oc-stm32g4-demo-claim.elf/.bin/.map (the same, claiming its address; v0.5) and
+# oc-stm32g4-demo-crane.elf/.bin/.map (the same, in crane mode; v1.0) and
 # oc-stm32g4-echo.elf/.bin/.map (the round-trip echo) and
 # oc-stm32g4-wirecheck.elf/.bin/.map (the Level 2 harness check) and
 # oc-stm32g4-ecu.elf/.bin/.map (the Level 2 reference engine ECU) and
@@ -113,6 +114,9 @@ oc_firmware(oc-stm32g4-demo ${CMAKE_CURRENT_SOURCE_DIR}/demo/main.c opencrank_po
 # engine by NAME (J1939-81). tools/board/bench.sh --machine twin programs it.
 oc_firmware(oc-stm32g4-demo-claim ${CMAKE_CURRENT_SOURCE_DIR}/demo/main.c opencrank_portable)
 target_compile_definitions(oc-stm32g4-demo-claim PRIVATE OC_MC_ADDRESS_CLAIMING=1)
+# The same, in crane mode (v1.0): the Level 1 board of the two-board bench.
+oc_firmware(oc-stm32g4-demo-crane ${CMAKE_CURRENT_SOURCE_DIR}/demo/main.c opencrank_portable)
+target_compile_definitions(oc-stm32g4-demo-crane PRIVATE OC_MC_ADDRESS_CLAIMING=1 OC_MC_CRANE=1)
 # Test build only: the demo plus an intentional hang on the test frame, to test
 # the watchdog on the bus (tools/board/watchdog_check.sh). Never the reference.
 oc_firmware(oc-stm32g4-demo-hangtest ${CMAKE_CURRENT_SOURCE_DIR}/demo/main.c opencrank_portable)

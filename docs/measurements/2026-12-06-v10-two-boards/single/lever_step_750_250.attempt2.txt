@@ -1,0 +1,15 @@
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run degraded: 24999 bridge steps, 3 underruns, 3 late, 0 timeouts, 0 captures lost; round trip p99 1914 us
+open-crank-hil: 25.0 s, 952 injections, 0 misplaced, 65 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 5190 frames from the controller 0x27
+PASS  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 858 ms after start=1
+PASS  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 2864 ms after start=1
+PASS  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: 2202 ms after hoist_demand_pct=0
+PASS  H1  ECU: the plant holds the requested 750 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+PASS  R2  ECU: back within 0.5 % of 750 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: 2630 ms after hoist_demand_pct=0
+PASS  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1
+PASS  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]
+PASS  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]
+PASS  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]
+PASS  LV5  controller: the lever's flow delivered within 8 s of the step  [16.00 s .. 17.99 s]  reaction: 5434 ms after hoist_demand_pct=100

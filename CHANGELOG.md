@@ -2,6 +2,22 @@
 
 All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
 
+## Unreleased: v1.0.0, the embedded control API
+
+*(in progress: completed before the release)*
+
+### Added
+
+- **The API** (docs/api.md): the contract open-crank keeps from 1.0.0, the codec headers and the call pattern of the four reference units. `opencrank/version.h`; `install` rules for `portable/`; `examples/api_consumer`, built only against the installed headers; `tools/check_api.py` against the snapshot `api/v1.0.0.txt`. `PC_STEP_MAX_FRAMES` for the propulsion controller, as the other units have.
+- **SR-42, a release eases the load off the engine** (F-102): on `crane`, a lever moving towards 0 is followed down at 100 %/s.
+- **Two NUCLEO-G431KBs on one bench** (F-105): every tool in `tools/board/` picks its board by ST-LINK serial (`--serial`, `OC_STLINK_SERIAL`; `hilrun.py --l1-serial`, `--l2-serial`) and refuses to run with two connected and none named; CTest `board_select` checks it against a fake sysfs. `hilrun.py --mc-board` runs Level 2 with the controller on the Level 1 board.
+- **`oc-stm32g4-demo-crane`**, the claiming controller in crane mode, and in every controller build a 16-frame software transmit queue in front of the FDCAN's three buffers, with one line a second on the ST-LINK's virtual COM port (frames sent, the queue's high-water mark, drops, `mc_step`'s worst cycles).
+
+### Changed
+
+- **The reference engine ECU reports EEC1's torque as J1939 defines it** (F-99): SPN 512 and 513 in percent of a 1600 Nm reference torque, from a full-load curve and friction in `EcuParams`. Until now both carried the governor's fuel %.
+- **SR-41** is bounded in time: a spool may exceed its lever only while it eases down after a release (Z3: 1.1 s).
+
 ## v0.9.0: The crane's kinematics (2026-12-06)
 
 The machine moves (v0.9). A new machine, `crane`, has two engines, as a mobile crane does: the superstructure's `d936la6` turns one load-sensing pump of 180 cm³ for four movements (hoist, luffing, telescoping and slew), and the chassis' `d9508a7` idles beside it on the same J1939 segment. The crane's kinematics sit behind the load port and load the engine through the pump. The reference controller shares the pump's flow between the movements, raises the engine's speed with the flow asked for, keeps v0.8's anti-stall over the whole pump and limits the load moment. The reference engine ECU claims its address (J1939-81), so the crane runs on the board with its engine A at Level 2. [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) draws the crane from its trace. No manufacturer meshes and no manufacturer load chart.

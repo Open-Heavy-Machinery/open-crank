@@ -1,0 +1,10 @@
+scenario | criteria | hard run | injections | misplaced | first injection | capture lag max | start of injection p99 / max | round trip p99 | TSC1 period p50 / p99 / max (n)
+crane_l2/hoist_step_heavy | 12 of 12 | ok | 1451 | 0 | 2.31 rev | 30 steps | 0.0176 / 0.0273 deg | 1.95 ms | 10.00 / 10.48 / 10.65 ms (2621)
+crane_l2/hoist_and_slew_heavy | 12 of 12 | ok | 1448 | 0 | 2.31 rev | 30 steps | 0.0173 / 0.0288 deg | 1.93 ms | 10.00 / 10.52 / 12.72 ms (2622)
+start_to_idle | 4 of 4 | ok | 383 | 0 | 2.31 rev | 29 steps | 0.0109 / 0.0113 deg | 1.93 ms | 10.00 / 10.51 / 10.64 ms (1519)
+hold_750 | 4 of 4 | ok | 494 | 0 | 2.31 rev | 29 steps | 0.0102 / 0.0118 deg | 1.94 ms | 10.00 / 10.51 / 10.79 ms (1819)
+hold_1500 | 4 of 4 | ok | 938 | 0 | 2.31 rev | 29 steps | 0.0207 / 0.0310 deg | 1.94 ms | 10.00 / 10.54 / 11.10 ms (1819)
+hold_2100 | 4 of 4 | ok | 1239 | 0 | 2.64 rev | 29 steps | 0.0195 / 0.0303 deg | 1.92 ms | 10.00 / 10.50 / 10.71 ms (1820)
+overspeed | 4 of 4 | degraded (retried) | 271 | 0 | 2.31 rev | 29 steps | 0.0325 / 0.0340 deg | 6.52 ms | 10.00 / 10.43 / 10.68 ms (2821)
+hilrun: FAILED: overspeed
+the NUCLEO runs oc-stm32g4-ecu-claim; the Level 1 board oc-stm32g4-demo-crane

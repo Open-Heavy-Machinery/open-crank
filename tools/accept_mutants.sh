@@ -45,6 +45,12 @@ CRANE_SCENARIOS=()
 for criteria in "$WORK"/scenarios/crane/*.accept.csv; do
     CRANE_SCENARIOS+=("$(basename "$criteria" .accept.csv)")
 done
+# v1.0: the crane at Level 2 (scenarios/crane_l2), with open-crank-l2-run --machine crane: F-102's peak in the
+# loop (CR1). In a failure list they read crane_l2/<scenario>.
+CRANE_L2_SCENARIOS=()
+for criteria in "$WORK"/scenarios/crane_l2/*.accept.csv; do
+    CRANE_L2_SCENARIOS+=("$(basename "$criteria" .accept.csv)")
+done
 L2_RUNNER="$WORK/build/open-crank-l2-run"
 L2_SCENARIOS=()
 for criteria in "$WORK"/scenarios/l2/*.accept.csv; do
@@ -63,9 +69,11 @@ grade() {
     failed_list=""
     errors=""
     local name code ids
-    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}" "${CRANE_SCENARIOS[@]/#/crane/}"; do
+    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}" "${CRANE_SCENARIOS[@]/#/crane/}" "${CRANE_L2_SCENARIOS[@]/#/crane_l2/}"; do
         code=0
-        if [[ $name == l2/* ]]; then
+        if [[ $name == crane_l2/* ]]; then
+            "$L2_RUNNER" "$WORK/scenarios/$name.csv" --machine crane --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
+        elif [[ $name == l2/* ]]; then
             "$L2_RUNNER" "$WORK/scenarios/$name.csv" --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
         elif [[ $name == crane/* ]]; then
             "$RUNNER" "$WORK/scenarios/$name.csv" --machine crane >"$WORK/${name//\//_}.out" 2>&1 || code=$?
@@ -249,14 +257,21 @@ mutate "crane: no flow sharing, every spool its lever (SR-41)" $MC \
     "c->spool_pct[i] = c->crane_lever_pct[i] * share;" "c->spool_pct[i] = c->crane_lever_pct[i]; (void)share;" \
     "T1 F1"
 mutate "crane: no LMB cut (SR-38)" $MC \
-    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38) */" "    if (false) {" \
+    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38), at once */" "    if (false) {" \
     "Z7 L1 L2 E1 E2 O1"
 mutate "crane: the LMB cuts luffing up instead of down (SR-38)" $MC \
-    "        if (c->crane_lever_pct[1] < 0.0f) {" "        if (c->crane_lever_pct[1] > 0.0f) {" \
+    "    if (lever[1] < 0.0f) {" "    if (lever[1] > 0.0f) {" \
     "Z7 L1 L3"
 mutate "crane: the LMB warns from 95 % (SR-39)" $MC \
     "        } else if (c->lmb_pct >= MC_CRANE.warn_pct) {" "        } else if (c->lmb_pct >= (MC_CRANE.warn_pct + 5.0f)) {" \
     "Z9"
+mutate "crane: a release falls at once (F-102, SR-42)" $MC \
+    "c->crane_lever_pct[i] = held ? ease_down(c->crane_lever_pct[i], lever, release_step) : lever; /* F-102 */" \
+    "c->crane_lever_pct[i] = lever; (void)release_step;" \
+    "CR1"
+mutate "crane: a release never falls (F-102, SR-42)" $MC \
+    "const float release_step = MC_CRANE.release_pct_per_s * dt_s;" "const float release_step = 0.0f * dt_s;" \
+    "Z3 RS2 CR2"
 mutate "crane: no speed with flow" $MC \
     "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */" \
     "M1 M2 M3"

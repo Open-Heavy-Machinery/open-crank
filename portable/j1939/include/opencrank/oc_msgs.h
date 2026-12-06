@@ -15,6 +15,9 @@
  *
  * Both use J1939 framing in the Proprietary B range (PDU2, broadcast).
  * Scaling follows J1939 conventions; unused bytes are 0xFF.
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_OC_MSGS_H

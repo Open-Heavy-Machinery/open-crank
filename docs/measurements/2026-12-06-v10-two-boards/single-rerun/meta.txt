@@ -1,0 +1,13 @@
+commit=a20c8529044a0d711085c95f811550baa4bc464e
+bitstream_md5=6659c249a3a8c779c0f7bb9cac6e6fa5
+bridge_fidelity_md5=78ff50486eab89f867ad22190348c263
+tang_usb=/sys/devices/pci0000:00/0000:00:14.0/usb3/3-2/3-2:1.1/ttyUSB1
+usb_path=3-2 hubs_between_root_and_bl616=0
+host=david-asus
+iface=can0
+scenarios=lever_step_1000_300,lever_step_750_250,start_to_idle
+controller=the Level 1 board, oc-stm32g4-demo, on can0
+machine=single
+firmware=oc-stm32g4-ecu
+l2_stlink=<L2 serial>
+l1_stlink=<L1 serial>

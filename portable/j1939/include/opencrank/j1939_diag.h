@@ -25,6 +25,9 @@
  * padded with 0xFF. J1939-21 sends them 50 to 200 ms apart, and a receiver
  * drops a BAM when no packet comes for T1 (750 ms) or a packet is out of
  * sequence.
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_J1939_DIAG_H

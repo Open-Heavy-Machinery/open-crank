@@ -48,6 +48,7 @@ typedef struct {
     float flow_rpm_max;            /* speed with flow: the highest speed it asks for */
     float flow_rpm_margin;         /* and it asks for this much more than the flow needs: the governor's error */
     float deadband_pct;            /* a lever closer to 0 than this asks for nothing */
+    float release_pct_per_s;       /* a lever moving towards 0 is followed down at most this fast (F-102) */
     float luff_m3_per_rad;         /* the luffing cylinder: displacement per radian */
     float boom_t;                  /* the boom's mass */
     float boom_cg;                 /* its centre of gravity, a fraction of its length from the pivot */
@@ -67,6 +68,7 @@ static const McCrane MC_CRANE = {
     .flow_rpm_max = 1900.0f,
     .flow_rpm_margin = 1.05f,
     .deadband_pct = 1.0f,
+    .release_pct_per_s = 100.0f,
     .luff_m3_per_rad = 0.25210143f,
     .boom_t = 25.0f,
     .boom_cg = 0.4f,
@@ -315,36 +317,74 @@ static void lmb_update(McCtx *c, uint32_t now_ms) {
     }
 }
 
-/* The levers the crane acts on (v0.9): fresh, past the dead band, with the LMB's cut, and the flow they ask
- * for. Returns the speed at which the pump gives that flow, 5 % more for the governor's error under load
- * (speed with flow), at most flow_rpm_max. */
-static float crane_demand(McCtx *c, uint32_t now_ms) {
+/* Easing down at a release (v1.0, F-102): a lever moving towards 0 is followed from @p held at most @p step
+ * towards it, so a released movement's flow comes off engine A over a set time instead of in one step, as a
+ * crane's soft stop does. A lever moving away from 0 is followed at once: the flow's ramp limits the rise.
+ * It reaches 0 within 100 / release_pct_per_s seconds and never crosses 0 before it has. */
+static float ease_down(float held, float lever, float step) {
+    float r = lever;
+    if ((held > 0.0f) && (lever < held)) {
+        const float floor_pct = (lever > 0.0f) ? lever : 0.0f;
+        r = held - step;
+        if (r < floor_pct) {
+            r = floor_pct;
+        }
+    } else if ((held < 0.0f) && (lever > held)) {
+        const float ceil_pct = (lever < 0.0f) ? lever : 0.0f;
+        r = held + step;
+        if (r > ceil_pct) {
+            r = ceil_pct;
+        }
+    } else {
+        /* at rest, or moving away from 0: at once */
+    }
+    return r;
+}
+
+/* The LMB's stop (SR-38): cut what increases the load moment, in @p lever (hoist, luff, telescope, slew). */
+static void lmb_cut(float *lever) {
+    if (lever[0] > 0.0f) {
+        lever[0] = 0.0f; /* hoisting up */
+    }
+    if (lever[1] < 0.0f) {
+        lever[1] = 0.0f; /* luffing down */
+    }
+    if (lever[2] > 0.0f) {
+        lever[2] = 0.0f; /* telescoping out */
+    }
+}
+
+/* The levers the crane acts on (v0.9): fresh, past the dead band, eased down at a release (v1.0), with the
+ * LMB's cut, and the flow they ask for. A lost or invalid lever and the LMB's cut are not eased: they act at
+ * once. Returns the speed at which the pump gives the flow the levers themselves ask for (not eased: the
+ * request falls from the release, as in v0.9), 5 % more for the governor's error under load (speed with
+ * flow), at most flow_rpm_max. */
+static float crane_demand(McCtx *c, uint32_t now_ms, float dt_s) {
     const bool levers_fresh = c->levers_seen && !elapsed(now_ms, c->levers_ms, c->p->operator_timeout_ms + 1U);
+    const float release_step = MC_CRANE.release_pct_per_s * dt_s;
+    float asked[OC_CRANE_AXES];
     lmb_update(c, now_ms);
-    float demand = 0.0f;
     for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
-        float lever = (levers_fresh && c->levers.valid[i]) ? clampf(c->levers.lever_pct[i], -100.0f, 100.0f) : 0.0f;
+        const bool held = levers_fresh && c->levers.valid[i];
+        float lever = held ? clampf(c->levers.lever_pct[i], -100.0f, 100.0f) : 0.0f;
         if (absf(lever) < MC_CRANE.deadband_pct) {
             lever = 0.0f;
         }
-        c->crane_lever_pct[i] = lever;
+        asked[i] = lever;
+        c->crane_lever_pct[i] = held ? ease_down(c->crane_lever_pct[i], lever, release_step) : lever; /* F-102 */
     }
-    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38) */
-        if (c->crane_lever_pct[0] > 0.0f) {
-            c->crane_lever_pct[0] = 0.0f; /* hoisting up */
-        }
-        if (c->crane_lever_pct[1] < 0.0f) {
-            c->crane_lever_pct[1] = 0.0f; /* luffing down */
-        }
-        if (c->crane_lever_pct[2] > 0.0f) {
-            c->crane_lever_pct[2] = 0.0f; /* telescoping out */
-        }
+    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38), at once */
+        lmb_cut(asked);
+        lmb_cut(c->crane_lever_pct);
     }
+    float demand = 0.0f;
+    float asked_lpm = 0.0f;
     for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
         demand += (absf(c->crane_lever_pct[i]) / 100.0f) * MC_CRANE.full_lpm[i];
+        asked_lpm += (absf(asked[i]) / 100.0f) * MC_CRANE.full_lpm[i];
     }
     c->crane_demand_lpm = demand;
-    return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);
+    return minf(((asked_lpm * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);
 }
 
 /* Flow sharing (v0.9, SR-41): the flow commanded is the lowest of the flow asked for, the flow the pump gives
@@ -355,7 +395,7 @@ static float crane_share(McCtx *c, float dt_s, bool status_fresh) {
     const float pump_lpm = status_fresh ? ((MC_CRANE.pump_cc_rev * c->engine_rpm) / 1000.0f) : 0.0f;
     const float ramp_lpm_per_s = (p->pump_rate_pct_per_s / 100.0f) * ((MC_CRANE.pump_cc_rev * MC_CRANE.flow_rpm_max) / 1000.0f);
     float flow = minf(c->crane_demand_lpm, (pump_lpm * c->pump_limit_eff_pct) / 100.0f);
-    flow = minf(flow, c->crane_flow_lpm + (ramp_lpm_per_s * dt_s)); /* rises at most at the ramp, falls at once */
+    flow = minf(flow, c->crane_flow_lpm + (ramp_lpm_per_s * dt_s)); /* rises at most at the ramp; a release is eased in the levers */
     if (flow < 0.0f) {
         flow = 0.0f;
     }
@@ -502,7 +542,7 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
     /* Work speed (v0.8): while the lever asks for flow the engine is asked for at least work_rpm, as a
      * crane's control raises the diesel's speed with the pumps (LTM 1130-5.1, LICCON). Below it, the
      * governor cannot hold a heavy pump load (F-101). Limp-home's cap below still wins. */
-    const float crane_rpm = p->crane ? crane_demand(c, now_ms) : 0.0f; /* v0.9: the levers, the LMB */
+    const float crane_rpm = p->crane ? crane_demand(c, now_ms, dt_s) : 0.0f; /* v0.9: the levers, the LMB */
     const bool flow_asked = p->crane ? (c->crane_demand_lpm > 0.0f)
                                      : (operator_fresh && c->op.hoist_demand_valid && (c->op.hoist_demand_pct > 0.0f));
     if (flow_asked && (c->target_rpm < p->work_rpm)) {
@@ -607,6 +647,7 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap) {
         c->crane_flow_lpm = 0.0f; /* the crane's spools are 0 outside RUN, and its ramp starts again */
         for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
             c->spool_pct[i] = 0.0f;
+            c->crane_lever_pct[i] = 0.0f; /* nothing eases down out of FAULT (F-102) */
         }
     }
 

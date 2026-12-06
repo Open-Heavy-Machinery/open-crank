@@ -1,0 +1,9 @@
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/switchboard_status_lost.csv, criteria scenarios/power/switchboard_status_lost.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 80.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 80.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 80.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 80.00 s]
+PASS  W1  before the fault: two sets and no alarm  [30.00 s .. 40.00 s]
+PASS  W2  SR-33, SR-34: the PMS reports the silent switchboard within 2 s (SPN 520240 + 1)  [42.00 s .. 55.00 s]  reaction: 980 ms after fault.switchboard_tx_lost=1
+PASS  W3  SR-34: the alarm clears when the switchboard is back; the sets stayed on the bus  [57.50 s .. 80.00 s]  reaction: 970 ms after fault.switchboard_tx_lost=0
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps

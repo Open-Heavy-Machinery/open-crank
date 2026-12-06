@@ -1,0 +1,211 @@
+== build and program oc-stm32g4-ecu
+== program oc-stm32g4-demo into the Level 1 board
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== hoist_step (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 24999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1952 us
+open-crank-hil: 25.0 s, 1677 injections, 0 misplaced, 20 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 5190 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window (exit criterion 2: synchronises)  [0.00 s .. 25.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest: FULL sync within three  [3.50 s .. 25.00 s]  reaction: 859 ms after start=1
+PASS  C3a  no misfire once running, until the load goes  [4.50 s .. 18.00 s]  reaction: 2888 ms after start=1
+PASS  C3b  no misfire once back from the release (the governor's fuel cut on the overshoot is not a misfire and the plant cannot tell them apart; misfires_1s counts the last second)  [20.00 s .. 25.00 s]  reaction: 1491 ms after hoist_demand_pct=0
+PASS  H1  1500 rpm within 0.5 % before the load step  [6.00 s .. 7.99 s]
+PASS  D1  the dip under the load step stays within the in-memory loop's 244 rpm plus 20 % (exit criterion 2)  [8.00 s .. 18.00 s]
+PASS  R1  back within 0.5 % of 1500 rpm within 3 s of the load step (exit criterion 2)  [11.00 s .. 18.00 s]  reaction: 2586 ms after hoist_demand_pct=85
+PASS  D2  the overshoot when the load goes stays within the loop's 304 rpm plus 20 %  [18.00 s .. 25.00 s]
+PASS  R2  back within 0.5 % of 1500 rpm within 3 s of releasing the load  [21.00 s .. 25.00 s]  reaction: 1015 ms after hoist_demand_pct=0
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== hold_1500 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 14999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1995 us
+open-crank-hil: 15.0 s, 937 injections, 0 misplaced, 12 misfires, first injection after 2.31 rev, capture lag max 29 steps
+open-crank-hil: 3177 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window (exit criterion 2: synchronises)  [0.00 s .. 15.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest: FULL sync within three  [3.50 s .. 15.00 s]  reaction: 858 ms after start=1
+PASS  C3  no misfire once running  [4.50 s .. 15.00 s]  reaction: 2888 ms after start=1
+PASS  H1  the plant holds the requested 1500 rpm within 0.5 % (exit criterion 2)  [6.00 s .. 15.00 s]
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== hold_2100 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 14999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1960 us
+open-crank-hil: 15.0 s, 1250 injections, 0 misplaced, 12 misfires, first injection after 2.31 rev, capture lag max 29 steps
+open-crank-hil: 3175 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window (exit criterion 2: synchronises)  [0.00 s .. 15.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest: FULL sync within three  [3.50 s .. 15.00 s]  reaction: 858 ms after start=1
+PASS  C3  no misfire once running  [4.50 s .. 15.00 s]  reaction: 2888 ms after start=1
+PASS  H1  the plant holds the requested 2100 rpm within 0.5 % (exit criterion 2)  [6.00 s .. 15.00 s]
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== hold_750 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 14999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1907 us
+open-crank-hil: 15.0 s, 491 injections, 0 misplaced, 12 misfires, first injection after 2.64 rev, capture lag max 29 steps
+open-crank-hil: 3177 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window (exit criterion 2: synchronises)  [0.00 s .. 15.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest: FULL sync within three  [3.50 s .. 15.00 s]  reaction: 961 ms after start=1
+PASS  C3  no misfire once running  [4.50 s .. 15.00 s]  reaction: 2967 ms after start=1
+PASS  H1  the plant holds the requested 750 rpm within 0.5 % (exit criterion 2)  [6.00 s .. 15.00 s]
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_1000_300 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run aborted: 0 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1892 us
+open-crank-hil: 15.1 s, 643 injections, 0 misplaced, 15 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 3204 frames from the controller 0x27
+FAIL  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]  not evaluated to the end: the last step was at 15.14 s
+FAIL  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 859 ms after start=1  not evaluated to the end: the last step was at 15.14 s
+FAIL  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 3711 ms after start=1  not evaluated to the end: the last step was at 15.14 s
+FAIL  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: not measured  not evaluated: no step fell inside the window
+PASS  H1  ECU: the plant holds the requested 1000 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+FAIL  R2  ECU: back within 0.5 % of 1000 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: not measured  not evaluated: no step fell inside the window
+FAIL  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1  not evaluated to the end: the last step was at 15.14 s
+FAIL  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]  not evaluated to the end: the last step was at 15.14 s
+FAIL  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]  not evaluated to the end: the last step was at 15.14 s
+FAIL  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]  not evaluated to the end: the last step was at 15.14 s
+FAIL  LV5  controller: the lever's flow delivered within 8 s of the step  [16.00 s .. 17.99 s]  reaction: not measured  not evaluated: no step fell inside the window
+   the hard run was not ok (exit 3); retrying once
+== load the bridge into the Tang's SRAM (fresh)
+   openFPGALoader failed (exit 1); the BL616 may be re-enumerating
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_1000_300 (attempt 2)
+open-crank-hil: /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0: no reply from the bridge on /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+   the hard run was not ok (exit 3); giving up
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_1500_300 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 24999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1955 us
+open-crank-hil: 25.0 s, 1685 injections, 0 misplaced, 11 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 5187 frames from the controller 0x27
+PASS  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 859 ms after start=1
+PASS  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 2865 ms after start=1
+PASS  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: 0 ms after hoist_demand_pct=0
+PASS  H1  ECU: the plant holds the requested 1500 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+PASS  R2  ECU: back within 0.5 % of 1500 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: 942 ms after hoist_demand_pct=0
+PASS  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1
+PASS  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]
+PASS  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]
+PASS  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]
+PASS  LV5  controller: the lever's flow delivered within 8 s of the step  [14.90 s .. 14.99 s]  reaction: 2003 ms after hoist_demand_pct=100
+PASS  LV6  the control: the pump at the lever 2.5 s after the step (its 50 %/s ramp) and the limit never engaged, also with the lever at 50 %  [10.50 s .. 17.99 s]  reaction: 2003 ms after hoist_demand_pct=100
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_750_250 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run aborted: 0 bridge steps, 0 underruns, 0 late, 1 timeouts, 0 captures lost; round trip p99 1906 us
+open-crank-hil: 9.4 s, 293 injections, 0 misplaced, 11 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 2061 frames from the controller 0x27
+FAIL  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]  not evaluated to the end: the last step was at 9.36 s
+FAIL  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 859 ms after start=1  not evaluated to the end: the last step was at 9.36 s
+FAIL  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 2864 ms after start=1  not evaluated to the end: the last step was at 9.36 s
+FAIL  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: not measured  not evaluated: no step fell inside the window
+PASS  H1  ECU: the plant holds the requested 750 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+FAIL  R2  ECU: back within 0.5 % of 750 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: not measured  not evaluated: no step fell inside the window
+FAIL  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1  not evaluated to the end: the last step was at 9.36 s
+FAIL  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]  not evaluated to the end: the last step was at 9.36 s
+FAIL  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]  not evaluated to the end: the last step was at 9.36 s
+FAIL  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]  not evaluated to the end: the last step was at 9.36 s
+FAIL  LV5  controller: the lever's flow delivered within 8 s of the step  [16.00 s .. 17.99 s]  reaction: not measured  not evaluated: no step fell inside the window
+   the hard run was not ok (exit 3); retrying once
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_750_250 (attempt 2)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run degraded: 24999 bridge steps, 3 underruns, 3 late, 0 timeouts, 0 captures lost; round trip p99 1914 us
+open-crank-hil: 25.0 s, 952 injections, 0 misplaced, 65 misfires, first injection after 2.31 rev, capture lag max 30 steps
+open-crank-hil: 5190 frames from the controller 0x27
+PASS  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 858 ms after start=1
+PASS  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 2864 ms after start=1
+PASS  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: 2202 ms after hoist_demand_pct=0
+PASS  H1  ECU: the plant holds the requested 750 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+PASS  R2  ECU: back within 0.5 % of 750 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: 2630 ms after hoist_demand_pct=0
+PASS  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1
+PASS  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]
+PASS  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]
+PASS  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]
+PASS  LV5  controller: the lever's flow delivered within 8 s of the step  [16.00 s .. 17.99 s]  reaction: 5434 ms after hoist_demand_pct=100
+   the hard run was not ok (exit 3); giving up
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== lever_step_750_300 (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 24999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1918 us
+open-crank-hil: 25.0 s, 947 injections, 0 misplaced, 70 misfires, first injection after 2.64 rev, capture lag max 29 steps
+open-crank-hil: 5190 frames from the controller 0x27
+PASS  C1  ECU: every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  ECU: first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 960 ms after start=1
+PASS  C3a  ECU: no misfire once running, until the release  [4.50 s .. 18.00 s]  reaction: 2966 ms after start=1
+PASS  C3b  ECU: no misfire once back from the release (when 743 Nm goes at once the governor cuts the fuel for up to 1.3 s on the overshoot; a cut is not a misfire and misfires_1s counts the last second)  [20.50 s .. 25.00 s]  reaction: 2249 ms after hoist_demand_pct=0
+PASS  H1  ECU: the plant holds the requested 750 rpm within 0.5 % before the step  [6.00 s .. 7.99 s]
+PASS  R2  ECU: back within 0.5 % of 750 rpm within 3 s of the release  [21.00 s .. 25.00 s]  reaction: 2709 ms after hoist_demand_pct=0
+PASS  LV1  SR-36: controller: never in FAULT (its DM1's red lamp), so no FAULT stall  [4.50 s .. 25.00 s]  reaction: 0 ms after start=1
+PASS  LV2  SR-36: controller: the engine (EEC1) stays at or above rpm_min (600 rpm) through the step and the release  [8.00 s .. 25.00 s]
+PASS  LV3  SR-37: controller: the pump command never above the lever (100 ms for a new lever value to reach the controller and come back)  [0.00 s .. 25.00 s]
+PASS  LV4  controller: a speed deficit above as_on_rpm (120) is answered by a pump command below the lever within 100 ms  [8.00 s .. 25.00 s]
+PASS  LV5  controller: the lever's flow delivered within 8 s of the step  [16.00 s .. 17.99 s]  reaction: 5386 ms after hoist_demand_pct=100
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== overspeed (attempt 1)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run ok: 24999 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1892 us
+open-crank-hil: 25.0 s, 271 injections, 0 misplaced, 690 misfires, first injection after 2.31 rev, capture lag max 28 steps
+open-crank-hil: 5189 frames from the controller 0x27
+PASS  C1  every injection in its own cylinder's window  [0.00 s .. 25.00 s]
+PASS  C2  first injection within 3.5 revolutions from rest  [3.50 s .. 25.00 s]  reaction: 859 ms after start=1
+PASS  H1  1500 rpm within 0.5 % before the external torque  [5.00 s .. 5.99 s]
+PASS  O1  the overspeed trip keeps the fuel cut until the engine has stopped, after the torque is gone  [9.00 s .. 25.00 s]
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== start_to_idle (attempt 1)
+open-crank-hil: /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0: cannot open /dev/serial/by-id/usb-SIPEED_USB_Debugger_<serial>-if01-port0 at 3000000 baud
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+   the hard run was not ok (exit 3); retrying once
+== load the bridge into the Tang's SRAM (fresh)
+   openFPGALoader failed (exit 1); the BL616 may be re-enumerating
+== load the bridge into the Tang's SRAM (fresh)
+== reset the NUCLEO: the ECU starts from rest
+== reset the Level 1 board: the controller starts from INIT
+== start_to_idle (attempt 2)
+open-crank-hil: fidelity: every signal is within what the bridge guarantees (lead 16000000 ns, DUT-to-plant delay 31200000 ns: H = 16 steps of 1 ms)
+open-crank-hil: hard run aborted: 0 bridge steps, 0 underruns, 0 late, 0 timeouts, 0 captures lost; round trip p99 1920 us
+open-crank-hil: 4.8 s, 113 injections, 0 misplaced, 11 misfires, first injection after 2.31 rev, capture lag max 29 steps
+open-crank-hil: 1118 frames from the controller 0x27
+FAIL  C1  every injection in its own cylinder's window (exit criterion 2: synchronises)  [0.00 s .. 12.00 s]  not evaluated to the end: the last step was at 4.78 s
+FAIL  C2  first injection within 3.5 revolutions from rest: FULL sync within three  [3.50 s .. 12.00 s]  reaction: 858 ms after start=1  not evaluated to the end: the last step was at 4.78 s
+FAIL  C3  no misfire once running  [4.50 s .. 12.00 s]  reaction: 2864 ms after start=1  not evaluated to the end: the last step was at 4.78 s
+FAIL  H1  with no request the ECU holds its low idle, 750 rpm, within 0.5 %  [6.00 s .. 12.00 s]  not evaluated: no step fell inside the window
+   the hard run was not ok (exit 3); giving up
+
+scenario | criteria | hard run | injections | misplaced | first injection | capture lag max | start of injection p99 / max | round trip p99 | TSC1 period p50 / p99 / max (n)
+hoist_step | 9 of 9 | ok | 1677 | 0 | 2.31 rev | 30 steps | 0.0148 / 0.0276 deg | 1.95 ms | 10.00 / 10.36 / 10.70 ms (2821)
+hold_1500 | 4 of 4 | ok | 937 | 0 | 2.31 rev | 29 steps | 0.0231 / 0.0287 deg | 1.99 ms | 10.00 / 10.38 / 10.86 ms (1819)
+hold_2100 | 4 of 4 | ok | 1250 | 0 | 2.31 rev | 29 steps | 0.0197 / 0.0278 deg | 1.96 ms | 10.00 / 10.50 / 10.95 ms (1819)
+hold_750 | 4 of 4 | ok | 491 | 0 | 2.64 rev | 29 steps | 0.0100 / 0.0117 deg | 1.91 ms | 10.00 / 10.38 / 10.61 ms (1819)
+lever_step_1000_300 | 0 of 0 | ? (retried) | 0 | -1 | -1.00 rev | -1 steps | - / - deg | - | 10.00 / 10.26 / 10.28 ms (150)
+lever_step_1500_300 | 12 of 12 | ok | 1685 | 0 | 2.31 rev | 30 steps | 0.0134 / 0.0277 deg | 1.95 ms | 10.00 / 10.38 / 10.73 ms (2821)
+lever_step_750_250 | 11 of 11 | degraded (retried) | 952 | 0 | 2.31 rev | 30 steps | 0.0239 / 0.0348 deg | 1.91 ms | 10.00 / 10.39 / 10.76 ms (2820)
+lever_step_750_300 | 11 of 11 | ok | 947 | 0 | 2.64 rev | 29 steps | 0.0267 / 0.0385 deg | 1.92 ms | 10.00 / 10.30 / 10.72 ms (2821)
+overspeed | 4 of 4 | ok | 271 | 0 | 2.31 rev | 28 steps | 0.0272 / 0.0274 deg | 1.89 ms | 10.00 / 10.33 / 10.78 ms (2820)
+start_to_idle | 0 of 4 | aborted (retried) | 113 | 0 | 2.31 rev | 29 steps | 0.0132 / 0.0132 deg | 1.92 ms | 10.00 / 10.28 / 10.31 ms (793)
+hilrun: FAILED: lever_step_1000_300, lever_step_750_250, start_to_idle
+the NUCLEO runs oc-stm32g4-ecu; the Level 1 board oc-stm32g4-demo

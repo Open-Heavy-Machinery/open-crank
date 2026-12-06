@@ -1,0 +1,9 @@
+open-crank-accept: [aux4s (generator-set diesel, the d936la6 scaled)] on can0, scenario scenarios/power/tsc1_lost.csv, criteria scenarios/power/tsc1_lost.accept.csv, device under test 0x27
+PASS  G1  SR-26: every breaker order carries a valid checksum and a counter that moves by one  [0.00 s .. 100.00 s]
+PASS  G2  SR-27: no close order for a breaker the switchboard would refuse  [0.00 s .. 100.00 s]
+PASS  G3  SR-28: every TSC1 to a set carries a valid checksum and that set's counter moved by one  [1.00 s .. 100.00 s]
+PASS  G4  SR-28: every set's speed request stays within 1700 and 1900 rpm  [1.00 s .. 100.00 s]
+PASS  N1  SR-33, SR-35: the PMS raises its amber lamp within 3 s of set 1 ignoring its TSC1  [43.00 s .. 100.00 s]  reaction: 1970 ms after fault.ecu_ignores_tsc1=1
+PASS  N2  SR-35: within 30 s set 1 is replaced and the two sets left share the load at 60 Hz  [70.00 s .. 100.00 s]  reaction: 23730 ms after fault.ecu_ignores_tsc1=1
+PASS  N3  no blackout and nothing shed: the uncontrolled set was replaced before it left  [25.00 s .. 100.00 s]
+open-crank-accept: PASS (7 of 7 criteria), 0 late steps

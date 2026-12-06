@@ -329,7 +329,7 @@ Until v0.8 no scenario drove the engine into a stall under control. Then a run o
 On a hoist lever step from 0 to 100 % with up to 300 bar on the hook, at any governed speed, the controller limits the pump so that the engine's speed in EEC1 stays at or above `rpm_min`, 600 rpm (the controller's `running_rpm`), and the controller does not enter FAULT. The lever's flow is delivered within 8 s. It does so in four ways:
 
 - **Work speed:** while the lever asks for flow, the speed request is at least `work_rpm`, 1000 rpm.
-- **Ramp:** the pump command rises at most `pump_rate_pct_per_s`, 50 %/s; it falls at once.
+- **Ramp:** the pump command rises at most `pump_rate_pct_per_s`, 50 %/s; it falls at once (on `crane`, a released lever eases down first: SR-42).
 - **Anti-stall:** when the request exceeds EEC1's speed by more than `as_on_rpm` (120 rpm) with the pump commanded, the pump limit falls at 300 %/s towards 20 %. Below `as_off_rpm` (40 rpm) it recovers at 20 %/s.
 - **Power cap:** the limit never exceeds the engine's full-load torque at its speed over the pump's torque at full displacement and relief pressure. With the `d936la6` and the hoist pump it is above 100 % at every speed from 600 rpm, so it never binds on `single`.
 
@@ -375,11 +375,19 @@ Checked by: unit tests `test_closed_loop` and `test_speed_with_flow`.
 
 ### SR-41: Flow sharing: no spool exceeds its lever, all are scaled alike
 
-No spool command exceeds its lever. When the levers ask for more flow than the pump gives at the engine's speed (under the anti-stall limit and the ramp), every spool command is its lever times the same factor, within one bit of OC_CRANE_VALVES (0.05 %), and none goes to 0 while its lever is held, unless SR-38 cuts it.
+No spool command exceeds its lever, except while a lever moving towards 0 is eased down (SR-42, v1.0), and then for no longer than the ease-down: 1 s from a full lever. When the levers ask for more flow than the pump gives at the engine's speed (under the anti-stall limit and the ramp), every spool command is its lever times the same factor, within one bit of OC_CRANE_VALVES (0.05 %), and none goes to 0 while its lever is held, unless SR-38 cuts it.
 
-**Why.** Without sharing, a load-sensing pump that cannot give the flow asked for feeds the movement with the lowest pressure and stops the others (LUDV's purpose). Equal scaling keeps every movement going at its lever's proportion, as the operator expects.
+**Why.** Without sharing, a load-sensing pump that cannot give the flow asked for feeds the movement with the lowest pressure and stops the others (LUDV's purpose). Equal scaling keeps every movement going at its lever's proportion, as the operator expects. The ease-down is the one exception, bounded in time, so that a released movement stops softly (SR-42).
 
-Checked by: unit tests `test_flow_sharing` and `test_closed_loop`.
+Checked by: criteria Z3 to Z5 in every `crane` scenario (Z3 with 1.1 s: the ease-down plus 100 ms); unit tests `test_flow_sharing` and `test_closed_loop`.
+
+### SR-42: A release eases the load off the engine (v1.0, F-102)
+
+When a lever moves towards 0, the controller follows it down at most at 100 % per second, so a released movement's spool, and the pump's flow with it, reach 0 within 1 s of a full lever's release. Each spool keeps its share of the flow. A lever moving away from 0 is followed at once (the flow's ramp limits the rise), and a reversed lever is eased to 0 first. Nothing else is eased: the LMB's cut (SR-38), FAULT, lost or invalid levers or sensors, limp-home, the anti-stall limit and the power cap act at once, and the lowest limit still wins. The speed request falls from the release, as before: speed with flow (SR-40) follows the levers themselves. With 60 t released from 1900 rpm, engine A stays at or below 2200 rpm, 100 rpm under the controller's overspeed fault.
+
+**Why.** In v0.9 the pump's command fell at once at a release: its 955 Nm came off engine A in one step at 1900 rpm, and the engine overshot to within 20–53 rpm of the controller's overspeed fault (F-102), because the governor needs about 1.9 s to bring the fuel back. A crane's control stops a movement softly. The rate, 100 %/s, is a Choice from a sweep in both models (Level 1 and the Level 2 loop): it is the fastest that keeps the peak at the request, 1900 rpm, in both; 200 %/s left about 200 rpm under 2200 and 400 %/s about 56 rpm in the Level 2 loop; 50 %/s broke a Level 2 return criterion.
+
+Checked by: criteria RS1 and RS2 in `crane/hoist_step_heavy` and `crane/hoist_and_slew_heavy`, CR1 and CR2 in their `crane_l2` copies; unit test `test_release_eases`; mutations "a release falls at once" and "a release never falls" in both `tools/mutation_check.sh` and `tools/accept_mutants.sh`.
 
 ## What is not specified yet
 

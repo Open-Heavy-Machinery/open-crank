@@ -1,0 +1,8 @@
+open-crank-accept: [s50me (the SHUREI II's Mitsui-MAN B&W 9S50ME-C, modelled)] on can0, scenario scenarios/vessel/lube_oil_shutdown.csv, criteria scenarios/vessel/lube_oil_shutdown.accept.csv, device under test 0x27
+PASS  G1  SR-21: every telegraph carries a valid checksum and a counter that moves by one  [1.00 s .. 105.00 s]
+PASS  G2  SR-22: the order stays within the engine's range (127 rpm ahead and 100 rpm astern)  [1.00 s .. 105.00 s]
+PASS  U1  SR-23: stop and no reset while the lever is still ahead  [42.00 s .. 71.99 s]  reaction: 1180 ms after fault.lube_oil_pumps=1
+PASS  U2  SR-25: the controller reports the engine's shutdown (SPN 520224 + 2)  [43.00 s .. 71.99 s]  reaction: 1980 ms after fault.lube_oil_pumps=1
+PASS  R1  SR-23: the reset with the lever at stop cleared the engine's shutdown: the controller's fault is gone and it still orders stop  [74.50 s .. 74.99 s]  reaction: 970 ms after bridge_reset=1
+PASS  R2  back in control after the reset: the order follows the lever again  [75.30 s .. 105.00 s]  reaction: 170 ms after lever_rpm=50
+open-crank-accept: PASS (6 of 6 criteria), 0 late steps

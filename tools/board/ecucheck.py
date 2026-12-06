@@ -26,7 +26,10 @@ At the end the NUCLEO runs oc-stm32g4-ecu, the reference build.
 Usage:
   tools/board/ecucheck.py --check <open-crank build>/open-crank-ecu-check \\
       --bitstream <open-tick>/build-gateware/bridge.fs [--rpm 200,750,1500,2400]
-      [--seconds 30] [--eec1-seconds 10] [--iface can0] [--no-eec1] [--out DIR]
+      [--seconds 30] [--eec1-seconds 10] [--iface can0] [--no-eec1] [--serial SERIAL] [--out DIR]
+
+With two ST-LINKs connected (v1.0's two boards), --serial (or OC_STLINK_SERIAL)
+names the Level 2 board; without it the check refuses to run (F-105).
 
 Needs openFPGALoader on PATH (open-tick: eval "$(tools/fpga_toolchain.sh)"),
 candump (can-utils) for the EEC1 part, the CAN interface up, and the tools of
@@ -47,6 +50,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.dont_write_bytecode = True  # no __pycache__ next to the tools
 sys.path.insert(0, HERE)
 from wirecheck import SerialLines, one, run  # noqa: E402
+import stlink  # noqa: E402
 
 WARMUP_S = 2.0
 HSI_BIAS = 0.0027
@@ -188,6 +192,7 @@ def main():
     ap.add_argument("--eec1-seconds", type=float, default=10.0)
     ap.add_argument("--iface", default="can0")
     ap.add_argument("--no-eec1", action="store_true", help="injections only; the NUCLEO keeps the fixed-fuel build")
+    ap.add_argument("--serial", help="the ST-LINK serial of the Level 2 board; needed with two connected (F-105)")
     ap.add_argument("--out", default="ecucheck-out")
     a = ap.parse_args()
     speeds = [float(x) for x in a.rpm.split(",") if x.strip()]
@@ -202,7 +207,13 @@ def main():
             print(f"ecucheck: no {a.iface}; bring it up, or --no-eec1", file=sys.stderr)
             return 2
     os.makedirs(a.out, exist_ok=True)
-    vcp = one("/dev/serial/by-id/*STLINK*-if02", "ST-LINK virtual COM port")
+    try:
+        serial = stlink.select(a.serial or os.environ.get("OC_STLINK_SERIAL"), "the Level 2 board (--serial)")
+        vcp = stlink.vcp(serial)
+    except SystemExit as e:
+        print(f"{os.path.basename(__file__)}: {e}", file=sys.stderr)
+        return 2
+    env = stlink.env(serial)
     a.tang = one("/dev/serial/by-id/usb-SIPEED_USB_Debugger_*-if01-port0", "Tang Nano 20K UART")
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], stdout=subprocess.PIPE,
                             text=True).stdout.strip()
@@ -212,7 +223,7 @@ def main():
         f.write(f"commit={commit}\nbitstream_md5={bmd5}\ntang_usb={usb}\nhost={os.uname().nodename}\n"
                 f"speeds={a.rpm}\nseconds={a.seconds}\nwarmup={WARMUP_S}\n")
 
-    run([os.path.join(HERE, "flash.sh"), "ecu-fixedfuel"], "build and program oc-stm32g4-ecu-fixedfuel")
+    run([os.path.join(HERE, "flash.sh"), "ecu-fixedfuel"], "build and program oc-stm32g4-ecu-fixedfuel", env=env)
     reader = SerialLines(vcp)
     reader.start()
     results = []
@@ -224,7 +235,7 @@ def main():
     worst_all = (max(w[0] for _, w in table), max(w[1] for _, w in table)) if table else (0, 0)
 
     if not a.no_eec1:
-        run([os.path.join(HERE, "flash.sh"), "ecu"], "build and program oc-stm32g4-ecu (the reference)")
+        run([os.path.join(HERE, "flash.sh"), "ecu"], "build and program oc-stm32g4-ecu (the reference)", env=env)
         for rpm in speeds:
             ok, text = eec1(a, reader, rpm, a.out)
             print(f"  {'ok  ' if ok else 'FAIL'}  EEC1 at {rpm:.0f} rpm: {text}", flush=True)
