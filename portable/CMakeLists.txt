@@ -39,3 +39,20 @@ target_compile_options(opencrank_portable PRIVATE
     -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wdouble-promotion
     $<$<BOOL:${OC_WERROR}>:-Werror>
 )
+
+# The API (docs/api.md): the library and the contract's headers, for a
+# firmware project that consumes portable/ as an installed package
+# (examples/api_consumer builds against nothing else):
+#
+#   cmake -S portable -B build-m4f -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
+#   cmake --build build-m4f && cmake --install build-m4f --prefix <prefix>
+install(TARGETS opencrank_portable ARCHIVE DESTINATION lib)
+install(DIRECTORY
+    ${CMAKE_CURRENT_SOURCE_DIR}/j1939/include/
+    ${CMAKE_CURRENT_SOURCE_DIR}/machine_ctrl/include/
+    ${CMAKE_CURRENT_SOURCE_DIR}/propulsion_ctrl/include/
+    ${CMAKE_CURRENT_SOURCE_DIR}/pms_ctrl/include/
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecu/include/
+    DESTINATION include
+    FILES_MATCHING PATTERN "*.h"
+)

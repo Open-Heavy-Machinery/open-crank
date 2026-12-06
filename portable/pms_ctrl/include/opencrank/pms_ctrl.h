@@ -66,6 +66,11 @@
  *   does not prove the engine stopped;
  * - a set lost (FAILED): latched in its state; the alarm lasts while any
  *   set is FAILED.
+ *
+ * API (docs/api.md): the functions, PMS_MAX_FRAMES, PmsParams with
+ * PMS_DEFAULT_PARAMS, and the context rules of docs/porting.md are open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
+ * The fields of PmsCtx and PmsSet are storage, not contract: never rely on them.
  */
 
 #ifndef OPEN_CRANK_PMS_CTRL_H

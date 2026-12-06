@@ -11,6 +11,9 @@
  * Layouts are original work from public sources. Verify them against your
  * copy of SAE J1939-71. Byte indices below are 0-based (J1939 documents
  * count from 1).
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_J1939_H

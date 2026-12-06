@@ -19,6 +19,9 @@
  *     bits 35-39  function instance          bit  63     arbitrary address capable
  *     bits 40-47  function
  *     bit  48     reserved (sent as 0)
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_J1939_81_H

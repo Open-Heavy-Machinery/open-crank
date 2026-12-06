@@ -59,6 +59,11 @@ if(NOT OC_SCENARIO_FILES)
     message(FATAL_ERROR "no scenario files found in ${OC_SCENARIO_DIR}")
 endif()
 add_test(NAME test_scenario_files COMMAND test_scenario ${OC_SCENARIO_FILES})
+# v1.0: the API against its snapshot and the version against the CHANGELOG (docs/api.md).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME api_snapshot COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/check_api.py)
+endif()
 
 # Smoke test of the headless runner, as a user would call it.
 add_test(NAME run_hoist_step COMMAND open-crank-run ${OC_SCENARIO_DIR}/hoist_step.csv --quiet)

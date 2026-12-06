@@ -25,6 +25,9 @@
  * This header's functions are those the machine controller uses (decoding
  * the levers and the sensors, encoding the valves); the bench's half of the
  * codec is in sim/ (opencrank/runtime/crane_bus.h).
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_OC_CRANE_MSGS_H

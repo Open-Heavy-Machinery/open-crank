@@ -23,6 +23,9 @@
  * All three use J1939's 29-bit framing in the Proprietary B range (PDU2,
  * broadcast), as OC_ME_* (oc_me_msgs.h). Unused bytes and fields are
  * 0xFF / all ones.
+ *
+ * API (docs/api.md): every declaration in this header is part of open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
  */
 
 #ifndef OPEN_CRANK_OC_EP_MSGS_H

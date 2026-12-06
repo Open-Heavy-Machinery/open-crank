@@ -108,6 +108,24 @@ jobs:
         run: |
           arm-none-eabi-gcc --version | head -1
           tools/check_portable.sh
+      - name: The API against its snapshot, and the version against the CHANGELOG (docs/api.md)
+        run: python3 tools/check_api.py
+      - name: The example, built against the installed headers alone (host, run; Cortex-M4F, linked)
+        run: |
+          set -e
+          cmake -S portable -B build-portable-host -DOC_WERROR=ON
+          cmake --build build-portable-host -j
+          cmake --install build-portable-host --prefix "$RUNNER_TEMP/opencrank-host"
+          python3 tools/check_api.py --include "$RUNNER_TEMP/opencrank-host/include"
+          cmake -S examples/api_consumer -B build-example-host -DOPENCRANK_PREFIX="$RUNNER_TEMP/opencrank-host"
+          cmake --build build-example-host
+          ./build-example-host/api_consumer
+          cmake -S portable -B build-portable-m4f -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/arm-none-eabi.cmake" -DCMAKE_BUILD_TYPE=MinSizeRel -DOC_WERROR=ON
+          cmake --build build-portable-m4f -j
+          cmake --install build-portable-m4f --prefix "$RUNNER_TEMP/opencrank-m4f"
+          cmake -S examples/api_consumer -B build-example-m4f -DOPENCRANK_PREFIX="$RUNNER_TEMP/opencrank-m4f" -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/arm-none-eabi.cmake" -DCMAKE_BUILD_TYPE=MinSizeRel
+          cmake --build build-example-m4f
+          arm-none-eabi-size build-example-m4f/api_consumer
 
   firmware:
     name: STM32G4 firmware (CMake, no CubeIDE)

@@ -73,6 +73,11 @@
  *   - OC_PUMP_CMD carries the commanded flow as the pump's displacement at
  *     EEC1's speed.
  * Outside RUN every spool is 0.
+ *
+ * API (docs/api.md): the functions, MC_STEP_MAX_FRAMES, McParams with
+ * MC_DEFAULT_PARAMS, and the context rules of docs/porting.md are open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
+ * The fields of McCtx are storage, not contract: never rely on them.
  */
 
 #ifndef OPEN_CRANK_MACHINE_CTRL_H

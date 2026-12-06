@@ -59,6 +59,11 @@
  * Angles are crank degrees of the 720-degree cycle, 0 at the compression TDC
  * of cylinder 1, as the Level 2 plant (sim/l2) and the bridge's wheel are
  * configured. Injector k is cylinder k.
+ *
+ * API (docs/api.md): the functions, ECU_STEP_MAX_FRAMES, EcuParams with
+ * ECU_DEFAULT_PARAMS, and the context rules of docs/porting.md are open-crank's
+ * contract from 1.0.0, checked by tools/check_api.py against api/v1.0.0.txt.
+ * The fields of EcuCtx and EcuWheel are storage, not contract: never rely on them.
  */
 
 #ifndef OPEN_CRANK_ECU_H
