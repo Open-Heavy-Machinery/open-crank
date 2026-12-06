@@ -19,6 +19,19 @@
  * NAME (J1939-81, McParams.address_claiming), as the two-engine machines
  * (twin, mixed, ...) expect. The reference firmware oc-stm32g4-demo does not
  * claim, as the machine single expects.
+ *
+ * Since v1.0 (CMake build only, not in main_user_code.c):
+ * - built with OC_MC_CRANE as well (the target oc-stm32g4-demo-crane), the
+ *   controller runs the machine crane (McParams.crane): the Level 1 board of
+ *   the two-board bench (docs/porting.md, "The two-board bench");
+ * - a software transmit queue of TXQ_FRAMES frames in front of the FDCAN's
+ *   three transmit buffers: a crane step returns up to MC_STEP_MAX_FRAMES
+ *   (five), more than the buffers hold. The queue is drained every pass of
+ *   the main loop; a frame that finds it full is dropped and counted, never
+ *   waited for;
+ * - one line a second on the ST-LINK's virtual COM port (USART2, 115200 8N1):
+ *   the frames sent, the queue's high-water mark, the frames dropped and the
+ *   worst mc_step in cycles, so the bench reads them without a debugger.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -30,10 +43,27 @@
 #include "watchdog.h"
 
 #define MC_PERIOD_MS 10U /* TSC1 and pump command every 10 ms */
+#define REPORT_MS 1000U  /* a line on the VCP this often */
+#define TXQ_FRAMES 16U   /* the software transmit queue: three crane steps and some */
+#define CLK_HZ 170000000U
+#define UART_BAUD 115200U
+
+#if defined(OC_MC_CRANE)
+#define OC_DEMO_BUILD "crane"
+#elif defined(OC_MC_ADDRESS_CLAIMING)
+#define OC_DEMO_BUILD "claim"
+#else
+#define OC_DEMO_BUILD "single"
+#endif
 
 static McCtx mc;
 static McParams mc_params;
-static uint32_t tx_dropped;
+static uint32_t tx_dropped;  /* frames that found the software queue full */
+static uint32_t tx_sent;     /* frames handed to the FDCAN */
+static uint32_t txq_max;     /* the queue's high-water mark */
+static uint32_t rx_frames;   /* frames received */
+static J1939Frame txq[TXQ_FRAMES];
+static uint32_t txq_head, txq_tail, txq_count;
 static volatile uint32_t mc_step_cycles_max; /* worst observed mc_step, in CPU cycles */
 static volatile bool started_after_watchdog;   /* for a debugger: this start followed an IWDG reset */
 
@@ -78,15 +108,13 @@ static void can_poll_rx(uint32_t now_ms) {
         for (uint32_t i = 0U; i < 8U; i++) {
             f.data[i] = (i < len) ? d[i] : 0xFFU;
         }
+        rx_frames++;
         mc_handle_frame(&mc, &f, now_ms);
     }
 }
 
-static void can_send(const J1939Frame *f) {
-    if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) == 0U) {
-        tx_dropped++; /* count it; never block */
-        return;
-    }
+/* One frame into the FDCAN's transmit FIFO, which has room. */
+static void fdcan_put(const J1939Frame *f) {
     FDCAN_TxHeaderTypeDef tx = { 0 };
     tx.Identifier = f->id;
     tx.IdType = FDCAN_EXTENDED_ID;
@@ -101,7 +129,99 @@ static void can_send(const J1939Frame *f) {
     for (uint32_t i = 0U; i < 8U; i++) {
         d[i] = f->data[i];
     }
-    (void)HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &tx, d);
+    if (HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &tx, d) == HAL_OK) {
+        tx_sent++;
+    }
+}
+
+/* The queue, in order, into the FDCAN while its buffers have room. */
+static void can_drain(void) {
+    while ((txq_count > 0U) && (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) > 0U)) {
+        fdcan_put(&txq[txq_tail]);
+        txq_tail = (txq_tail + 1U) % TXQ_FRAMES;
+        txq_count--;
+    }
+}
+
+/* Queues a frame; a full queue drops it and counts it. Never blocks. */
+static void can_send(const J1939Frame *f) {
+    if (txq_count == TXQ_FRAMES) {
+        tx_dropped++;
+        return;
+    }
+    txq[txq_head] = *f;
+    txq_head = (txq_head + 1U) % TXQ_FRAMES;
+    txq_count++;
+    if (txq_count > txq_max) {
+        txq_max = txq_count;
+    }
+}
+
+/* ---- USART2 on PA2, the ST-LINK's virtual COM port: a buffer drained by the main loop ---- */
+
+#define UART_BUF 256U
+static char uart_buf[UART_BUF];
+static uint32_t uart_head, uart_tail;
+
+static void uart_init(void) {
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_USART2_CLK_ENABLE(); /* kernel clock: PCLK1, 170 MHz */
+    GPIO_InitTypeDef pin = { 0 };
+    pin.Pin = GPIO_PIN_2;
+    pin.Mode = GPIO_MODE_AF_PP;
+    pin.Pull = GPIO_NOPULL;
+    pin.Speed = GPIO_SPEED_FREQ_LOW;
+    pin.Alternate = GPIO_AF7_USART2;
+    HAL_GPIO_Init(GPIOA, &pin);
+    USART2->BRR = (CLK_HZ + (UART_BAUD / 2U)) / UART_BAUD;
+    USART2->CR1 = USART_CR1_FIFOEN | USART_CR1_TE | USART_CR1_UE;
+}
+
+static void uart_putc(char c) {
+    const uint32_t next = (uart_head + 1U) % UART_BUF;
+    if (next != uart_tail) { /* full: the character is lost, the loop is not held */
+        uart_buf[uart_head] = c;
+        uart_head = next;
+    }
+}
+
+static void uart_puts(const char *str) {
+    for (const char *c = str; *c != '\0'; c++) {
+        uart_putc(*c);
+    }
+}
+
+static void uart_u32(uint32_t v) {
+    char d[10];
+    uint32_t n = 0U;
+    do {
+        d[n] = (char)('0' + (v % 10U));
+        n++;
+        v /= 10U;
+    } while (v != 0U);
+    while (n > 0U) {
+        n--;
+        uart_putc(d[n]);
+    }
+}
+
+static void uart_pump(void) {
+    while ((uart_tail != uart_head) && ((USART2->ISR & USART_ISR_TXE_TXFNF) != 0U)) {
+        USART2->TDR = (uint8_t)uart_buf[uart_tail];
+        uart_tail = (uart_tail + 1U) % UART_BUF;
+    }
+}
+
+static void report_row(uint32_t now_ms) {
+    const uint32_t v[] = { now_ms, (uint32_t)mc.state, (uint32_t)mc.fault, rx_frames, tx_sent, txq_max, tx_dropped,
+                           mc_step_cycles_max };
+    for (uint32_t i = 0U; i < (sizeof(v) / sizeof(v[0])); i++) {
+        if (i != 0U) {
+            uart_putc(',');
+        }
+        uart_u32(v[i]);
+    }
+    uart_puts("\r\n");
 }
 
 int main(void) {
@@ -123,9 +243,17 @@ int main(void) {
     DWT->CYCCNT = 0U;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
+    uart_init();
+    uart_puts("# oc-stm32g4-demo start; build=" OC_DEMO_BUILD "; reset=");
+    uart_puts(started_after_watchdog ? "watchdog" : "other");
+    uart_puts("\r\nms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max\r\n");
+
     mc_params = MC_DEFAULT_PARAMS;
 #ifdef OC_MC_ADDRESS_CLAIMING
     mc_params.address_claiming = true;
+#endif
+#ifdef OC_MC_CRANE
+    mc_params.crane = true; /* the crane's levers, spools and LMB (v1.0's Level 1 board) */
 #endif
     if (started_after_watchdog) {
         mc_init_after_watchdog(&mc, &mc_params); /* FAULT until the operator's fault reset */
@@ -134,17 +262,20 @@ int main(void) {
     }
     oc_wdg_start();
     uint32_t next = HAL_GetTick() + MC_PERIOD_MS;
+    uint32_t next_report = HAL_GetTick() + REPORT_MS;
 
     for (;;) {
         const uint32_t now = HAL_GetTick();
 
         can_poll_rx(now);
+        can_drain();
+        uart_pump();
 
         /* Wrap-safe: true once `now` has reached `next`. */
         if ((int32_t)(now - next) >= 0) {
             next += MC_PERIOD_MS;
 
-            J1939Frame out[4];
+            J1939Frame out[MC_STEP_MAX_FRAMES];
             const uint32_t c0 = DWT->CYCCNT;
             const size_t n = mc_step(&mc, now, out, sizeof(out) / sizeof(out[0]));
             const uint32_t dc = DWT->CYCCNT - c0; /* wrap-safe */
@@ -154,7 +285,12 @@ int main(void) {
             for (size_t k = 0U; k < n; k++) {
                 can_send(&out[k]);
             }
+            can_drain();
             oc_wdg_kick(); /* once per control period: a stuck loop stops kicking */
+        }
+        if ((int32_t)(now - next_report) >= 0) {
+            next_report += REPORT_MS;
+            report_row(now);
         }
     }
 }

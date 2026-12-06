@@ -15,7 +15,9 @@
 #   4. always programs the reference controller (oc-stm32g4-demo) back,
 #      whatever happened, so the board is never left with the test build
 #
-# Usage: tools/board/watchdog_check.sh [--iface can0] [--out DIR]
+# Usage: tools/board/watchdog_check.sh [--iface can0] [--out DIR] [--serial SERIAL]
+#   --serial  the board's ST-LINK serial (or OC_STLINK_SERIAL); needed with two
+#             ST-LINKs connected (F-105). v1.0's Level 1 board: 001E003A...
 # Exit 0 PASS, 1 FAIL, 2 usage or setup.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
@@ -26,7 +28,8 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --iface) iface=$2; shift 2 ;;
         --out)   out=$2; shift 2 ;;
-        -h|--help) sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --serial) OC_STLINK_SERIAL=$2; shift 2 ;;
+        -h|--help) sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "watchdog_check.sh: unknown argument '$1'" >&2; exit 2 ;;
     esac
 done
@@ -36,6 +39,7 @@ scenario=$OC_ROOT/scenarios/board/watchdog_reset.csv
 ip link show "$iface" 2>/dev/null | grep -q 'state UP\|,UP' || {
     echo "watchdog_check.sh: CAN interface $iface is not up (see tools/board/bench.sh)" >&2; exit 2; }
 
+oc_select_stlink # F-105: the board, by its ST-LINK serial, before anything is programmed
 echo "== build (host runner and firmware, this commit)"
 oc_use_toolchain
 cmake -S "$OC_ROOT" -B "$OC_ROOT/build" >/dev/null

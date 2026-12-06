@@ -31,6 +31,8 @@
 #                 record the serial numbers of the ST-LINK and the USB-CAN adapter
 #                 in meta.txt and report.md. By default they are written as <serial>,
 #                 so a report can be shared as it is.
+#   --serial      the board's ST-LINK serial (or OC_STLINK_SERIAL); needed with two
+#                 ST-LINKs connected, else the bench refuses to run (F-105)
 #   --machine     the simulated machine (default single). Another machine (twin, mixed,
 #                 twin_conflict_a_wins, twin_conflict_b_wins; v0.5) runs its scenarios in
 #                 scenarios/<machine>/ with the controller that claims its address
@@ -65,7 +67,8 @@ while [[ $# -gt 0 ]]; do
         --no-rtt)    rtt=0; shift ;;
         --include-serials) serials=1; shift ;;
         --machine)   machine=$2; shift 2 ;;
-        -h|--help)   sed -n '4,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --serial)    OC_STLINK_SERIAL=$2; shift 2 ;;
+        -h|--help)   sed -n '4,51p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)          echo "bench.sh: unknown option '$1'" >&2; exit 2 ;;
         *)           scenarios+=("$1"); shift ;;
     esac
@@ -134,7 +137,8 @@ if ! ip link show "$iface" 2>/dev/null | grep -q 'state UP\|,UP'; then
     done
     exit 2
 fi
-echo "PC ready; $iface is up"
+oc_select_stlink # F-105: the board, by its ST-LINK serial
+echo "PC ready; $iface is up; the board is ST-LINK $(if [[ $serials == 1 ]]; then echo "$OC_STLINK_SERIAL"; else echo "<serial>"; fi)"
 if [[ $machine == power ]]; then
     # The bench sends up to 17 frames in one step (four engines and the switchboard); a shorter queue
     # loses the rest at the source, which the PMS would see as frames lost on the bus.
@@ -171,7 +175,7 @@ by_id() { for p in /dev/serial/by-id/*"$1"*; do [[ -e $p ]] && basename "$p"; do
     echo "machine=$machine"
     echo "toolchain=$(arm-none-eabi-gcc --version | head -1)"
     echo "openocd=$(openocd --version 2>&1 | head -1)"
-    echo "stlink=$(by_id STLINK || echo '?')"
+    echo "stlink=$(basename "$(oc_stlink_vcp)" 2>/dev/null | mask || echo '?')"
     echo "adapter=$(for p in /dev/serial/by-id/*; do [[ -e $p && $p != *STLINK* ]] && basename "$p"; done | head -1 | mask)"
     echo "iface=$iface"
 } > "$out/meta.txt"
