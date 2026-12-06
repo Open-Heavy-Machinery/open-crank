@@ -41,6 +41,33 @@
  *     Claimed again; a lower one wins, and the controller sends Cannot Claim
  *     and then nothing else (TSC1, pump, DM1) until it is restarted. It
  *     stays in FAULT (MC_FAULT_OWN_ADDRESS_LOST), which no fault reset clears.
+ *
+ * The machine crane (v0.9, McParams.crane; docs/bus-interface.md, "The
+ * crane's interface"). The levers come from OC_CRANE_LEVERS (OC_OPERATOR's
+ * hoist lever is ignored), and the controller sends OC_CRANE_VALVES with
+ * each TSC1. Its calibration of the crane (each movement's full-speed flow,
+ * the pump's displacement, the luffing cylinder, the boom and the load
+ * chart) is its own, inside machine_ctrl.c. Each step, in RUN:
+ *   - the load moment limiter (LMB) computes the load on the hook from the
+ *     luffing cylinder's pressure, the angle and the length
+ *     (OC_CRANE_SENSORS), and the radius from the angle and the length, as
+ *     LICCON does, and compares the load with its chart at that length and
+ *     radius. From 90 % it warns; from 100 %, or with its sensors stale, it
+ *     cuts the movements that increase the load moment: hoisting up, luffing
+ *     down and telescoping out. Slewing, lowering the hook, luffing up and
+ *     telescoping in stay allowed (BAL 4.01, 4.02 §1.1);
+ *   - speed with flow: the speed request is at least the speed at which the
+ *     pump gives the flow the levers ask for, up to flow_rpm_max (LICCON's
+ *     "additional speed control when adjusting the diesel engine rpm");
+ *   - flow sharing: the flow it commands is the lowest of the flow asked for,
+ *     the flow the pump gives at EEC1's speed under the pump limit (limp-home,
+ *     anti-stall, the power cap with the crane's pump), and the ramp; every
+ *     spool is its lever times that flow over the flow asked for, so no spool
+ *     exceeds its lever and none goes to zero while its lever is held
+ *     (docs/safety.md, SR-38 to SR-41);
+ *   - OC_PUMP_CMD carries the commanded flow as the pump's displacement at
+ *     EEC1's speed.
+ * Outside RUN every spool is 0.
  */
 
 #ifndef OPEN_CRANK_MACHINE_CTRL_H
@@ -53,12 +80,15 @@
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_81.h>
 #include <opencrank/j1939_diag.h>
+#include <opencrank/oc_crane_msgs.h>
 #include <opencrank/oc_msgs.h>
 
 #define MC_DM1_PERIOD_MS 1000U /**< the controller's DM1 is sent this often */
 #define MC_DM1_SPN_BASE 520192U /**< 0x7F000, start of J1939's proprietary SPN range; SPN = this + McFault */
 #define MC_DM1_FMI 31U          /**< FMI 31: condition exists */
 #define MC_CLAIM_WAIT_MS 250U   /**< after its Address Claimed, nothing else is sent for this long (J1939-81) */
+/** @brief The most frames one mc_step() sends (the crane's). */
+enum { MC_STEP_MAX_FRAMES = 5 };
 
 /** @brief The reference controller's NAME: identity 3, manufacturer code 2047,
  *         function 30 (management computer #1), industry group 3 (construction);
@@ -119,6 +149,8 @@ typedef struct {
     float pump_full_torque_nm;      /**< the pump's torque at full displacement and relief pressure (power cap) */
     float full_load_rpm[MC_FULL_LOAD_POINTS]; /**< the engine's full-load curve: speeds, rising */
     float full_load_nm[MC_FULL_LOAD_POINTS];  /**< brake torque at each speed (power cap) */
+    /* v0.9: the machine crane. */
+    bool crane;                     /**< the crane's levers, spools and load moment limiter (see above) */
 } McParams;
 
 /** @brief The reference configuration; address_claiming off (the machine `single`, Level 2). */
@@ -173,6 +205,21 @@ typedef struct {
     bool claim_due;         /**< send Address Claimed at the next step (a Request, a conflict won) */
     bool cannot_claim_due;  /**< send Cannot Claim at the next step */
     bool own_address_lost;  /**< another NAME won source_address: silent until restarted */
+
+    /* v0.9, the machine crane (McParams.crane), in the order hoist, luff, telescope, slew. */
+    bool levers_seen;
+    uint32_t levers_ms;
+    OcCraneLevers levers;               /**< the last OC_CRANE_LEVERS */
+    bool sensors_seen;
+    uint32_t sensors_ms;
+    OcCraneSensors sensors;             /**< the last OC_CRANE_SENSORS */
+    float crane_lever_pct[OC_CRANE_AXES]; /**< the levers it acts on: fresh, past the dead band, after the LMB's cut */
+    float crane_demand_lpm;             /**< the flow those levers ask for */
+    float crane_flow_lpm;               /**< the flow it commands (shared, limited, ramped) */
+    float spool_pct[OC_CRANE_AXES];     /**< the spool commands sent in OC_CRANE_VALVES */
+    bool lmb_valid;                     /**< the LMB's utilisation is known (sensors fresh and valid) */
+    float lmb_pct;                      /**< its utilisation */
+    OcCraneLmbState lmb;                /**< its state */
 } McCtx;
 
 void mc_init(McCtx *c, const McParams *p);
@@ -193,10 +240,11 @@ void mc_handle_frame(McCtx *c, const J1939Frame *f, uint32_t now_ms);
 
 /**
  * @brief Runs one control period.
- * @return number of frames written to @p out (TSC1, OC_PUMP_CMD, this
- *         controller's DM1 when due, and with address_claiming the J1939-81
- *         frames due), at most @p cap. At most four: a @p cap of 4 never
- *         drops a frame.
+ * @return number of frames written to @p out (TSC1, OC_PUMP_CMD, on the
+ *         crane OC_CRANE_VALVES, this controller's DM1 when due, and with
+ *         address_claiming the J1939-81 frames due), at most @p cap. At most
+ *         four, five on the crane: a @p cap of MC_STEP_MAX_FRAMES never drops
+ *         a frame.
  */
 size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap);
 

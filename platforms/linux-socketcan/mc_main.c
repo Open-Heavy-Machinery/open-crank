@@ -8,10 +8,14 @@
  * speed and hoist lever arrive on the bus (OC_OPERATOR), like on a real
  * machine with a CAN joystick.
  *
- * Usage: open-crank-mc [interface] [--claim | --propulsion | --pms]
+ * Usage: open-crank-mc [interface] [--claim] [--crane] | [--propulsion | --pms]
  *   --claim       J1939-81 (v0.5): claim 0x27 and follow the engine by NAME, as
  *                 the two-engine machines (twin, mixed, ...) expect. Without it
  *                 the controller commands 0x00, as the machine single expects.
+ *   --crane       the machine crane (v0.9): the crane's levers (OC_CRANE_LEVERS)
+ *                 and sensors (OC_CRANE_SENSORS) instead of OC_OPERATOR's hoist
+ *                 lever, its load moment limiter, and OC_CRANE_VALVES. The crane
+ *                 claims its address too: give it with --claim.
  *   --propulsion  the reference propulsion controller (v0.6) instead, for the
  *                 machine vessel: it follows OC_ME_BRIDGE and sends OC_ME_TELEGRAPH.
  *   --pms         the reference power management system (v0.7) instead, for the
@@ -135,12 +139,14 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--claim") == 0) {
             params.address_claiming = true;
+        } else if (strcmp(argv[i], "--crane") == 0) {
+            params.crane = true;
         } else if (strcmp(argv[i], "--propulsion") == 0) {
             propulsion = 1;
         } else if (strcmp(argv[i], "--pms") == 0) {
             pms = 1;
         } else if (argv[i][0] == '-') {
-            fprintf(stderr, "usage: open-crank-mc [interface] [--claim | --propulsion | --pms]\n");
+            fprintf(stderr, "usage: open-crank-mc [interface] [--claim] [--crane] | [--propulsion | --pms]\n");
             return 2;
         } else {
             ifname = argv[i];
@@ -166,8 +172,9 @@ int main(int argc, char **argv) {
     OtkPacer pacer;
     otk_pacer_init(&pacer, otk_ns_from_ms(MC_PERIOD_MS));
 
-    printf("open-crank-mc: machine controller 0x%02X on %s%s (Ctrl+C to stop)\n",
-           (unsigned)params.source_address, ifname, params.address_claiming ? ", claiming its address" : "");
+    printf("open-crank-mc: machine controller 0x%02X on %s%s%s (Ctrl+C to stop)\n",
+           (unsigned)params.source_address, ifname, params.address_claiming ? ", claiming its address" : "",
+           params.crane ? ", crane" : "");
 
     uint32_t now_ms = 0U;
     McState last_state = mc.state;
@@ -180,7 +187,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        J1939Frame out[4];
+        J1939Frame out[MC_STEP_MAX_FRAMES];
         const size_t n = mc_step(&mc, now_ms, out, sizeof(out) / sizeof(out[0]));
         for (size_t i = 0; i < n; i++) {
             OtkCanFrame o;

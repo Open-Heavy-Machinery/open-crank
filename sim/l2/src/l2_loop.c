@@ -256,8 +256,8 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
         }
     }
     otk_can_queue_clear(&l->to_mc);
-    J1939Frame out[4];
-    const size_t n = mc_step(&l->mc, now, out, 4U);
+    J1939Frame out[MC_STEP_MAX_FRAMES];
+    const size_t n = mc_step(&l->mc, now, out, MC_STEP_MAX_FRAMES);
     for (size_t i = 0U; i < n; i++) {
         OcPumpCmd pump;
         if (oc_decode_pump_cmd(&out[i], &pump)) {

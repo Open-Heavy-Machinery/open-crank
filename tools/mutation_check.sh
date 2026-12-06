@@ -584,6 +584,56 @@ mutate "controller: unbound in RUN is no fault" $MC \
             enter_fault(c, MC_FAULT_ENGINE_ADDRESS_LOST);
         } else if (!status_fresh) {" "        if (!status_fresh) {"
 
+# The machine crane in the reference controller (portable/machine_ctrl, v0.9):
+# its load moment limiter, flow sharing and speed with flow, caught by
+# tests/test_crane_ctrl.c.
+mutate "crane: the LMB's stop cuts nothing" $MC \
+    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38) */" "    if (false) {"
+mutate "crane: the LMB's stop does not cut hoisting up" $MC \
+    "            c->crane_lever_pct[0] = 0.0f; /* hoisting up */" "            /* mutated */"
+mutate "crane: the LMB's stop does not cut luffing down" $MC \
+    "            c->crane_lever_pct[1] = 0.0f; /* luffing down */" "            /* mutated */"
+mutate "crane: the LMB's stop does not cut telescoping out" $MC \
+    "            c->crane_lever_pct[2] = 0.0f; /* telescoping out */" "            /* mutated */"
+mutate "crane: stale sensors do not stop the LMB" $MC \
+    "const bool fresh = c->sensors_seen && !elapsed(now_ms, c->sensors_ms, MC_CRANE.sensors_timeout_ms + 1U);" \
+    "const bool fresh = c->sensors_seen;"
+mutate "crane: the cylinder's pressure not available does not stop the LMB" $MC \
+    "c->lmb_valid = fresh && s->luff_valid && s->boom_valid && s->cylinder_valid;" \
+    "c->lmb_valid = fresh && s->luff_valid && s->boom_valid;"
+mutate "crane: the boom's own moment counted as load" $MC \
+    "load_t = (moment - boom) / (g * 1000.0f * arm);" "load_t = moment / (g * 1000.0f * arm); (void)boom;"
+mutate "crane: the chart's largest load ignored" $MC \
+    "const float chart_t = minf(chart_at(MC_CRANE.chart_most_t, s->boom_m)," "const float chart_t = minf(1.0e9f,"
+mutate "crane: no warning" $MC \
+    "        } else if (c->lmb_pct >= MC_CRANE.warn_pct) {" "        } else if (false) {"
+mutate "crane: stale levers still move the crane" $MC \
+    "const bool levers_fresh = c->levers_seen && !elapsed(now_ms, c->levers_ms, c->p->operator_timeout_ms + 1U);" \
+    "const bool levers_fresh = c->levers_seen;"
+mutate "crane: no dead band" $MC \
+    "        if (absf(lever) < MC_CRANE.deadband_pct) {" "        if (false) {"
+mutate "crane: no speed with flow" $MC \
+    "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */"
+mutate "crane: speed with flow above flow_rpm_max" $MC \
+    "return minf((demand * 1000.0f) / MC_CRANE.pump_cc_rev, MC_CRANE.flow_rpm_max);" \
+    "return (demand * 1000.0f) / MC_CRANE.pump_cc_rev;"
+mutate "crane: the flow not limited to the pump's" $MC \
+    "float flow = minf(c->crane_demand_lpm, (pump_lpm * c->pump_limit_eff_pct) / 100.0f);" \
+    "float flow = c->crane_demand_lpm;"
+mutate "crane: the flow not ramped" $MC \
+    "flow = minf(flow, c->crane_flow_lpm + (ramp_lpm_per_s * dt_s)); /* rises at most at the ramp, falls at once */" \
+    "(void)ramp_lpm_per_s;"
+mutate "crane: the spools not shared" $MC \
+    "c->spool_pct[i] = c->crane_lever_pct[i] * share;" "c->spool_pct[i] = c->crane_lever_pct[i]; (void)share;"
+mutate "crane: the spools kept outside RUN" $MC \
+    "        for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
+            c->spool_pct[i] = 0.0f;
+        }" "        /* mutated */"
+mutate "crane: OC_CRANE_VALVES never sent" $MC \
+    "    if (p->crane && may_send && (n < cap)) { /* v0.9: the crane's spools and its LMB */" "    if (false) {"
+mutate "crane: the crane's frames taken without the crane" $MC \
+    "    } else if (c->p->crane && crane_rx(c, f, now_ms)) {" "    } else if (crane_rx(c, f, now_ms)) {"
+
 echo
 if ((SHARD_N > 1)); then
     echo "shard $SHARD_I/$SHARD_N, of $index mutations in all:"

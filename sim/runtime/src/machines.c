@@ -54,10 +54,11 @@ const char *oc_bench_machine_names(void) {
 
 const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {
     static McParams claiming;
-    if (!cfg->address_claiming) {
+    if (!cfg->address_claiming && (cfg->crane == NULL)) {
         return &MC_DEFAULT_PARAMS;
     }
     claiming = MC_DEFAULT_PARAMS;
-    claiming.address_claiming = true;
+    claiming.address_claiming = cfg->address_claiming;
+    claiming.crane = (cfg->crane != NULL); /* v0.9: the crane's levers, LMB and spools */
     return &claiming;
 }
