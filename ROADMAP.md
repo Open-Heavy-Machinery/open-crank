@@ -22,7 +22,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
-| Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first), reconfigurable bridge signals, 3D machines (separate repos) | — |
+| Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view first, then the physics), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
 ## Definition of done (every release)
 
@@ -619,7 +619,10 @@ For anyone without a board, the free path is the SIL.
 
 No commitment to dates.
 
-- **Coupling with external 3D engines, in two phases:** (a) visual only, one way: the engine receives the state and draws it, the same in SIL and on the board; (b) co-simulation: the 3D engine (MuJoCo first) computes physics that goes back to the plant through the load port (v0.7), in SIL with a fixed step, and on the board only if a design shows it fits the hard loop's budget.
+- **Coupling with external 3D engines, in two phases**, in [open-crane](https://github.com/Open-Heavy-Machinery/open-crane), the family's MuJoCo crane (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md); planned on 2026-12-07):
+  - **(a) visual only, one way:** open-crane v0.1 poses its model from this crane's joints, live from the bus (OC_CRANE_SENSORS, OC_CRANE_VALVES, EEC1) or from a trace. It listens and sends nothing, so it works the same in SIL and on the board, and it needs nothing new from open-crank or open-tick: the bus messages are part of the stable API since `v1.0.0`. Its model is LTM 1400-6.1 class, so a boom shorter than 14.8 m is clipped and flagged.
+  - **(b) co-simulation:** the 3D engine computes physics that goes back to the plant through the load port (v0.7; ARCHITECTURE §4.6 lists what the port does not give yet), in SIL with a fixed step, and on the board only if a design shows it fits the hard loop's budget. It gets a design of its own after (a). The lockstep exchange would be open-tick's, pulled by an open-crank milestone.
+  - **Deferred, not dropped (the maintainer, 2026-12-07):** a browser view with primitive shapes in open-rig, and a live bridge from open-tick (Track V), after (a).
 - **Simulated engines whose signals the bridge reproduces and reconfigures:** the FPGA turns any plant's state into the signals its ECU expects, from the machine's profile.
 - 3D machines, such as a crane in Gazebo or O3DE with ROS 2, in separate repositories: a bridge and a generic crane description, with no brand and no manufacturer meshes.
 - Rule: every signal has exactly one owner, simulated or real.
