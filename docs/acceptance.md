@@ -326,7 +326,21 @@ The margins of 0.5 % around 90 and 100 % leave room for the controller's float a
 
 CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades five broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), and no speed with flow (M1–M3).
 
-**At Level 2** (`open-crank-l2-run --machine crane`, `open-crank-hil --machine crane`) engine B runs as Level 1 runs it and the crane's plant sits on the Level 2 engine. The Level 2 table keeps its observables, so v0.4's criteria grade the ECU there and LV1/LV2 the controller's FAULT and engine A's speed; SR-38, SR-39 and SR-41 are graded at Level 1 (in memory and on `vcan`), where the crane's table is.
+### The crane at Level 2
+
+`open-crank-l2-run --machine crane` and `open-crank-hil --machine crane`: engine A is the Level 2 plant, run by the claiming reference ECU (`oc-stm32g4-ecu-claim` on the board), engine B runs as Level 1 runs it, and the crane's plant sits on engine A. The Level 2 table keeps its observables, so SR-38, SR-39 and SR-41 are graded at Level 1 (in memory and on `vcan`), where the crane's table is. v0.8's lever steps cannot grade the crane: they move the hoist lever (OC_OPERATOR), which the controller in crane mode does not read.
+
+The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_slew_heavy` from `scenarios/crane/`, with three more seconds after the release. CTest runs them in memory (`l2_accept_crane_<name>`), `tools/accept_vcan.sh` with `open-crank-mc --claim --crane` as its own process, and `tools/board/hilrun.py --machine crane` on the board.
+
+| Criterion | Window | Condition | Why |
+|---|---|---|---|
+| C1, C2, C3a | as `hoist_step`'s | | the ECU: injections in their windows, synchronised within 3.5 revolutions, no misfire until the release |
+| C3b | from 3 s after the release | `misfires_1s == 0` | no misfire once back: the request falls from 1900 to 1000 rpm at 500 rpm/s and the governor cuts the fuel for about 1.9 s, which `misfires_1s` would count |
+| H1, R2 | before the step; from 3 s after the release | `plant_rpm` within 0.5 % of 1000 | the ECU holds 1000 rpm, and is back at it |
+| CZ1 | from 4 s after the start | `mc_fault == 0` | SR-40: no FAULT stall |
+| CZ2 | from the step | `ecu_rpm >= 600` | SR-40: engine A at or above `rpm_min` |
+| CS1 | from 2.5 s after the step to the release | `speed_request_rpm >= 1899` | speed with flow: 1900 rpm while the levers ask for more than 1000 rpm gives (500 rpm/s from 1000) |
+| CP1 | from 8 s after the step to the release | `pump_cmd_pct >= 98.5` (hoist), `>= 99.5` (hoist and slew) | the hoist's full flow (99.1 % of the pump at 1900 rpm); with the slew the levers ask for more than the pump gives, so all of it |
 
 ## Level 2: the engine ECU (v0.4)
 

@@ -1,0 +1,11 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+C1,PASS,ok,0.000000,23.000000,,,,,,ECU: every injection in its own cylinder's window
+C2,PASS,ok,3.500000,23.000000,start=1,0.500000,measured,859,,ECU: first injection within 3.5 revolutions from rest
+C3a,PASS,ok,4.500000,16.000000,start=1,0.500000,measured,3694,,ECU: no misfire once running, until the release
+C3b,PASS,ok,19.000000,23.000000,crane.hoist=0,16.000000,measured,2857,,ECU: no misfire once back from the release (the request falls from 1900 to 1000 rpm at 500 rpm/s and the governor cuts the fuel for about 1.9 s; a cut is not a misfire and misfires_1s counts the last second)
+H1,PASS,ok,5.000000,5.990000,,,,,,ECU: the plant holds the requested 1000 rpm within 0.5 % before the step
+R2,PASS,ok,19.000000,23.000000,crane.hoist=0,16.000000,measured,2252,,ECU: back within 0.5 % of 1000 rpm within 3 s of the release
+CZ1,PASS,ok,4.500000,23.000000,start=1,0.500000,measured,0,,SR-40: controller: never in FAULT (its DM1's red lamp), so no FAULT stall
+CZ2,PASS,ok,6.000000,23.000000,,,,,,SR-40: controller: engine A (its EEC1) stays at or above rpm_min (600 rpm) through the step and the release
+CS1,PASS,ok,8.500000,15.990000,crane.hoist=100,6.000000,measured,1813,,controller: speed with flow: its TSC1 asks for 1900 rpm while the levers ask for more flow than 1000 rpm gives (500 rpm/s from 1000)
+CP1,PASS,ok,14.000000,15.990000,crane.hoist=100,6.000000,measured,4770,,controller: the hoist's full flow (338.8 of the pump's 342 L/min at 1900 rpm: 99.1 %) delivered within 8 s of the step
