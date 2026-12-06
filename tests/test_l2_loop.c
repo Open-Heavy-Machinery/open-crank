@@ -15,6 +15,7 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/l2/l2_accept.h>
 #include <opencrank/l2/l2_loop.h>
+#include <opencrank/runtime/bench.h>
 
 /* A scenario in memory: hold @p rpm from rest, then optionally lose a tooth at 8 s. */
 static void scenario(OcScenario *s, double rpm, int lose_tooth) {
@@ -421,6 +422,43 @@ static void test_external_both(void) {
     CHECK(otk_can_queue_count(&M.to_ecu) == 0u && otk_can_queue_count(&M.to_mc) == 0u && M.mc_frames == 2u);
 }
 
+/* v0.9: a machine with a second engine and the crane. The ECU claims engine A's address, the controller
+ * finds it by NAME and reaches RUN, engine B starts and idles beside it as Level 1 runs it, and the crane's
+ * levers move the boom at their published speed through the controller's spools. */
+static void test_machine_crane(void) {
+    static OcL2LoopConfig cfg;
+    static EcuParams ecu;
+    const OcBenchConfig *m = oc_bench_machine("crane");
+    CHECK(oc_l2_loop_config_machine(&cfg, &ecu, m));
+    CHECK(cfg.machine == m && cfg.ecu == &ecu && ecu.address_claiming && cfg.mc->crane && cfg.mc->address_claiming);
+    CHECK(ecu.name == cfg.mc->engine_name);
+    static OcL2LoopConfig single;
+    CHECK(oc_l2_loop_config_machine(&single, &ecu, oc_bench_machine("single")));
+    CHECK(memcmp(&single, &OC_L2_LOOP_D936LA6, sizeof(single)) == 0); /* v0.4's loop */
+    CHECK(!oc_l2_loop_config_machine(&single, &ecu, oc_bench_machine("power")));
+    static const char text[] = "time_s,signal,value\n0.0,key_on,1\n0.0,engine2.key_on,1\n0.0,target_rpm,800\n"
+                               "0.0,crane.hook_t,5\n0.0,crane.reeving,2\n0.5,start,1\n0.5,engine2.start,1\n"
+                               "3.0,start,0\n3.0,engine2.start,0\n8.0,crane.luff,50\n16.0,end,0\n";
+    static OcScenario s;
+    char err[256];
+    CHECK(otk_scenario_parse(text, &OC_SIGNAL_TABLE, &s, err, sizeof(err)));
+    oc_l2_loop_init(&L, &cfg, &s);
+    CHECK(L.has_engine_b && L.has_crane);
+    run_until(&L, 8000U);
+    CHECK(L.ecu.claim_started && L.ecu.claim_wait_over && !L.ecu.address_lost);
+    CHECK(L.mc.state == MC_STATE_RUN && L.mc.engine_sa == 0x00U);
+    const double idle_b = L.engine_b.four.ecu_params.low_idle_rpm;
+    CHECK(fabs(oc_engine_rpm(&L.engine_b) - idle_b) < 15.0);
+    CHECK(oc_engine_address(&L.engine_b) == m->engines[1].address);
+    run_until(&L, 16000U);
+    const double luff = L.crane.u.crane.state.speed[CRANE_LUFF];
+    printf("  L2 crane: luff at 50 %%: %.4f deg/s (published %.4f); engine A %.0f rpm, engine B %.0f rpm\n", luff,
+           0.5 * m->crane->luff_full_deg_s, L.plant.plant.rpm, oc_engine_rpm(&L.engine_b));
+    CHECK(fabs(luff - 0.5 * m->crane->luff_full_deg_s) < 0.02 * m->crane->luff_full_deg_s);
+    CHECK(L.crane_valves_seen && L.crane_spool_pct[1] > 49.0);
+    CHECK(L.captures_lost == 0U);
+}
+
 int main(void) {
     RUN_TEST(test_edges_at_the_plants_angle);
     RUN_TEST(test_hsi_bias_in_the_ecus_speed);
@@ -432,5 +470,6 @@ int main(void) {
     RUN_TEST(test_external_mc_same_as_internal);
     RUN_TEST(test_external_both);
     RUN_TEST(test_monitor);
+    RUN_TEST(test_machine_crane);
     return check_report();
 }

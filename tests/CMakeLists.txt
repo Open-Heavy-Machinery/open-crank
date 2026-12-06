@@ -104,12 +104,17 @@ endforeach()
 
 # Level 2 refuses a machine it cannot run, and says why: mixed's engine B has
 # no Level 2 section (SIL only); twin has two engines; the vessel is Level 1 only (v0.6).
-add_test(NAME l2_refuses_mixed
-         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine mixed ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
+add_test(NAME l2_refuses_power
+         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine power ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
 add_test(NAME l2_refuses_vessel
          COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine vessel ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'has no level2 section'")
-add_test(NAME l2_refuses_twin
-         COMMAND sh -c "$<TARGET_FILE:open-crank-l2-run> --machine twin ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet 2>&1 | grep -q 'Level 2 runs one'")
+# Since v0.9 a machine with a second engine runs at Level 2: engine B as Level 1 runs it, and the ECU and
+# the controller claim their addresses. v0.4's criteria still pass on engine A.
+foreach(m twin mixed crane)
+    add_test(NAME l2_runs_${m}
+             COMMAND $<TARGET_FILE:open-crank-l2-run> --machine ${m} ${OC_SCENARIO_DIR}/l2/hold_750.csv --quiet
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+endforeach()
 
 # Every machine profile is known to the runners by its name (--machine).
 file(GLOB OC_MACHINE_PROFILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/profiles/machines/*.yml)

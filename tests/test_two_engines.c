@@ -229,7 +229,7 @@ static void test_engine_b_keeps_idling(void) {
 /* The controller's engine NAME is engine A's in every machine that claims;
  * the bench's test claim beats the controller's NAME. */
 static void test_controller_names_match_profiles(void) {
-    static const char *const CLAIMING[] = { "twin", "mixed", "twin_conflict_a_wins", "twin_conflict_b_wins" };
+    static const char *const CLAIMING[] = { "twin", "mixed", "twin_conflict_a_wins", "twin_conflict_b_wins", "crane" };
     for (size_t i = 0U; i < sizeof(CLAIMING) / sizeof(CLAIMING[0]); i++) {
         const OcBenchConfig *c = machine(CLAIMING[i]);
         CHECK(c->address_claiming);

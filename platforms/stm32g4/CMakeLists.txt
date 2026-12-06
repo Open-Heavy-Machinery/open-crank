@@ -122,6 +122,10 @@ oc_firmware(oc-stm32g4-echo ${CMAKE_CURRENT_SOURCE_DIR}/echo/main.c)
 oc_firmware(oc-stm32g4-wirecheck ${CMAKE_CURRENT_SOURCE_DIR}/wirecheck/main.c)
 # The Level 2 reference engine ECU (ecu/main.c, portable/engine_ecu).
 oc_firmware(oc-stm32g4-ecu ${CMAKE_CURRENT_SOURCE_DIR}/ecu/main.c opencrank_portable)
+# The same ECU claiming its address (v0.9, J1939-81), for the machine crane:
+# the superstructure's engine on the board beside a simulated chassis engine.
+oc_firmware(oc-stm32g4-ecu-claim ${CMAKE_CURRENT_SOURCE_DIR}/ecu/main.c opencrank_portable)
+target_compile_definitions(oc-stm32g4-ecu-claim PRIVATE OC_ECU_ADDRESS_CLAIMING=1)
 # The reference propulsion controller for the machine vessel (v0.6,
 # propulsion/main.c, portable/propulsion_ctrl); run on the board with
 # tools/board/bench.sh --machine vessel.

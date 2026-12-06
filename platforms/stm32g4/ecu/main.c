@@ -35,6 +35,12 @@
  * 20 % fuel (520 us) instead of the governor's, so that injections can be
  * checked at a constant bridge speed, where the governor would cut fuel.
  *
+ * Built with OC_ECU_ADDRESS_CLAIMING (the target oc-stm32g4-ecu-claim, v0.9),
+ * the ECU claims its address 0x00 (J1939-81, EcuParams.address_claiming) with
+ * the NAME the reference controller follows (MC_ENGINE_NAME_DEFAULT, engine
+ * A's in every machine with claiming), as the machine crane expects. The
+ * reference firmware oc-stm32g4-ecu does not claim, as single expects.
+ *
  * Registers through CMSIS, beyond board_init()'s HAL clock and FDCAN set-up.
  * No CubeMX code.
  */
@@ -44,6 +50,9 @@
 
 #include <opencrank/ecu.h>
 #include <opencrank/j1939.h>
+#ifdef OC_ECU_ADDRESS_CLAIMING
+#include <opencrank/machine_ctrl.h> /* MC_ENGINE_NAME_DEFAULT only */
+#endif
 
 #include "board.h"
 #include "watchdog.h"
@@ -58,6 +67,8 @@
 #ifdef OC_ECU_FIXED_FUEL
 #define OC_ECU_BUILD "ecu-fixedfuel"
 #define FIXED_FUEL_PCT 20.0f
+#elif defined(OC_ECU_ADDRESS_CLAIMING)
+#define OC_ECU_BUILD "ecu-claim"
 #else
 #define OC_ECU_BUILD "ecu"
 #endif
@@ -468,8 +479,14 @@ int main(void) {
         board_fail();
     }
 
-    ecu_init(&ecu, &ECU_DEFAULT_PARAMS);
-    ecu_wheel_init(&wheel, &ECU_DEFAULT_PARAMS);
+    static EcuParams params;
+    params = ECU_DEFAULT_PARAMS;
+#ifdef OC_ECU_ADDRESS_CLAIMING
+    params.address_claiming = true;
+    params.name = MC_ENGINE_NAME_DEFAULT;
+#endif
+    ecu_init(&ecu, &params);
+    ecu_wheel_init(&wheel, &params);
     io_init(); /* enables TIM2's interrupt: the wheel is ready */
     report_header(after_watchdog);
     oc_wdg_start();
@@ -494,9 +511,9 @@ int main(void) {
             s.conflicts = conflicts;
             NVIC_EnableIRQ(TIM2_IRQn);
 
-            J1939Frame out[1];
+            J1939Frame out[ECU_STEP_MAX_FRAMES];
             const uint32_t c0 = DWT->CYCCNT;
-            const size_t n = ecu_step(&ecu, &s.ws, now, out, 1u);
+            const size_t n = ecu_step(&ecu, &s.ws, now, out, ECU_STEP_MAX_FRAMES);
             const uint32_t dc = DWT->CYCCNT - c0;
             if (dc > step_cycles_max) {
                 step_cycles_max = dc;

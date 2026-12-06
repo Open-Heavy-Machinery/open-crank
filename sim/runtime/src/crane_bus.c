@@ -6,6 +6,10 @@
 
 #include <opencrank/runtime/crane_bus.h>
 
+#include <math.h>
+
+#include <opencrank/oc_msgs.h>
+
 #define U8_MAX_VALID 250U
 #define U16_MAX_VALID 0xFAFFU
 
@@ -93,4 +97,25 @@ bool oc_decode_crane_valves(const J1939Frame *f, OcCraneValves *m) {
     m->utilisation_pct = m->utilisation_valid ? ((float)f->data[6] * OC_CRANE_UTIL_RES) : 0.0f;
     m->lmb = (OcCraneLmbState)get_bits(f->data, 56U, 2U);
     return true;
+}
+
+void oc_crane_sensors_of(const OcLoadCrane *c, J1939Frame *f) {
+    const CraneState *s = &c->state;
+    double slew = fmod(s->slew_rad * 180.0 / 3.14159265358979323846, 360.0);
+    if (slew < 0.0) {
+        slew += 360.0;
+    }
+    const OcCraneSensors se = {
+        .slew_valid = true,
+        .slew_deg = (float)slew,
+        .luff_valid = true,
+        .luff_deg = (float)(s->luff_rad * 180.0 / 3.14159265358979323846),
+        .boom_valid = true,
+        .boom_m = (float)s->boom_m,
+        .rope_valid = true,
+        .rope_m = (float)s->rope_m,
+        .cylinder_valid = true,
+        .cylinder_bar = (float)crane_cylinder_bar(c->params, s->luff_rad, s->boom_m, s->hook_load_t),
+    };
+    oc_encode_crane_sensors(&se, OC_ADDR_BENCH, f);
 }

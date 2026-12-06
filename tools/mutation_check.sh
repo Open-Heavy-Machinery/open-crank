@@ -634,6 +634,30 @@ mutate "crane: OC_CRANE_VALVES never sent" $MC \
 mutate "crane: the crane's frames taken without the crane" $MC \
     "    } else if (c->p->crane && crane_rx(c, f, now_ms)) {" "    } else if (crane_rx(c, f, now_ms)) {"
 
+# J1939-81 in the reference ECU (portable/engine_ecu, v0.9), with
+# address_claiming on: caught by tests/test_ecu.c.
+mutate "reference ECU: no Address Claimed at power-on" $ECU2 \
+    "            e->claim_due = true;
+        }
+        if (e->cannot_claim_due && (n < cap)) {" "        }
+        if (e->cannot_claim_due && (n < cap)) {"
+mutate "reference ECU: EEC1 before the 250 ms wait" $ECU2 \
+    "        may_send = e->claim_wait_over && !e->address_lost;" "        may_send = !e->address_lost;"
+mutate "reference ECU: it keeps sending after losing its address" $ECU2 \
+    "        may_send = e->claim_wait_over && !e->address_lost;" "        may_send = e->claim_wait_over;"
+mutate "reference ECU: in a conflict the higher NAME keeps the address" $ECU2 \
+    "            if (j1939_name_wins(p->name, name)) {" "            if (!j1939_name_wins(p->name, name)) {"
+mutate "reference ECU: a Request for Address Claimed is not answered" $ECU2 \
+    "        if (!e->address_lost && e->claim_started && ((to == J1939_ADDR_GLOBAL) || (to == p->source_address))) {
+            e->claim_due = true;" "        if (!e->address_lost && e->claim_started && ((to == J1939_ADDR_GLOBAL) || (to == p->source_address))) {
+            e->claim_due = false;"
+mutate "reference ECU: no Cannot Claim on a lost conflict" $ECU2 \
+    "            j1939_encode_cannot_claim(p->name, &out[n]);
+            n++;" "            (void)out;"
+mutate "reference ECU: it takes TSC1 after losing its address" $ECU2 \
+    "    if (e->p->address_claiming && (e->address_lost || claim_rx(e, f))) {" \
+    "    if (e->p->address_claiming && claim_rx(e, f)) {"
+
 echo
 if ((SHARD_N > 1)); then
     echo "shard $SHARD_I/$SHARD_N, of $index mutations in all:"

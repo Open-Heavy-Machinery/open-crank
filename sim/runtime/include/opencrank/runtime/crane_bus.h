@@ -15,9 +15,13 @@
 
 #include <opencrank/j1939.h>
 #include <opencrank/oc_crane_msgs.h>
+#include <opencrank/runtime/load.h>
 
 void oc_encode_crane_levers(const OcCraneLevers *m, uint8_t src, J1939Frame *f);
 void oc_encode_crane_sensors(const OcCraneSensors *m, uint8_t src, J1939Frame *f);
 bool oc_decode_crane_valves(const J1939Frame *f, OcCraneValves *m);
+
+/** @brief OC_CRANE_SENSORS from the crane's state, from the bench's address: the Level 1 bench's and Level 2's. */
+void oc_crane_sensors_of(const OcLoadCrane *c, J1939Frame *f);
 
 #endif /* OPEN_CRANK_RUNTIME_CRANE_BUS_H */

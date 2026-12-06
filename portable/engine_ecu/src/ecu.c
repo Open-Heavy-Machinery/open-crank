@@ -25,7 +25,12 @@ const EcuParams ECU_DEFAULT_PARAMS = {
     .ki_pct_per_rpm_s = 0.30f,
     .request_timeout_ms = 200U,
     .source_address = 0x00U,
+    .address_claiming = false,
+    .name = 0U,
 };
+
+/* J1939-81: an Address Claimed starts a wait of 250 ms before other frames. */
+#define ECU_CLAIM_WAIT_MS 250U
 
 #define PITCH_DEG 6.0f   /* 360 / 60 */
 #define REV_DEG 360.0f
@@ -343,10 +348,40 @@ void ecu_init(EcuCtx *e, const EcuParams *p) {
     e->controlling_address = p->source_address;
 }
 
+/* J1939-81 (v0.9): another node's Address Claimed, or a Request for Address Claimed. True if it was one. */
+static bool claim_rx(EcuCtx *e, const J1939Frame *f) {
+    const EcuParams *p = e->p;
+    uint64_t name = 0U;
+    uint8_t src = 0U;
+    uint32_t pgn = 0U;
+    bool taken = true;
+    if (j1939_decode_address_claimed(f, &name, &src)) {
+        if (!e->address_lost && (src == p->source_address) && (name != p->name)) {
+            if (j1939_name_wins(p->name, name)) {
+                e->claim_due = true; /* it keeps the address: claim it again */
+            } else {
+                e->address_lost = true;
+                e->claim_due = false;
+                e->cannot_claim_due = true;
+            }
+        }
+    } else if (j1939_decode_request(f, &pgn) && (pgn == J1939_PGN_ADDRESS_CLAIMED)) {
+        const uint8_t to = j1939_id_dest(f->id);
+        if (!e->address_lost && e->claim_started && ((to == J1939_ADDR_GLOBAL) || (to == p->source_address))) {
+            e->claim_due = true;
+        }
+    } else {
+        taken = false;
+    }
+    return taken;
+}
+
 void ecu_handle_frame(EcuCtx *e, const J1939Frame *f, uint32_t now_ms) {
     J1939Tsc1 m;
     const uint8_t dest = j1939_id_dest(f->id);
-    if (((dest == e->p->source_address) || (dest == J1939_ADDR_GLOBAL)) && j1939_decode_tsc1(f, &m)) {
+    if (e->p->address_claiming && (e->address_lost || claim_rx(e, f))) {
+        /* network management, or an address no longer its own: no TSC1 is for it */
+    } else if (((dest == e->p->source_address) || (dest == J1939_ADDR_GLOBAL)) && j1939_decode_tsc1(f, &m)) {
         const bool repeated = e->counter_seen && (m.message_counter == e->counter);
         if (!m.checksum_valid || repeated) {
             e->tsc1_rejected++;
@@ -359,6 +394,8 @@ void ecu_handle_frame(EcuCtx *e, const J1939Frame *f, uint32_t now_ms) {
             e->request_rpm = m.requested_speed_rpm;
             e->request_address = j1939_id_source(f->id);
         }
+    } else {
+        /* not for this ECU */
     }
 }
 
@@ -462,7 +499,29 @@ size_t ecu_step(EcuCtx *e, const EcuWheelStatus *ws, uint32_t now_ms, J1939Frame
     e->width_ticks = width_for(p, fuel);
 
     size_t n = 0U;
-    if (cap >= 1U) {
+    bool may_send = true;
+    if (p->address_claiming) { /* J1939-81 (v0.9) */
+        if (!e->claim_started) {
+            e->claim_started = true;
+            e->claim_ms = now_ms;
+            e->claim_due = true;
+        }
+        if (e->cannot_claim_due && (n < cap)) {
+            j1939_encode_cannot_claim(p->name, &out[n]);
+            n++;
+            e->cannot_claim_due = false;
+        }
+        if (e->claim_due && !e->address_lost && (n < cap)) {
+            j1939_encode_address_claimed(p->name, p->source_address, &out[n]);
+            n++;
+            e->claim_due = false;
+        }
+        if (!e->claim_wait_over && ((uint32_t)(now_ms - e->claim_ms) >= ECU_CLAIM_WAIT_MS)) {
+            e->claim_wait_over = true;
+        }
+        may_send = e->claim_wait_over && !e->address_lost;
+    }
+    if (may_send && (n < cap)) {
         const J1939Eec1 m = {
             .torque_mode = e->from_request ? J1939_TORQUE_MODE_NA : J1939_TORQUE_MODE_LOW_IDLE,
             .driver_demand_torque_valid = true,
@@ -473,8 +532,8 @@ size_t ecu_step(EcuCtx *e, const EcuWheelStatus *ws, uint32_t now_ms, J1939Frame
             .engine_speed_rpm = rpm,
             .controlling_address = e->controlling_address,
         };
-        j1939_encode_eec1(&m, p->source_address, &out[0]);
-        n = 1U;
+        j1939_encode_eec1(&m, p->source_address, &out[n]);
+        n++;
     }
     return n;
 }
