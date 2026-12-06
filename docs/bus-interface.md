@@ -66,11 +66,11 @@ Identifier example: priority 3, from `0x27` to `0x00` → `0x0C000027`.
 
 Percent torque is relative to the engine reference torque, 1600 Nm for `d936la6`.
 
-**Engine torque: a known limit (v0.8, finding F-99).** The two engine ECUs fill SPN 512 and 513 differently:
-- The simulated ECU (`sim/runtime/src/engine_four_stroke.c`) sends what J1939 defines. SPN 513 is the indicated torque over the reference torque. SPN 512 is the fuel's share of the full-load indicated torque, over the same reference.
-- The reference engine ECU on the board (`portable/engine_ecu/src/ecu.c`) has no torque model: no reference torque and no full-load curve in its parameters. It sends its governor's fuel percentage in both.
+**Engine torque (v1.0, F-99).** Both engine ECUs fill SPN 512 and 513 as J1939 defines them, in percent of the reference torque:
+- SPN 512, the driver's demand: the governor's fuel times the full-load indicated torque at the engine's speed (the full-load brake curve plus friction).
+- SPN 513, the actual torque: the indicated torque. The simulated ECU (`sim/runtime/src/engine_four_stroke.c`) reads it from its plant, so a turbocharger still spooling shows as actual below demand. The reference engine ECU on the board (`portable/engine_ecu/src/ecu.c`) estimates it from the fuel it injects, with the same curve and reference in its parameters (`EcuParams`, [parameters.md](parameters.md)). It has no boost sensor, so its SPN 513 equals its SPN 512.
 
-So a controller that reads the reported torque sees different numbers from the two ECUs at the same operating point. The reference controller does not read them: its anti-stall uses the speed in SPN 190 (SR-36). Whether the reference ECU should report torque as J1939 defines it is decided in v1.0, with the embedded API.
+Until v0.9 the reference ECU sent its governor's fuel percentage in both (F-99); a controller that read torque saw different numbers from the two ECUs at the same operating point. The reference controller does not read them: its anti-stall uses the speed in SPN 190 (SR-36).
 
 ### ET1, Engine Temperature 1 (PGN 65262), every 1000 ms
 

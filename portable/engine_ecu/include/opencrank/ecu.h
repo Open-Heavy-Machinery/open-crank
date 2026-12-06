@@ -32,6 +32,16 @@
  *   start fuel until running, an overspeed trip latched until the engine
  *   stops, no fuel outside FULL sync. It sends EEC1.
  *
+ *   EEC1's torque (v1.0, F-99) is J1939's, as the simulated ECU sends it
+ *   (docs/bus-interface.md, "Engine torque"): percent of
+ *   reference_torque_nm (SPN 544). SPN 512, the driver's demand, is the
+ *   governor's fuel times the full-load indicated torque at the wheel's
+ *   speed (the full-load brake curve plus friction, c0 + c1 * rpm). SPN 513,
+ *   the actual torque, is the ECU's estimate of the indicated torque from
+ *   the fuel it injects: the same value, since it has no boost sensor and
+ *   so cannot see the turbocharger's lag that the simulated ECU's plant
+ *   adds.
+ *
  *   With EcuParams.address_claiming (v0.9, off by default) it also claims
  *   its address (J1939-81), as the simulated engines do on a machine with
  *   claiming (docs/bus-interface.md, "Address claiming"): Address Claimed
@@ -71,6 +81,9 @@ enum {
     ECU_SPEED_RING = 24  /**< edges kept for the speed over 20 tooth positions */
 };
 
+/** @brief Points of the engine's full-load curve in EcuParams (EEC1's torque, v1.0). */
+#define ECU_FULL_LOAD_POINTS 6U
+
 /** @brief ECU configuration. Provenance: docs/parameters.md. */
 typedef struct {
     uint32_t tick_hz;          /**< the capture timer's frequency (170 MHz on the reference board) */
@@ -94,6 +107,12 @@ typedef struct {
     uint8_t source_address;
     bool address_claiming;     /**< J1939-81 (v0.9): claim source_address with name; off by default */
     uint64_t name;             /**< its NAME, packed (j1939_name_pack()), when it claims */
+    /* v1.0 (F-99): EEC1's torque as J1939 defines it, from the engine's own data. */
+    float reference_torque_nm; /**< SPN 544: 100 % of SPN 512 and 513 (0: both reported "not available") */
+    float full_load_rpm[ECU_FULL_LOAD_POINTS]; /**< the full-load brake torque curve: speeds, rising */
+    float full_load_nm[ECU_FULL_LOAD_POINTS];  /**< brake torque at each speed; flat beyond the ends */
+    float friction_c0_nm;      /**< friction and pumping, c0 + c1 * rpm: brake + friction = indicated */
+    float friction_c1_nm_per_rpm;
 } EcuParams;
 
 /** @brief The d936la6 engine on the 60-2 wheel of the Level 2 plant, with the reference board's timer. */

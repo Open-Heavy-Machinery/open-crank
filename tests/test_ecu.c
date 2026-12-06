@@ -5,7 +5,8 @@
  *        against the Level 2 plant's, synchronisation on a 60-2 wheel and a
  *        cam (clean, mid-revolution start, missing or extra tooth, missing or
  *        misplaced cam, stop), speed, where each injection is armed and where
- *        it lands, the governor, TSC1, EEC1, and a closed speed loop.
+ *        it lands, the governor, TSC1, EEC1 (its torque as J1939 defines it,
+ *        v1.0, F-99), and a closed speed loop.
  *
  * The edges come from a wheel model in this file: exact angles, constant
  * speed, times in ticks of a 170 MHz 32-bit timer that starts near its wrap.
@@ -505,6 +506,65 @@ static void test_governor_start_and_idle(void) {
     CHECK(e.state == ECU_GOV_STOPPED && ecu_width_ticks(&e) == 0u);
 }
 
+/* EEC1's torque (v1.0, F-99): SPN 512 and 513 are the fuel times the full-load indicated torque (brake curve plus
+ * friction) over the 1600 Nm reference, the simulated ECU's meaning. Values computed by hand from the d936la6's
+ * data (profiles/engines/d936la6.yml); EEC1's resolution is 1 %, rounded. */
+static void test_eec1_torque(void) {
+    static EcuParams fixed;
+    fixed = ECU_DEFAULT_PARAMS;
+    fixed.start_fuel_pct = 100.0f; /* cranking at every speed: the fuel is known */
+    fixed.running_rpm = 3000.0f;
+    fixed.overspeed_trip_rpm = 3000.0f;
+    static const struct {
+        float rpm;
+        float pct; /* 100 % fuel: (brake + 45 + 0.06 rpm) / 1600 */
+    } HAND[] = {
+        { 300.0f, 63.3125f },   /* 950 flat below 600 + 45 + 18 = 1013 Nm */
+        { 1000.0f, 86.5625f },  /* 1280 + 45 + 60 = 1385 */
+        { 1475.0f, 96.78125f }, /* half way 1450..1380: 1415 + 45 + 88.5 = 1548.5 */
+        { 1900.0f, 84.9375f },  /* 1200 + 45 + 114 = 1359 */
+        { 2300.0f, 79.5625f },  /* 1090 flat above 2100 + 45 + 138 = 1273 */
+    };
+    J1939Eec1 m;
+    for (size_t k = 0U; k < sizeof(HAND) / sizeof(HAND[0]); k++) {
+        EcuCtx e;
+        ecu_init(&e, &fixed);
+        (void)step(&e, ECU_SYNC_FULL, HAND[k].rpm, 0u, &m);
+        CHECK(e.state == ECU_GOV_CRANKING && e.fuel_pct == 100.0f);
+        CHECK(m.driver_demand_torque_valid && m.actual_torque_valid);
+        CHECK_NEAR(m.driver_demand_torque_pct, HAND[k].pct, 0.5);
+        CHECK_NEAR(m.actual_torque_pct, HAND[k].pct, 0.5); /* no boost sensor: its estimate is the same */
+    }
+    /* the simulated ECU's formula (sim/runtime/src/engine_four_stroke.c) on the plant's own data, across the range */
+    const PlantParams *pl = &PLANT_D936LA6;
+    CHECK(fixed.reference_torque_nm == (float)pl->reference_torque_nm);
+    CHECK(fixed.friction_c0_nm == (float)pl->friction_c0_nm && fixed.friction_c1_nm_per_rpm == (float)pl->friction_c1_nm_per_rpm);
+    for (float rpm = 100.0f; rpm <= 2500.0f; rpm += 25.0f) {
+        EcuCtx e;
+        ecu_init(&e, &fixed);
+        (void)step(&e, ECU_SYNC_FULL, rpm, 0u, &m);
+        const double sim = 100.0 * (plant_full_load_brake_nm(pl, rpm) + pl->friction_c0_nm + pl->friction_c1_nm_per_rpm * rpm) /
+                           pl->reference_torque_nm;
+        CHECK_NEAR(m.driver_demand_torque_pct, sim, 0.5);
+    }
+    /* at low idle with the governor's own fuel, and none after an overspeed trip */
+    EcuCtx e;
+    ecu_init(&e, P);
+    (void)step(&e, ECU_SYNC_FULL, 700.0f, 0u, &m);
+    (void)step(&e, ECU_SYNC_FULL, 700.0f, 10u, &m);
+    CHECK(e.state == ECU_GOV_RUNNING && e.fuel_pct > 0.0f);
+    /* 700 rpm: brake 950 + (1280 - 950) * 0.25 = 1032.5, friction 45 + 42 */
+    CHECK_NEAR(m.actual_torque_pct, e.fuel_pct * (1032.5 + 45.0 + 42.0) / 1600.0, 0.5);
+    (void)step(&e, ECU_SYNC_FULL, 2450.0f, 20u, &m);
+    CHECK(e.overspeed_tripped && m.driver_demand_torque_pct == 0.0f && m.actual_torque_pct == 0.0f);
+    /* no reference torque: "not available" */
+    fixed = ECU_DEFAULT_PARAMS;
+    fixed.reference_torque_nm = 0.0f;
+    ecu_init(&e, &fixed);
+    (void)step(&e, ECU_SYNC_FULL, 700.0f, 0u, &m);
+    CHECK(!m.driver_demand_torque_valid && !m.actual_torque_valid);
+}
+
 static void test_tsc1(void) {
     EcuCtx e;
     ecu_init(&e, P);
@@ -767,6 +827,7 @@ int main(void) {
     RUN_TEST(test_overspeed);
     RUN_TEST(test_anti_windup);
     RUN_TEST(test_closed_loop_holds_speed);
+    RUN_TEST(test_eec1_torque);
     RUN_TEST(test_claim_off_by_default);
     RUN_TEST(test_claim_and_wait);
     RUN_TEST(test_claim_conflict);

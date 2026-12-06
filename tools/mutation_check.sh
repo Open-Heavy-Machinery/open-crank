@@ -588,13 +588,13 @@ mutate "controller: unbound in RUN is no fault" $MC \
 # its load moment limiter, flow sharing and speed with flow, caught by
 # tests/test_crane_ctrl.c.
 mutate "crane: the LMB's stop cuts nothing" $MC \
-    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38) */" "    if (false) {"
+    "    if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38), at once */" "    if (false) {"
 mutate "crane: the LMB's stop does not cut hoisting up" $MC \
-    "            c->crane_lever_pct[0] = 0.0f; /* hoisting up */" "            /* mutated */"
+    "        lever[0] = 0.0f; /* hoisting up */" "        /* mutated */"
 mutate "crane: the LMB's stop does not cut luffing down" $MC \
-    "            c->crane_lever_pct[1] = 0.0f; /* luffing down */" "            /* mutated */"
+    "        lever[1] = 0.0f; /* luffing down */" "        /* mutated */"
 mutate "crane: the LMB's stop does not cut telescoping out" $MC \
-    "            c->crane_lever_pct[2] = 0.0f; /* telescoping out */" "            /* mutated */"
+    "        lever[2] = 0.0f; /* telescoping out */" "        /* mutated */"
 mutate "crane: stale sensors do not stop the LMB" $MC \
     "const bool fresh = c->sensors_seen && !elapsed(now_ms, c->sensors_ms, MC_CRANE.sensors_timeout_ms + 1U);" \
     "const bool fresh = c->sensors_seen;"
@@ -615,20 +615,36 @@ mutate "crane: no dead band" $MC \
 mutate "crane: no speed with flow" $MC \
     "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */"
 mutate "crane: speed with flow above flow_rpm_max" $MC \
-    "return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);" \
-    "return ((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin;"
+    "return minf(((asked_lpm * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);" \
+    "return ((asked_lpm * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin; (void)demand;"
 mutate "crane: the flow not limited to the pump's" $MC \
     "float flow = minf(c->crane_demand_lpm, (pump_lpm * c->pump_limit_eff_pct) / 100.0f);" \
     "float flow = c->crane_demand_lpm;"
 mutate "crane: the flow not ramped" $MC \
-    "flow = minf(flow, c->crane_flow_lpm + (ramp_lpm_per_s * dt_s)); /* rises at most at the ramp, falls at once */" \
+    "flow = minf(flow, c->crane_flow_lpm + (ramp_lpm_per_s * dt_s)); /* rises at most at the ramp; a release is eased in the levers */" \
     "(void)ramp_lpm_per_s;"
+# v1.0, F-102: the ease-down at a release (SR-42), caught by tests/test_crane_ctrl.c.
+mutate "crane: a release falls at once (F-102)" $MC \
+    "c->crane_lever_pct[i] = held ? ease_down(c->crane_lever_pct[i], lever, release_step) : lever; /* F-102 */" \
+    "c->crane_lever_pct[i] = lever; (void)release_step;"
+mutate "crane: a release never falls (F-102)" $MC \
+    "const float release_step = MC_CRANE.release_pct_per_s * dt_s;" "const float release_step = 0.0f * dt_s;"
+mutate "crane: a reversed lever eased through 0" $MC \
+    "const float floor_pct = (lever > 0.0f) ? lever : 0.0f;" "const float floor_pct = lever;"
+mutate "crane: a lost lever eased instead of at once" $MC \
+    "c->crane_lever_pct[i] = held ? ease_down(c->crane_lever_pct[i], lever, release_step) : lever; /* F-102 */" \
+    "c->crane_lever_pct[i] = ease_down(c->crane_lever_pct[i], lever, release_step); (void)held;"
+mutate "crane: the LMB's cut eased instead of at once" $MC \
+    "        lmb_cut(c->crane_lever_pct);" "        /* mutated */"
+mutate "crane: speed with flow from the eased levers" $MC \
+    "return minf(((asked_lpm * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);" \
+    "return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);"
+mutate "crane: the eased levers kept through FAULT" $MC \
+    "            c->crane_lever_pct[i] = 0.0f; /* nothing eases down out of FAULT (F-102) */" "            /* mutated */"
 mutate "crane: the spools not shared" $MC \
     "c->spool_pct[i] = c->crane_lever_pct[i] * share;" "c->spool_pct[i] = c->crane_lever_pct[i]; (void)share;"
 mutate "crane: the spools kept outside RUN" $MC \
-    "        for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
-            c->spool_pct[i] = 0.0f;
-        }" "        /* mutated */"
+    "            c->spool_pct[i] = 0.0f;" "            /* mutated */"
 mutate "crane: OC_CRANE_VALVES never sent" $MC \
     "    if (p->crane && may_send && (n < cap)) { /* v0.9: the crane's spools and its LMB */" "    if (false) {"
 mutate "crane: the crane's frames taken without the crane" $MC \
@@ -657,6 +673,16 @@ mutate "reference ECU: no Cannot Claim on a lost conflict" $ECU2 \
 mutate "reference ECU: it takes TSC1 after losing its address" $ECU2 \
     "    if (e->p->address_claiming && (e->address_lost || claim_rx(e, f))) {" \
     "    if (e->p->address_claiming && claim_rx(e, f)) {"
+
+# v1.0, F-99: EEC1's torque in the reference ECU as J1939 defines it, caught by tests/test_ecu.c.
+mutate "reference ECU: EEC1's torque is the fuel again (F-99)" $ECU2 \
+    "const float torque = torque_known ? torque_pct(p, fuel, rpm) : 0.0f; /* F-99: J1939's meaning */" \
+    "const float torque = torque_known ? fuel : 0.0f;"
+mutate "reference ECU: EEC1's torque without friction (F-99)" $ECU2 \
+    "return nm + p->friction_c0_nm + (p->friction_c1_nm_per_rpm * rpm);" "return nm;"
+mutate "reference ECU: EEC1's torque over a wrong reference (F-99)" $ECU2 \
+    "return (fuel_pct * full_load_indicated_nm(p, rpm)) / p->reference_torque_nm;" \
+    "return (fuel_pct * full_load_indicated_nm(p, rpm)) / 1500.0f;"
 
 echo
 if ((SHARD_N > 1)); then

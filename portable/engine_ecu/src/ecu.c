@@ -27,6 +27,11 @@ const EcuParams ECU_DEFAULT_PARAMS = {
     .source_address = 0x00U,
     .address_claiming = false,
     .name = 0U,
+    .reference_torque_nm = 1600.0f,
+    .full_load_rpm = { 600.0f, 1000.0f, 1350.0f, 1600.0f, 1900.0f, 2100.0f },
+    .full_load_nm = { 950.0f, 1280.0f, 1450.0f, 1380.0f, 1200.0f, 1090.0f },
+    .friction_c0_nm = 45.0f,
+    .friction_c1_nm_per_rpm = 0.06f,
 };
 
 /* J1939-81: an Address Claimed starts a wait of 250 ms before other frames. */
@@ -427,6 +432,33 @@ static float governor(EcuCtx *e, float rpm, float dt) {
     return ecu_clampf(proportional + e->integrator_pct, 0.0f, 100.0f);
 }
 
+/* The engine's full-load indicated torque at @p rpm (v1.0, F-99): its brake curve, linear between the points and
+ * flat beyond the ends, plus friction, as the plant computes it (sim/core/src/plant.c). */
+static float full_load_indicated_nm(const EcuParams *p, float rpm) {
+    float nm = p->full_load_nm[0];
+    if (rpm >= p->full_load_rpm[ECU_FULL_LOAD_POINTS - 1U]) {
+        nm = p->full_load_nm[ECU_FULL_LOAD_POINTS - 1U];
+    } else {
+        for (uint32_t i = 1U; i < ECU_FULL_LOAD_POINTS; i++) {
+            if ((rpm < p->full_load_rpm[i]) && (rpm > p->full_load_rpm[i - 1U])) {
+                const float f = (rpm - p->full_load_rpm[i - 1U]) / (p->full_load_rpm[i] - p->full_load_rpm[i - 1U]);
+                nm = p->full_load_nm[i - 1U] + (f * (p->full_load_nm[i] - p->full_load_nm[i - 1U]));
+                break;
+            }
+            if (rpm >= p->full_load_rpm[i]) {
+                nm = p->full_load_nm[i];
+            }
+        }
+    }
+    return nm + p->friction_c0_nm + (p->friction_c1_nm_per_rpm * rpm);
+}
+
+/* EEC1's torque in percent of the reference torque (SPN 512 and 513): @p fuel_pct of the full-load indicated
+ * torque at @p rpm. */
+static float torque_pct(const EcuParams *p, float fuel_pct, float rpm) {
+    return (fuel_pct * full_load_indicated_nm(p, rpm)) / p->reference_torque_nm;
+}
+
 static uint32_t width_for(const EcuParams *p, float fuel_pct) {
     uint32_t ticks = 0U;
     if (fuel_pct > 0.0f) {
@@ -522,12 +554,14 @@ size_t ecu_step(EcuCtx *e, const EcuWheelStatus *ws, uint32_t now_ms, J1939Frame
         may_send = e->claim_wait_over && !e->address_lost;
     }
     if (may_send && (n < cap)) {
+        const bool torque_known = p->reference_torque_nm > 0.0f;
+        const float torque = torque_known ? torque_pct(p, fuel, rpm) : 0.0f; /* F-99: J1939's meaning */
         const J1939Eec1 m = {
             .torque_mode = e->from_request ? J1939_TORQUE_MODE_NA : J1939_TORQUE_MODE_LOW_IDLE,
-            .driver_demand_torque_valid = true,
-            .driver_demand_torque_pct = fuel,
-            .actual_torque_valid = true,
-            .actual_torque_pct = fuel,
+            .driver_demand_torque_valid = torque_known,
+            .driver_demand_torque_pct = torque,
+            .actual_torque_valid = torque_known,
+            .actual_torque_pct = torque,
             .engine_speed_valid = true,
             .engine_speed_rpm = rpm,
             .controlling_address = e->controlling_address,

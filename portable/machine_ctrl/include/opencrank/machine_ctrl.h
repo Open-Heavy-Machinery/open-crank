@@ -65,6 +65,11 @@
  *     spool is its lever times that flow over the flow asked for, so no spool
  *     exceeds its lever and none goes to zero while its lever is held
  *     (docs/safety.md, SR-38 to SR-41);
+ *   - easing down at a release (v1.0, F-102, SR-42): a lever moving towards 0
+ *     is followed down at most at 100 %/s, so a released movement's flow
+ *     comes off engine A within 1 s instead of at once; a lost lever, the
+ *     LMB's cut and FAULT are not eased, and speed with flow follows the
+ *     levers themselves;
  *   - OC_PUMP_CMD carries the commanded flow as the pump's displacement at
  *     EEC1's speed.
  * Outside RUN every spool is 0.
