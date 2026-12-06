@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to this project. The project is pre-alpha; nothing here is a stable API yet.
+All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
-## Unreleased: v1.0.0, the embedded control API
+## v1.0.0: The embedded control API (2026-12-06)
 
-*(in progress: completed before the release)*
+Your firmware at both levels at once (v1.0, [#89](https://github.com/Open-Heavy-Machinery/open-crank/pull/89)). open-crank declares a public API and keeps it under Semantic Versioning from this release: the J1939 codec headers and the call pattern of its four reference units, with what may change in a minor version and what never does ([docs/api.md](docs/api.md)). It is checked in CI against a committed snapshot, and by an example built only against the installed headers. Both levels now run on boards together: the reference machine controller on a second NUCLEO-G431KB governs the reference engine ECU on the first, which open-tick's Tang Nano 20K turns, and every Level 2 scenario passes with both in the loop ([docs/measurements/2026-12-06-v10-two-boards](docs/measurements/2026-12-06-v10-two-boards/README.md)). On the crane, the pump now eases down at a release: engine A peaks at 1895 rpm on the board, where v0.9.0 reached 2247 rpm, 53 rpm under the controller's overspeed fault (F-102). The reference ECU reports torque as J1939 defines it (F-99), and every board tool picks its board by serial number (F-105).
+
+- Built on open-tick v0.5.0 (unchanged).
 
 ### Added
 
