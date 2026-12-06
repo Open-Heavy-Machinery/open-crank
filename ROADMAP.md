@@ -526,7 +526,61 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 ## v1.0: The embedded control API *(planned)*
 
-**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes and documents, with open-tick as the runtime, the kinematic views of v0.9, and the marine plant and its PMS as the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 runs it on the host). The reference bench uses the maintainer's current hardware: first a NUCLEO-H755ZIT6 as the Level 1 controller, governing the NUCLEO-G431KB's engine ECU, which the Tang Nano 20K's bridge turns. A second NUCLEO-G431KB as the Level 1 controller, with the first one still at Level 2, may also be done within the same milestone, or in a later v1.x.y. The H755 has the priority, not the exclusivity: the API is meant for any microcontroller with its own port. What the API is (today: the `portable/` libraries and [docs/porting.md](docs/porting.md)) is v1.0's design.
+**Goal.** Your firmware at Level 1 and at Level 2 in the loop at once, one governing the other over J1939 on CAN, through an embedded control API that open-crank exposes, documents and keeps stable from 1.0.0. open-tick is the runtime, the kinematic views of v0.9 come with it, and the marine plant and its PMS are the proof that the architecture carries to other machines. The machine controller runs as firmware on a second board on the bus (v0.8 and v0.9 ran it on the host). On the reference bench that board is a **second NUCLEO-G431KB**, governing the first one's engine ECU, which the Tang Nano 20K's bridge turns. Both boards are on the bus, each with its own MCP2562FD.
+
+**Why a second G431KB, not the NUCLEO-H755ZIT6.** [#84](https://github.com/Open-Heavy-Machinery/open-crank/pull/84) gave the H755 the priority. The maintainer chose the second G431KB when the bench was wired (2026-12-06): it reuses this repository's board platform and tools, so v1.0's work goes into the API and the two-board loop rather than a port. The H755 is a later v1.x (see "Not in scope").
+
+**Sources read** (cited, not copied):
+- Semantic Versioning 2.0.0 (semver.org): software that uses it "MUST declare a public API"; "Version 1.0.0 defines the public API"; the major version "MUST be incremented if any backward incompatible changes are introduced to the public API".
+- Zephyr Project, "API Lifecycle" (docs.zephyrproject.org): a stable API has a major version of one or more; a breaking change is "one that forces users to modify their existing code in order to maintain the current behavior of their application", and the need to recompile is not one. Every API comes with its documentation and at least one sample that uses it.
+- For the H755 (out of v1.0, kept for its v1.x): UM2408 Rev 6 (the NUCLEO-H755ZI-Q board), RM0399 Rev 5 and DS12919 Rev 3 (STMicroelectronics).
+
+**In scope**
+
+- **The API, the contract from 1.0.0:**
+  - the codec headers: `j1939.h`, `j1939_81.h`, `j1939_diag.h`, `oc_msgs.h`, `oc_crane_msgs.h`, `oc_ep_msgs.h` and `oc_me_msgs.h`;
+  - the call pattern of the four reference units (`machine_ctrl`, `engine_ecu` with its wheel, `pms_ctrl` and `propulsion_ctrl`): their `init`, `handle_frame` and `step` functions, the frames a step can return, their default parameters, and the context rules of [docs/porting.md](docs/porting.md);
+  - its promises: no heap, no `double`, no blocking, no I/O, a wrap-safe millisecond counter, and only `memcpy`, `memmove`, `memset` and `memcmp` from the C library;
+  - `opencrank/version.h`, with the version as numbers and as a string;
+  - a minor version may add parameters, functions and messages. Removing or renaming anything, or changing a meaning, is a major version. The contexts' fields are storage, not part of the contract;
+  - `docs/api.md` describes it.
+- **The API checked in CI:**
+  - an example built only against the installed `portable/` headers, for the Cortex-M4F, that uses each unit through the contract;
+  - a check that compares the public prototypes, constants and parameters with a snapshot of 1.0.0 and fails on anything removed or changed;
+  - `tools/check_portable.sh`, unchanged.
+- **The engine ECUs report torque the same way (F-99):** the reference ECU (`portable/engine_ecu`) reports SPN 512 and 513 as torque over a reference torque, as J1939 defines them and as the simulated ECU already does. It gets a reference torque and a full-load curve in its parameters. The controller's laws still use speed. This is fixed before the contract freezes the bus's meaning. Level 2's EEC1 frames change.
+- **Easing the pump down at a release (F-102):** on `crane`, the pump's ramp also limits its fall when the levers ask for less, every spool keeping its share. The load moment limiter's cut, FAULT, stale levers or sensors, limp-home and the anti-stall's limit stay immediate. A released lever's spool still reaches 0 within the ramp's time. Every other machine is unchanged.
+- **The Level 1 board:**
+  - the second NUCLEO-G431KB runs the reference controller, for `single` and, with address claiming and crane mode, for `crane`;
+  - a transmit queue in the firmware: in crane mode a step returns up to five frames, and the G431's FDCAN has three transmit buffers. A full queue is counted and reported;
+  - every board tool (`flash.sh`, `hilrun.py`, `wirecheck.py`, `ecucheck.py`, `watchdog_check.sh`, `bench.sh`) chooses its board by the ST-LINK's serial number, and refuses to run if two are connected and none is named. Today `flash.sh` programs whichever board OpenOCD finds first.
+- **Both boards in the loop:** `hilrun.py` gets a mode where the controller is a board on the bus. In hard runs at 1 ms:
+  - `single`'s four lever steps (v0.8), `crane_l2`'s two scenarios (v0.9) and v0.4's Level 2 scenarios;
+  - both sets of criteria grade their own board.
+- **The vessel and the PMS** are under the contract and in the CI example. Each runs once on the Level 1 board against `open-crank-sil` on the bus (`vessel` and `power`, as in v0.6 and v0.7).
+
+**Not in scope:**
+- the NUCLEO-H755ZIT6: a later v1.x, with the controller on the Cortex-M7 and the M4 asleep. Its port needs:
+  - the board's direct SMPS supply configured by the firmware, or the board locks up (UM2408 §7.4.8);
+  - FDCAN1 on PD0 and PD1 (CN9 pins 25 and 27, UM2408);
+  - the no-`double` check kept on a Cortex-M4F build, because the M7's FPU does double precision in hardware (DS12919);
+- a governor that knows the Level 2 loop's delay (F-101): it stays a limit of the reference ECU, written in `docs/api.md`, and v0.8's work speed keeps the runs away from it;
+- the engine-angle view in open-rig; MuJoCo; the bridge's reconfigurable signals; Track R; telematics;
+- changes to open-tick. If the oracle's 16 observables per table bind (F-92), that is a decision before building.
+
+**Exit criteria**
+
+1. **F-102:** in `crane/hoist_step_heavy`, `crane/hoist_and_slew_heavy` and their `crane_l2` copies, engine A's highest speed after the release is at most 2200 rpm (100 rpm under the controller's overspeed fault; target written before the first run), in memory, in the Level 2 loop and on the board. A released lever's spool reaches 0 within the ramp's time plus 100 ms, and the load moment limiter's cut is unchanged. The tests kill "falls at once" and "never falls". Every trace of every other machine is byte-identical to `v0.9.0`'s.
+2. **F-99:** the reference ECU's SPN 512 and 513 have the simulated ECU's meaning, checked by unit tests against values computed by hand. Every Level 2 trace that changes is listed with the reason.
+3. **The API:** `opencrank/version.h`, `docs/api.md`, the example and the snapshot check run in CI and pass. The snapshot of 1.0.0 is committed.
+4. **On the board, with two NUCLEO-G431KBs and the Tang Nano 20K:**
+   - the runs above pass both sets of criteria, F-102's peak included;
+   - written down against v0.8's and v0.9's controller on the host: the TSC1 period on the bus, the step budget and any degraded run, the controller's worst step time, the queue's drops, and the Level 1 board's watchdog;
+   - `vessel` and `power` pass on the Level 1 board.
+
+   Evidence goes in `docs/measurements/`.
+5. **The tools** choose each board by its serial number and refuse an ambiguous bench.
+6. **Docs:** [ARCHITECTURE.md](ARCHITECTURE.md) says what v1.0 changed and why, with the API as a decision in §7; `bus-interface.md`, `porting.md` and `api.md`, `safety.md`, `acceptance.md`, the board's README and the CHANGELOG are updated.
 
 ---
 
