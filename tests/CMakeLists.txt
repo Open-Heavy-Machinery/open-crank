@@ -195,6 +195,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME dbc_agrees_with_encoders
              COMMAND sh -c "$<TARGET_FILE:oc-dbc-vectors> | ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_dbc.py ${PROJECT_SOURCE_DIR}/open-crank.dbc")
     set_tests_properties(dbc_agrees_with_encoders PROPERTIES SKIP_RETURN_CODE 77)
+    # v0.9: the crane's viewer layout (open-rig) names columns of crane's trace, and its joint chain ends where
+    # the plant's radius and hook height say.
+    add_test(NAME viewer_crane_agrees_with_trace
+             COMMAND sh -c "$<TARGET_FILE:open-crank-run> --machine crane ${OC_SCENARIO_DIR}/crane/movements_light.csv --quiet --trace viewer_crane.trace.csv && ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_viewer.py ${PROJECT_SOURCE_DIR}/viewer-crane.json viewer_crane.trace.csv")
 endif()
 
 # The machine's profiles (profiles/, open-tick docs/profile-format.md): the
