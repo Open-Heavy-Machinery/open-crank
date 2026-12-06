@@ -31,9 +31,30 @@ void oc_load_init_elec(OcLoad *l, const ElecParams *p) {
     elec_init(&l->u.elec.state);
 }
 
+void oc_load_init_crane(OcLoad *l, const CraneParams *p, const HydraulicPumpParams *pump, size_t engine) {
+    memset(l, 0, sizeof(*l));
+    l->kind = OC_LOAD_CRANE;
+    l->engine = engine;
+    l->u.crane.params = p;
+    l->u.crane.pump = pump;
+    crane_init(&l->u.crane.state, p, pump);
+}
+
 void oc_load_pump_command(OcLoad *l, double command_pct) {
     if (l->kind == OC_LOAD_PUMP) {
         l->u.pump.command_pct = command_pct;
+    } else if (l->kind == OC_LOAD_CRANE) {
+        l->u.crane.command_pct = command_pct;
+    } else {
+        /* no pump */
+    }
+}
+
+void oc_load_crane_spools(OcLoad *l, const double spool[CRANE_AXES]) {
+    if (l->kind == OC_LOAD_CRANE) {
+        for (size_t i = 0U; i < (size_t)CRANE_AXES; i++) {
+            l->u.crane.spool[i] = spool[i];
+        }
     }
 }
 
@@ -70,6 +91,20 @@ static void elec_local_orders(OcLoadElec *e, const OcSignals *sig, size_t n) {
     }
 }
 
+/* The scenario's pose (crane.pose.*): set on each change, as a start; the boom first, then the rope, with
+ * the scenario's falls (the rope's end stops depend on them). */
+static void crane_pose(OcLoadCrane *c, const OcSignals *sig) {
+    static const CraneAxis ORDER[CRANE_AXES] = { CRANE_LUFF, CRANE_TELE, CRANE_SLEW, CRANE_HOIST };
+    c->state.reeving = (sig->crane_reeving > 1.0) ? sig->crane_reeving : 1.0;
+    for (size_t k = 0U; k < (size_t)CRANE_AXES; k++) {
+        const CraneAxis a = ORDER[k];
+        if (sig->crane_pose[a] != c->pose_signal[a]) {
+            c->pose_signal[a] = sig->crane_pose[a];
+            crane_set_pose(&c->state, c->params, a, sig->crane_pose[a]);
+        }
+    }
+}
+
 void oc_load_step(OcLoad *l, const OcLoadView *v, uint32_t dt_ms, double torque[OC_SIG_MAX_ENGINES]) {
     const double dt = (double)dt_ms / 1000.0;
     switch (l->kind) {
@@ -97,6 +132,14 @@ void oc_load_step(OcLoad *l, const OcLoadView *v, uint32_t dt_ms, double torque[
         for (size_t i = 0U; i < in.n; i++) {
             torque[i] = e->state.torque_nm[i];
         }
+        break;
+    }
+    case OC_LOAD_CRANE: {
+        OcLoadCrane *c = &l->u.crane;
+        crane_pose(c, v->sig);
+        const CraneInputs in = { v->sig->crane_hook_t, v->sig->crane_reeving };
+        torque[l->engine] = crane_step(&c->state, c->params, c->pump, &in, c->spool, c->command_pct,
+                                       v->rpm[l->engine], dt);
         break;
     }
     default:

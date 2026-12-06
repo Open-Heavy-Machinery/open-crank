@@ -23,6 +23,7 @@ c:
     - opencrank/engine_ecs.h
     - opencrank/j1939_81.h
     - opencrank/elec.h
+    - opencrank/crane.h
     - opencrank/runtime/bench.h
 kinds:
   engine:
@@ -195,6 +196,48 @@ kinds:
           address: {type: uint, format: hex, max: 253}
           status_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
           gen_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
+  # v0.9: the crane's plant, a fourth kind of load behind the load port. A kind of
+  # its own, so that the machine kind only gains an optional ref (as switchboard).
+  crane:
+    sections:
+      crane:
+        title: The crane, its boom and its four movements (sim/crane/src/crane.c)
+        c: {type: CraneParams, name: "CRANE_{NAME}"}
+        fields:
+          pivot_height_m: {type: real, unit: m, min: 0}
+          pivot_offset_m: {type: real, unit: m}
+          luff_min_deg: {type: real, unit: °, min: -10, max: 90}
+          luff_max_deg: {type: real, unit: °, min: 0, max: 90}
+          boom_min_m: {type: real, unit: m, min: 1}
+          boom_max_m: {type: real, unit: m, min: 1}
+          rope_max_m: {type: real, unit: m, min: 1}
+          hook_min_hang_m: {type: real, unit: m, min: 0.1}
+          boom_mass_t: {type: real, unit: t, min: 0}
+          boom_cg_frac: {type: real, min: 0, max: 1}
+          base_inertia_kgm2: {type: real, unit: kg·m², min: 1}
+          hoist_full_mpm: {type: real, unit: m/min, min: 0.1}
+          luff_full_deg_s: {type: real, unit: °/s, min: 0.01}
+          tele_full_m_s: {type: real, unit: m/s, min: 0.001}
+          slew_full_rpm: {type: real, unit: rpm, min: 0.01}
+          hoist_l_per_m: {type: real, unit: L/m, min: 0.01}
+          luff_l_per_deg: {type: real, unit: L/°, min: 0.01}
+          tele_l_per_m: {type: real, unit: L/m, min: 0.01}
+          slew_l_per_rev: {type: real, unit: L/rev, min: 0.01}
+          tele_friction_kn: {type: real, unit: kN, min: 0}
+          slew_friction_knm: {type: real, unit: kN·m, min: 0}
+          lowering_bar: {type: real, unit: bar, min: 0}
+          start_luff_deg: {type: real, unit: °}
+          start_boom_m: {type: real, unit: m}
+          start_rope_m: {type: real, unit: m, min: 0}
+          chart_moment_tm:
+            type: curve
+            x: {unit: m, min: 0}
+            y: {unit: t·m, min: 0}
+          chart_max_t:
+            type: curve
+            x: {unit: m, min: 0}
+            y: {unit: t, min: 0}
+          sensors_period_ms: {type: uint, unit: ms, min: 1, max: 60000}
   # v0.6: the machine vessel, one two-stroke engine on a propeller. A kind of its
   # own beside the machine kind, whose bench section has four-stroke engines and
   # a pump: the plant interface (sim/runtime/include/opencrank/runtime/engine.h)
@@ -248,6 +291,7 @@ kinds:
           pump: {type: ref, kind: load, section: pump, optional: true}
           elec: {type: ref, kind: switchboard, section: switchboard, optional: true}
           switchboard: {type: ref, kind: switchboard, section: bus, optional: true}
+          crane: {type: ref, kind: crane, section: crane, optional: true}
           step_ms: {type: uint, unit: ms, min: 1, max: 1000}
           pump_cmd_timeout_ms: {type: uint, unit: ms, min: 1, max: 60000}
           eec1_period_ms: {type: uint, unit: ms, min: 1, max: 60000}

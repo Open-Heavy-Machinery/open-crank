@@ -1,0 +1,139 @@
+# The crane boom60 (profiles/schema.yml, v0.9): a five-axle mobile crane's
+# superstructure with a 12.7–60 m telescopic boom, representative of its class
+# and not calibrated against any real crane. Shown in docs/parameters.md.
+#
+# Sources (cited, not copied): Liebherr-Werk Ehingen, LTM 1130-5.1 operating
+# instructions, BAL No. 20502-04-02 ("BAL"); LTM 1130-5.1 technical data,
+# TD 205.00.US10.2012 ("TD"). No manufacturer data is in this file beyond the
+# published speeds and limits cited below: the load chart is our own.
+otk-profile: 1
+kind: crane
+name: boom60
+description: "A mobile crane's superstructure: a 12.7–60 m telescopic boom, a hoist, a luffing cylinder and a slewing ring on one load-sensing pump (v0.9)."
+
+crane:
+  pivot_height_m:
+    value: 3.0
+    provenance: Estimate
+    note: The boom's pivot on a five-axle carrier's superstructure, about the carrier's deck height plus the turntable.
+  pivot_offset_m:
+    value: -1.0
+    provenance: Estimate
+    note: The pivot sits behind the slewing axis, as on telescopic cranes with the luffing cylinder in front of it.
+  luff_min_deg:
+    value: 1.2
+    provenance: Published
+    note: BAL 1.03 §8.3 (luffing from 1.2° to 82°).
+  luff_max_deg:
+    value: 82
+    provenance: Published
+    note: BAL 1.03 §8.3.
+  boom_min_m:
+    value: 12.7
+    provenance: Published
+    note: BAL 1.02 §2.10 (one pivot section and five telescopic sections, 12.7 m to 60 m).
+  boom_max_m:
+    value: 60
+    provenance: Published
+    note: BAL 1.02 §2.10.
+  rope_max_m:
+    value: 250
+    provenance: Published
+    note: TD, hoist rope 7/8" × 820 ft (250 m).
+  hook_min_hang_m:
+    value: 2.0
+    provenance: Estimate
+    note: The shortest the hook block hangs below the boom's head before the two-block limit.
+  boom_mass_t:
+    value: 25
+    provenance: Estimate
+    note: >-
+      The boom with its six sections. The design gave 25–40 t; 25 t lets the luffing cylinder hold the
+      boom extended at moderate angles within relief with this file's cylinder size.
+  boom_cg_frac:
+    value: 0.4
+    provenance: Estimate
+    note: The heavier lower sections put the centre of gravity below mid-length.
+  base_inertia_kgm2:
+    value: 200000
+    provenance: Estimate
+    note: The superstructure (counterweight, engine, cab) about the slewing axis, without the boom and the hook.
+  hoist_full_mpm:
+    value: 110
+    provenance: Published
+    note: BAL 1.03 §8.3, rope speed 0–110 m/min on a single line (TD gives 360 ft/min, another edition).
+  luff_full_deg_s:
+    value: 1.2431
+    provenance: Derived
+    note: BAL 1.03 §8.3, luffing from 1.2° to 82° in about 65 s.
+  tele_full_m_s:
+    value: 0.12128
+    provenance: Derived
+    note: BAL 1.03 §8.3, telescoping from 12.7 m to 60 m in about 390 s (TD gives 511 s, another edition).
+  slew_full_rpm:
+    value: 1.45
+    provenance: Published
+    note: BAL 1.03 §8.3, 0–1.45 rpm (TD gives 1.5 rpm, another edition).
+  hoist_l_per_m:
+    value: 3.08
+    provenance: Estimate
+    note: >-
+      Computed: the published single-line pull, 86.3 kN (TD), at 280 bar (relief minus the pump's margin)
+      is 3.08 L per metre of rope; at 110 m/min, 339 L/min. The drum, its gear and its fixed-displacement
+      motor (BAL 1.02 §2.5) are this one number.
+  luff_l_per_deg:
+    value: 4.4
+    provenance: Estimate
+    note: >-
+      The differential luffing cylinder (BAL 1.02 §2.6) as one number: 4.4 L per degree is 0.252 m³ per
+      radian, 7.1 MN·m at 280 bar, and 328 L/min at the full luffing speed. Sized so that the boom rises
+      with a load at the chart's limit at every length from 30° (tests/test_crane.c); 4.0 L per degree
+      could not at 60 m below 40°.
+  tele_l_per_m:
+    value: 12
+    provenance: Estimate
+    note: The telescoping cylinder, 12 L per metre of boom; 87 L/min at the full telescoping speed.
+  slew_l_per_rev:
+    value: 130
+    provenance: Estimate
+    note: >-
+      The slewing motor through its planetary gear (BAL 1.02 §2.7), 130 L per revolution: 189 L/min at
+      1.45 rpm, and about 580 kN·m at 280 bar, which accelerates a heavy hook at 21 m to full speed in about 3 s.
+  tele_friction_kn:
+    value: 20
+    provenance: Estimate
+    note: The sections' slide pads.
+  slew_friction_knm:
+    value: 20
+    provenance: Estimate
+    note: The three-row roller ring.
+  lowering_bar:
+    value: 40
+    provenance: Estimate
+    note: An overrunning load (hoist down, luffing down, telescoping in, a slew braking) needs only the brake valve's pilot pressure (BAL 1.02 §2.6).
+  start_luff_deg:
+    value: 40
+    provenance: Choice
+    note: The pose at the start, unless a scenario sets crane.pose.*.
+  start_boom_m:
+    value: 12.7
+    provenance: Choice
+  start_rope_m:
+    value: 10
+    provenance: Choice
+  chart_moment_tm:
+    value: [[12.7, 400], [30, 330], [45, 250], [60, 160]]
+    provenance: Estimate
+    note: >-
+      Our own load chart, coarse: the largest load moment at each boom length (the lower of the boom's
+      strength and the crane's stability, as one number), linear between the lengths. Compared by hand
+      with TD's chart for its order of magnitude (within about a factor of 1.5 at the same length and
+      radius), and not copied from it.
+  chart_max_t:
+    value: [[12.7, 120], [30, 60], [45, 40], [60, 15]]
+    provenance: Estimate
+    note: "Our own: the largest load at each boom length, at short radii."
+  sensors_period_ms:
+    value: 20
+    provenance: Choice
+    note: OC_CRANE_SENSORS, as often as the levers.

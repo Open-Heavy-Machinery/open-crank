@@ -32,6 +32,14 @@
  *   start fuel until running, an overspeed trip latched until the engine
  *   stops, no fuel outside FULL sync. It sends EEC1.
  *
+ *   With EcuParams.address_claiming (v0.9, off by default) it also claims
+ *   its address (J1939-81), as the simulated engines do on a machine with
+ *   claiming (docs/bus-interface.md, "Address claiming"): Address Claimed
+ *   at its first step (power-on is key-on), EEC1 only 250 ms after it, an
+ *   answer to every Request for Address Claimed to it or global, and in a
+ *   conflict for its address the lower NAME keeps it. The loser sends
+ *   Cannot Claim, sends nothing else and takes no TSC1 until it restarts.
+ *
  * The hand-over between the two contexts is the platform's:
  * - wheel -> governor: an EcuWheelStatus, copied by ecu_wheel_status() with
  *   the capture interrupt masked;
@@ -51,8 +59,12 @@
 #include <stdint.h>
 
 #include <opencrank/j1939.h>
+#include <opencrank/j1939_81.h>
 
 /** @brief Fixed by the 60-2 wheel and the six-cylinder engine. */
+/** @brief The most frames one ecu_step() sends: Address Claimed or Cannot Claim, and EEC1. */
+enum { ECU_STEP_MAX_FRAMES = 2 };
+
 enum {
     ECU_TEETH = 58,      /**< real teeth per revolution (60 - 2) */
     ECU_CYLINDERS = 6,
@@ -80,6 +92,8 @@ typedef struct {
     float ki_pct_per_rpm_s;
     uint32_t request_timeout_ms; /**< a TSC1 older than this is ignored: back to low idle */
     uint8_t source_address;
+    bool address_claiming;     /**< J1939-81 (v0.9): claim source_address with name; off by default */
+    uint64_t name;             /**< its NAME, packed (j1939_name_pack()), when it claims */
 } EcuParams;
 
 /** @brief The d936la6 engine on the 60-2 wheel of the Level 2 plant, with the reference board's timer. */
@@ -198,16 +212,25 @@ typedef struct {
     float rpm;                 /**< the wheel's, at the last step */
     uint8_t controlling_address;
     uint32_t width_ticks;
+    /* J1939-81 (v0.9), with address_claiming */
+    bool claim_started;        /**< its Address Claimed is sent, at the first step */
+    uint32_t claim_ms;         /**< when */
+    bool claim_wait_over;      /**< 250 ms since: it may send EEC1 */
+    bool claim_due;            /**< an Address Claimed to send (a Request, or a conflict it wins) */
+    bool cannot_claim_due;     /**< a Cannot Claim to send (a conflict it loses) */
+    bool address_lost;         /**< it lost its address: silent until it restarts */
 } EcuCtx;
 
 void ecu_init(EcuCtx *e, const EcuParams *p);
 
-/** @brief Feeds one received frame: a TSC1 to this ECU or global. Others are ignored. */
+/** @brief Feeds one received frame: a TSC1 to this ECU or global; with address_claiming, also Address Claimed
+ *         and Requests for it. Others are ignored. */
 void ecu_handle_frame(EcuCtx *e, const J1939Frame *f, uint32_t now_ms);
 
 /**
  * @brief Runs one governor period (every 10 ms) on the wheel's @p ws.
- * @return frames written to @p out: one EEC1 if @p cap allows.
+ * @return frames written to @p out: one EEC1 if @p cap allows; with address_claiming, first an Address Claimed
+ *         or a Cannot Claim when one is due (at most ECU_STEP_MAX_FRAMES).
  */
 size_t ecu_step(EcuCtx *e, const EcuWheelStatus *ws, uint32_t now_ms, J1939Frame *out, size_t cap);
 

@@ -2,12 +2,12 @@
 
 Every number that shapes the simulated behaviour is listed here with where it came from. The plant is **representative of its class, not calibrated against any real engine**. If you have a better source for a value, open an issue and cite it.
 
-**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), and since v0.6 the two-stroke engine [`s50me`](../profiles/engines/s50me.yml), the propeller [`fpp`](../profiles/loads/fpp.yml) and the machine [`vessel`](../profiles/machines/vessel.yml), and since v0.7 the generator-set engine [`aux4s`](../profiles/engines/aux4s.yml), the switchboard [`msb`](../profiles/loads/msb.yml) and the machine [`power`](../profiles/machines/power.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
+**Since v0.5 the machine is a set of profiles** ([`profiles/`](../profiles/), open-tick's [profile format](../external/open-tick/docs/profile-format.md)): the engines [`d936la6`](../profiles/engines/d936la6.yml) and [`d9508a7`](../profiles/engines/d9508a7.yml), the pump [`hoist`](../profiles/loads/hoist.yml) and the machines [`single`](../profiles/machines/single.yml), [`twin`](../profiles/machines/twin.yml), [`mixed`](../profiles/machines/mixed.yml) [`twin_conflict_a_wins`](../profiles/machines/twin_conflict_a_wins.yml) and [`twin_conflict_b_wins`](../profiles/machines/twin_conflict_b_wins.yml), and since v0.6 the two-stroke engine [`s50me`](../profiles/engines/s50me.yml), the propeller [`fpp`](../profiles/loads/fpp.yml) and the machine [`vessel`](../profiles/machines/vessel.yml), and since v0.7 the generator-set engine [`aux4s`](../profiles/engines/aux4s.yml), the switchboard [`msb`](../profiles/loads/msb.yml) and the machine [`power`](../profiles/machines/power.yml), and since v0.9 the pump [`ls180`](../profiles/loads/ls180.yml), the crane [`boom60`](../profiles/cranes/boom60.yml) and the machine [`crane`](../profiles/machines/crane.yml), checked against [`profiles/schema.yml`](../profiles/schema.yml). They are compiled to C at build time, and every value in them carries a provenance from the labels below. The tables between `<!-- profile:… -->` markers are generated from them: edit the profile, then run
 
 ```sh
 "$(external/open-tick/tools/profile/install.sh)" -I external/open-tick/tools/profile/otk_profile.py doc \
     --schema profiles/schema.yml --doc docs/parameters.md --write \
-    profiles/engines/*.yml profiles/loads/*.yml profiles/machines/*.yml
+    profiles/engines/*.yml profiles/loads/*.yml profiles/machines/*.yml profiles/cranes/*.yml
 ```
 
 The test `parameters_doc` fails while a table differs from the profiles. The other tables (the reference ECU, the controller, the in-memory Level 2 loop, and numbers fixed in the code) are still written by hand.
@@ -125,6 +125,8 @@ The reference engine-ECU logic that runs on the board at Level 2. Its wheel and 
 | gap ratio | > 1.5 × the previous period, confirmed by the next < 0.5 × it | Choice | The 60−2 gap is three pitches; the margins leave room for acceleration within one tooth. |
 | speed | over the last 20 tooth positions (120°) | Choice | One firing interval of a six-cylinder engine: no cylinder ripple, a new value every tooth. |
 | EEC1 torque | the fuel %, as both driver's demand and actual | Choice | The ECU has no torque model; fuel % is the closest it knows. |
+| `address_claiming` | false | Choice | v0.9: J1939-81, claim `source_address` with `name` at power-on, wait 250 ms before EEC1, answer a Request for Address Claimed, and give the address up to a lower NAME (Cannot Claim, then silent until restarted). Off by default, so `single`, Level 2's runs and `oc-stm32g4-ecu` are unchanged. On in the firmware `oc-stm32g4-ecu-claim` and in the Level 2 loop with a machine that has a second engine (`--machine`). |
+| `name` | 0; `0x30000000FFE00001` (`MC_ENGINE_NAME_DEFAULT`) when it claims | Choice | Engine A's NAME in every machine that claims, the one the controller follows (below). |
 
 ## Reference propulsion controller (`portable/propulsion_ctrl/src/propulsion_ctrl.c`, `PC_DEFAULT_PARAMS`, v0.6)
 
@@ -227,6 +229,25 @@ The power management system for the machine `power` ([safety.md](safety.md), SR-
 | `request_min_rpm`, `request_max_rpm` | 750, 2100 rpm | Derived | The ECU's governed range. |
 | `slew_rpm_per_s` | 500 rpm/s | Choice | Idle to 1500 rpm in 1.5 s. |
 | control period | 10 ms | Choice | Platform loop period; TSC1 and OC_PUMP_CMD are sent every period. 10 ms is the TSC1 rate commonly given for engines; verify against J1939-71. |
+| `crane` | false | Choice | v0.9: the crane's controller (the levers, flow sharing, speed with flow, the load moment limiter, OC_CRANE_VALVES), with the calibration below. On for the machine `crane` (`oc_loop_mc_params()`, `open-crank-mc --crane`). |
+
+### Its crane calibration (`MC_CRANE`, v0.9)
+
+The controller's own copy of the crane `boom60` and its pump `ls180` (below), as a crane's load moment limiter carries its crane's data: it is not read from the profiles. `tests/test_crane_ctrl.c` checks that its flows and its utilisation agree with the plant's.
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `full_lpm` | hoist 338.8, luffing 328.18, telescoping 87.32, slew 188.5 L/min | Derived | Each movement's flow at its full speed: `boom60`'s published speeds times its displacements (110 m/min × 3.08 L/m, 1.2431 °/s × 4.4 L/°, 0.12128 m/s × 12 L/m, 1.45 rpm × 130 L/rev). |
+| `pump_cc_rev` | 180 cm³/rev | Derived | `ls180`: the flow it gives at a speed. |
+| `pump_full_torque_nm` | 955 Nm | Derived | `ls180` at full displacement and relief: 180 cm³ × 300 bar / (2π × 0.90). The power cap's denominator on `crane`. Under the `d936la6`'s steady full-load torque from 1000 rpm (1280 Nm), so the cap does not bind in steady state; the turbocharger's lag at a lever step is held by the ramp and anti-stall. |
+| `flow_rpm_max` | 1900 rpm | Choice | Speed with flow: the highest speed it asks for, where the pump gives 342 L/min, the hoist's full flow. |
+| `flow_rpm_margin` | 1.05 | Choice | It asks for 5 % more speed than the flow needs: the governor's droop under the load leaves the engine short of its request, and without the margin the slew alone reached 97 % of its published speed (`scenarios/crane/movements_light`, M5). |
+| `deadband_pct` | 1 % | Choice | A lever closer to 0 asks for nothing: the lever's own noise moves no spool. |
+| `luff_m3_per_rad` | 0.2521 m³/rad | Derived | `boom60`'s 4.4 L/°: the luffing cylinder's moment per bar, from which the load is computed. |
+| `boom_t`, `boom_cg`, `pivot_offset_m` | 25 t, 0.4, −1 m | Derived | `boom60`: the boom's own moment, taken off the cylinder's, and the radius from the boom's angle and length. |
+| `chart_boom_m`, `chart_moment_tm`, `chart_most_t` | 12.7, 30, 45, 60 m; 400, 330, 250, 160 t·m; 120, 60, 40, 15 t | Derived | `boom60`'s load chart. The allowed load is the lower of the moment over the radius and the largest load, linear between lengths. |
+| `warn_pct`, `stop_pct` | 90 %, 100 % | Published | BAL 4.01: the warning light yellow above 90 % utilisation, red with "LMB-Stop" at 100 % (SR-39, SR-38). |
+| `sensors_timeout_ms` | 200 ms | Choice | Ten missed OC_CRANE_SENSORS: then the utilisation is unknown and the limiter stops, as at 100 %. |
 
 ## Bench, machine `single` (`profiles/machines/single.yml`, `OC_BENCH_SINGLE`; the model is `sim/runtime/src/bench.c`)
 
@@ -253,6 +274,7 @@ The machine of every scenario before v0.5: one engine, which does not claim its 
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -357,6 +379,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -403,6 +426,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -451,6 +475,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -499,6 +524,7 @@ Each engine claims its address at key-on (J1939-81) and waits 250 ms before anyt
 | `pump` | `hoist` | Choice |  |
 | `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
 | `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -751,6 +777,7 @@ Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Its device 
 | `pump` | none | Choice | No hoist pump. |
 | `elec` | `msb` | Choice | The main switchboard; generator N is engine N's. |
 | `switchboard` | `msb` | Choice | The switchboard on the bus: it takes the PMS's OC_EP_BREAKER and sends OC_EP_STATUS and OC_EP_GEN (docs/bus-interface.md). |
+| `crane` | none | Choice | No crane (v0.9's machine crane has one). |
 | `step_ms` | 10 ms | Choice | Physics step, as every machine's. tests/test_elec.c checks the synchronising coupling is stable at it. |
 | `pump_cmd_timeout_ms` | 200 ms | Choice | Unused (no pump); kept at every machine's value. |
 | `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
@@ -758,6 +785,111 @@ Four `aux4s` sets on the switchboard `msb`, generator N on engine N. Its device 
 | `et1_period_ms` | 1000 ms | J1939 |  |
 | `operator_period_ms` | 0 ms | Choice | No operator panel (0 is never sent). |
 | `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). |
+<!-- /profile -->
+
+## Pump `ls180` (`profiles/loads/ls180.yml`, v0.9)
+
+The crane's one load-sensing pump, for its four movements. Every entry is the hoist pump's but its displacement, 180 cm³: the published single-line pull at the published rope speed needs 339 L/min at 280 bar (computed), which 180 cm³ gives at 1900 rpm.
+
+<!-- profile:ls180.pump -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `displacement_max_cc_rev` | 180 cm³/rev | Estimate | Computed: the published single-line pull (19,400 lbs, 86.3 kN; Liebherr TD 205.00.US10.2012) at the published 110 m/min (LTM 1130-5.1 operating instructions, BAL 1.03 §8.3) needs 339 L/min at 280 bar; 180 cm³ gives 342 L/min at 1900 rpm. The hoist's 140 cm³ would reach 86 m/min. Every other entry is the hoist pump's. |
+| `gear_ratio` | 1 | Choice | Pump on the crankshaft speed. |
+| `hm_efficiency` | 0.9 | Inherited |  |
+| `standby_pressure_bar` | 20 bar | Inherited |  |
+| `ls_margin_bar` | 20 bar | Estimate | Load-sensing margin, typically 15–30 bar. |
+| `relief_pressure_bar` | 300 bar | Inherited | Was `max_pressure_bar`. |
+| `standby_displacement_frac` | 0.03 | Estimate | A destroked pump still covers leakage. The old model held full displacement at standby (≈50 Nm at idle); this gives ≈1.5 Nm. |
+| `active_threshold_pct` | 1 % | Choice | Below this command no function is active. |
+| `displacement_tau_s` | 0.1 s | Estimate | Swash-plate response. |
+| `pressure_tau_s` | 0.25 s | Inherited | Was the hard-coded pressure ramp. |
+<!-- /profile -->
+
+## Crane `boom60` (`profiles/cranes/boom60.yml`, `sim/crane/`, v0.9)
+
+A mobile crane's superstructure behind the load port (`OC_LOAD_CRANE`, [`sim/crane/include/opencrank/crane.h`](../sim/crane/include/opencrank/crane.h)): its geometry, its published speeds, one displacement per movement and our own load chart. The sources are cited in the profile, and no manufacturer data is in it beyond the published speeds and limits. Each size is checked against what the model reaches in `tests/test_crane.c`: each movement alone reaches its published speed with a light hook at 1900 rpm, every full-speed flow fits the pump at 1900 rpm, the published pull lifts at relief minus the margin, and the boom rises with a load at the chart's limit at every length from 30° (findings F-88, F-89).
+
+<!-- profile:boom60.crane -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `pivot_height_m` | 3 m | Estimate | The boom's pivot on a five-axle carrier's superstructure, about the carrier's deck height plus the turntable. |
+| `pivot_offset_m` | -1 m | Estimate | The pivot sits behind the slewing axis, as on telescopic cranes with the luffing cylinder in front of it. |
+| `luff_min_deg` | 1.2 ° | Published | BAL 1.03 §8.3 (luffing from 1.2° to 82°). |
+| `luff_max_deg` | 82 ° | Published | BAL 1.03 §8.3. |
+| `boom_min_m` | 12.7 m | Published | BAL 1.02 §2.10 (one pivot section and five telescopic sections, 12.7 m to 60 m). |
+| `boom_max_m` | 60 m | Published | BAL 1.02 §2.10. |
+| `rope_max_m` | 250 m | Published | TD, hoist rope 7/8" × 820 ft (250 m). |
+| `hook_min_hang_m` | 2 m | Estimate | The shortest the hook block hangs below the boom's head before the two-block limit. |
+| `boom_mass_t` | 25 t | Estimate | The boom with its six sections. The design gave 25–40 t; 25 t lets the luffing cylinder hold the boom extended at moderate angles within relief with this file's cylinder size. |
+| `boom_cg_frac` | 0.4 | Estimate | The heavier lower sections put the centre of gravity below mid-length. |
+| `base_inertia_kgm2` | 200000 kg·m² | Estimate | The superstructure (counterweight, engine, cab) about the slewing axis, without the boom and the hook. |
+| `hoist_full_mpm` | 110 m/min | Published | BAL 1.03 §8.3, rope speed 0–110 m/min on a single line (TD gives 360 ft/min, another edition). |
+| `luff_full_deg_s` | 1.2431 °/s | Derived | BAL 1.03 §8.3, luffing from 1.2° to 82° in about 65 s. |
+| `tele_full_m_s` | 0.12128 m/s | Derived | BAL 1.03 §8.3, telescoping from 12.7 m to 60 m in about 390 s (TD gives 511 s, another edition). |
+| `slew_full_rpm` | 1.45 rpm | Published | BAL 1.03 §8.3, 0–1.45 rpm (TD gives 1.5 rpm, another edition). |
+| `hoist_l_per_m` | 3.08 L/m | Estimate | Computed: the published single-line pull, 86.3 kN (TD), at 280 bar (relief minus the pump's margin) is 3.08 L per metre of rope; at 110 m/min, 339 L/min. The drum, its gear and its fixed-displacement motor (BAL 1.02 §2.5) are this one number. |
+| `luff_l_per_deg` | 4.4 L/° | Estimate | The differential luffing cylinder (BAL 1.02 §2.6) as one number: 4.4 L per degree is 0.252 m³ per radian, 7.1 MN·m at 280 bar, and 328 L/min at the full luffing speed. Sized so that the boom rises with a load at the chart's limit at every length from 30° (tests/test_crane.c); 4.0 L per degree could not at 60 m below 40°. |
+| `tele_l_per_m` | 12 L/m | Estimate | The telescoping cylinder, 12 L per metre of boom; 87 L/min at the full telescoping speed. |
+| `slew_l_per_rev` | 130 L/rev | Estimate | The slewing motor through its planetary gear (BAL 1.02 §2.7), 130 L per revolution: 189 L/min at 1.45 rpm, and about 580 kN·m at 280 bar, which accelerates a heavy hook at 21 m to full speed in about 3 s. |
+| `tele_friction_kn` | 20 kN | Estimate | The sections' slide pads. |
+| `slew_friction_knm` | 20 kN·m | Estimate | The three-row roller ring. |
+| `lowering_bar` | 40 bar | Estimate | An overrunning load (hoist down, luffing down, telescoping in, a slew braking) needs only the brake valve's pilot pressure (BAL 1.02 §2.6). |
+| `start_luff_deg` | 40 ° | Choice | The pose at the start, unless a scenario sets crane.pose.*. |
+| `start_boom_m` | 12.7 m | Choice |  |
+| `start_rope_m` | 10 m | Choice |  |
+| `chart_moment_tm` (m → t·m) | 12.7 → 400, 30 → 330, 45 → 250, 60 → 160 | Estimate | Our own load chart, coarse: the largest load moment at each boom length (the lower of the boom's strength and the crane's stability, as one number), linear between the lengths. Compared by hand with TD's chart for its order of magnitude (within about a factor of 1.5 at the same length and radius), and not copied from it. |
+| `chart_max_t` (m → t) | 12.7 → 120, 30 → 60, 45 → 40, 60 → 15 | Estimate | Our own: the largest load at each boom length, at short radii. |
+| `sensors_period_ms` | 20 ms | Choice | OC_CRANE_SENSORS, as often as the levers. |
+<!-- /profile -->
+
+## Machine `crane` (`profiles/machines/crane.yml`, `OC_BENCH_CRANE`, v0.9)
+
+Built from `mixed`: the superstructure's `d936la6` (engine A, `0x00`) turns the pump `ls180` behind the crane `boom60`, and the chassis' `d9508a7` (engine B, `0x01`) idles beside it on its own governor, with no load and no TSC1. Both claim their addresses.
+
+<!-- profile:crane.bench -->
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `engines[0].plant` | `d936la6` | Choice | Engine A, the superstructure's: it turns the crane's pump and the device under test commands it. A representative class, not the D 934 of BAL 1.02 §2.2. |
+| `engines[0].ecu` | `d936la6` | Choice |  |
+| `engines[0].level2` | `d936la6` | Choice |  |
+| `engines[0].address` | 0x00 | J1939 | Preferred address of Engine #1. |
+| `engines[0].name.identity_number` | 1 | Choice | Unique among the nodes of a machine. |
+| `engines[0].name.manufacturer_code` | 2047 | Choice | The field's largest value. Unverified: it must be assigned to no real manufacturer; SAE J1939DA lists the codes (docs/bus-interface.md). |
+| `engines[0].name.ecu_instance` | 0 | Choice | One ECU per engine. |
+| `engines[0].name.function_instance` | 0 | Choice | Tells the engines of one machine apart: engine A 0, engine B 1. In a conflict over one address, engine A's lower NAME wins. |
+| `engines[0].name.function` | 0 | J1939 | Engine (function 0; AgIsoStack++ Function::Engine, docs/bus-interface.md). |
+| `engines[0].name.vehicle_system` | 0 | Choice | Unverified: no public source read sets it (docs/bus-interface.md). |
+| `engines[0].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[0].name.industry_group` | 3 | J1939 | Construction equipment, a crane (AgIsoStack++ IndustryGroup::ConstructionEquipment). |
+| `engines[0].name.arbitrary_address_capable` | false | Choice | No engine in v0.5 picks another address. |
+| `engines[0].drives_pump` | true | Choice | Engine A turns the crane's pump. |
+| `engines[1].plant` | `d9508a7` | Choice | Engine B, the chassis': it runs on its own low-idle governor with no load and no TSC1 (travel and outriggers come after v1.0). A representative class, not the D 856 of BAL 1.02 §1.3. |
+| `engines[1].ecu` | `d9508a7` | Choice |  |
+| `engines[1].level2` | `d9508a7` | Choice | d9508a7 has no Level 2 section: at Level 2 engine B stays simulated on the host beside engine A on the board. |
+| `engines[1].address` | 0x01 | Choice | The address after engine A's. Unverified as J1939's preferred address for a second engine. |
+| `engines[1].name.identity_number` | 2 | Choice |  |
+| `engines[1].name.manufacturer_code` | 2047 | Choice |  |
+| `engines[1].name.ecu_instance` | 0 | Choice |  |
+| `engines[1].name.function_instance` | 1 | Choice |  |
+| `engines[1].name.function` | 0 | J1939 |  |
+| `engines[1].name.vehicle_system` | 0 | Choice |  |
+| `engines[1].name.vehicle_system_instance` | 0 | Choice |  |
+| `engines[1].name.industry_group` | 3 | J1939 |  |
+| `engines[1].name.arbitrary_address_capable` | false | Choice |  |
+| `engines[1].drives_pump` | false | Choice | Engine B turns no load. |
+| `address_claiming` | true | Choice | Every engine claims its address at key-on and waits 250 ms before anything else (docs/bus-interface.md, Address claiming). |
+| `pump` | `ls180` | Choice | The crane's pump, 180 cm³ (profiles/loads/ls180.yml). |
+| `elec` | none | Choice | No electrical plant (v0.7's machine power has one). |
+| `switchboard` | none | Choice | No switchboard on the bus. |
+| `crane` | `boom60` | Choice | The crane's plant behind the load port (OC_LOAD_CRANE): its pump is the one above, on engine A. |
+| `step_ms` | 10 ms | Choice | Physics step (explicit Euler). Matches the fastest message period. |
+| `pump_cmd_timeout_ms` | 200 ms | Choice | A stale pump command counts as zero, as a de-energised proportional solenoid would. |
+| `eec1_period_ms` | 10 ms | J1939 | EEC1 rate given for engine speed. |
+| `eflp1_period_ms` | 500 ms | J1939 |  |
+| `et1_period_ms` | 1000 ms | J1939 |  |
+| `operator_period_ms` | 20 ms | Choice | Typical CAN joystick rate. |
+| `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
 <!-- /profile -->
 
 ## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)

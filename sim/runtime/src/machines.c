@@ -36,6 +36,7 @@ static const struct {
     { "twin_conflict_b_wins", &OC_BENCH_TWIN_CONFLICT_B_WINS },
     { "vessel", &OC_BENCH_VESSEL },
     { "power", &OC_BENCH_POWER },
+    { "crane", &OC_BENCH_CRANE },
 };
 
 const OcBenchConfig *oc_bench_machine(const char *name) {
@@ -48,15 +49,16 @@ const OcBenchConfig *oc_bench_machine(const char *name) {
 }
 
 const char *oc_bench_machine_names(void) {
-    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel, power";
+    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel, power, crane";
 }
 
 const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {
     static McParams claiming;
-    if (!cfg->address_claiming) {
+    if (!cfg->address_claiming && (cfg->crane == NULL)) {
         return &MC_DEFAULT_PARAMS;
     }
     claiming = MC_DEFAULT_PARAMS;
-    claiming.address_claiming = true;
+    claiming.address_claiming = cfg->address_claiming;
+    claiming.crane = (cfg->crane != NULL); /* v0.9: the crane's levers, LMB and spools */
     return &claiming;
 }

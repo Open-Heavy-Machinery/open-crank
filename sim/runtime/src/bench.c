@@ -6,9 +6,11 @@
 
 #include <opencrank/runtime/bench.h>
 
+#include <math.h>
 #include <string.h>
 
 #include <opencrank/can_otk.h>
+#include <opencrank/runtime/crane_bus.h>
 #include <opencrank/loads/propeller.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
@@ -48,7 +50,11 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
                 break;
             }
         }
-        oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
+        if (cfg->crane != NULL) {
+            oc_load_init_crane(&b->loads[b->n_loads++], cfg->crane, cfg->pump, pump_engine); /* v0.9: its pump */
+        } else {
+            oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
+        }
     }
     for (size_t i = 0U; i < b->n_engines; i++) {
         if (b->engine[i].propeller != NULL) {
@@ -197,6 +203,24 @@ static OcLoad *elec_load(OcBench *b) {
     return NULL;
 }
 
+/* OC_CRANE_VALVES (v0.9): the spool commands, each 0 if not available. */
+static bool crane_valves_rx(OcBench *b, const J1939Frame *f) {
+    OcCraneValves v;
+    if (!oc_decode_crane_valves(f, &v)) {
+        return false;
+    }
+    for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+        b->crane_spool_pct[i] = v.valid[i] ? (double)v.spool_pct[i] : 0.0;
+    }
+    b->crane_valves_seen = true;
+    b->crane_valves_ms = b->t_ms;
+    return true;
+}
+
+/* The crane's levers and sensors (v0.9), as the bench sends them. */
+static size_t crane_transmit(const OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t n, size_t cap,
+                             const OcBenchTxInfo *direct);
+
 /* A frame from the device under test, as the machine receives it. */
 static void apply_rx(OcBench *b, const J1939Frame *f) {
     /* An engine's order (TSC1, OC_ME_TELEGRAPH) is read by the engines only. */
@@ -216,6 +240,8 @@ static void apply_rx(OcBench *b, const J1939Frame *f) {
         b->pump_cmd_seen = true;
         b->pump_cmd_ms = b->t_ms;
         b->rx_frames++;
+    } else if (b->cfg->crane != NULL && crane_valves_rx(b, f)) {
+        b->rx_frames++; /* the crane's spools (v0.9) */
     } else {
         hear(b, f, NULL); /* J1939-81 from the device under test, or not for the machine */
     }
@@ -347,6 +373,10 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
         n = push(tx, txi, n, cap, &f, &direct);
     }
 
+    if (cfg->crane != NULL) {
+        n = crane_transmit(b, tx, txi, n, cap, &direct);
+    }
+
     /* The vessel's bridge: its lever. */
     if (cfg->vessel != NULL && due(t, cfg->vessel->bridge_period_ms)) {
         const OcMeBridge lever = {
@@ -396,8 +426,16 @@ static void machine_loads(OcBench *b, double load[OC_BENCH_MAX_ENGINES]) {
         const bool cmd_fresh = b->pump_cmd_seen && (uint32_t)(b->t_ms - b->pump_cmd_ms) <= cfg->pump_cmd_timeout_ms;
         b->pump_cmd_applied_pct = cmd_fresh ? b->pump_cmd_pct : 0.0;
     }
+    double spool[CRANE_AXES] = { 0.0, 0.0, 0.0, 0.0 };
+    if (cfg->crane != NULL && b->crane_valves_seen &&
+        (uint32_t)(b->t_ms - b->crane_valves_ms) <= cfg->pump_cmd_timeout_ms) {
+        for (size_t i = 0U; i < (size_t)CRANE_AXES; i++) {
+            spool[i] = b->crane_spool_pct[i] / 100.0;
+        }
+    }
     for (size_t k = 0U; k < b->n_loads; k++) {
         oc_load_pump_command(&b->loads[k], b->pump_cmd_applied_pct);
+        oc_load_crane_spools(&b->loads[k], spool);
         oc_load_step(&b->loads[k], &view, cfg->step_ms, load);
     }
     load[0] = load[0] - b->sig.fault_overrun_torque_nm;
@@ -408,6 +446,40 @@ const HydraulicPumpState *oc_bench_pump(const OcBench *b) {
     for (size_t k = 0U; k < b->n_loads; k++) {
         if (b->loads[k].kind == OC_LOAD_PUMP) {
             return &b->loads[k].u.pump.state;
+        }
+        if (b->loads[k].kind == OC_LOAD_CRANE) {
+            return &b->loads[k].u.crane.state.pump;
+        }
+    }
+    return NULL;
+}
+
+static size_t crane_transmit(const OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t n, size_t cap,
+                             const OcBenchTxInfo *direct) {
+    const OcBenchConfig *cfg = b->cfg;
+    const OcLoadCrane *c = oc_bench_crane(b);
+    J1939Frame f;
+    size_t k = n;
+    if (due(b->t_ms, cfg->operator_period_ms)) {
+        OcCraneLevers lv;
+        for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+            lv.valid[i] = true;
+            lv.lever_pct[i] = (float)b->sig.crane_lever[i];
+        }
+        oc_encode_crane_levers(&lv, OC_ADDR_BENCH, &f);
+        k = push(tx, txi, k, cap, &f, direct);
+    }
+    if (c != NULL && due(b->t_ms, c->params->sensors_period_ms)) {
+        oc_crane_sensors_of(c, &f);
+        k = push(tx, txi, k, cap, &f, direct);
+    }
+    return k;
+}
+
+const OcLoadCrane *oc_bench_crane(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_CRANE) {
+            return &b->loads[k].u.crane;
         }
     }
     return NULL;

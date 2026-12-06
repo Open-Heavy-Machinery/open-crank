@@ -20,6 +20,7 @@ add_library(opencrank_portable STATIC
     j1939/src/oc_msgs.c
     j1939/src/oc_me_msgs.c
     j1939/src/oc_ep_msgs.c
+    j1939/src/oc_crane_msgs.c
     machine_ctrl/src/machine_ctrl.c
     propulsion_ctrl/src/propulsion_ctrl.c
     pms_ctrl/src/pms_ctrl.c

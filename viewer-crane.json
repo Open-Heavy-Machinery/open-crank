@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "time": "t_s",
+  "panels": [
+    {
+      "title": "Engine speed",
+      "unit": "rpm",
+      "columns": [
+        "rpm",
+        "mc_target_rpm",
+        "mc_request_rpm",
+        "engine2.rpm"
+      ]
+    },
+    {
+      "title": "Torque",
+      "unit": "N·m",
+      "columns": [
+        "brake_nm",
+        "load_nm"
+      ]
+    },
+    {
+      "title": "Pump command",
+      "unit": "%",
+      "columns": [
+        "pump_cmd_pct",
+        "pump_disp_pct"
+      ]
+    },
+    {
+      "title": "Crane pump pressure",
+      "unit": "bar",
+      "columns": [
+        "crane.pump_bar"
+      ]
+    },
+    {
+      "title": "Crane pump flow",
+      "unit": "L/min",
+      "columns": [
+        "crane.flow_lpm"
+      ]
+    },
+    {
+      "title": "Slew and luffing",
+      "unit": "°",
+      "columns": [
+        "crane.slew_deg",
+        "crane.luff_deg"
+      ]
+    },
+    {
+      "title": "Boom, rope, radius, hook",
+      "unit": "m",
+      "columns": [
+        "crane.boom_m",
+        "crane.rope_m",
+        "crane.radius_m",
+        "crane.hook_m"
+      ]
+    },
+    {
+      "title": "Load moment",
+      "unit": "% of the chart",
+      "columns": [
+        "crane.lmb_pct"
+      ]
+    },
+    {
+      "title": "Fuel",
+      "unit": "%",
+      "columns": [
+        "fuel_pct",
+        "engine2.fuel_pct"
+      ]
+    },
+    {
+      "title": "Turbo boost",
+      "unit": "fraction",
+      "columns": [
+        "boost_frac"
+      ]
+    }
+  ],
+  "states": [
+    "key_on",
+    "start",
+    "ecu_state",
+    "mc_state",
+    "mc_fault",
+    "engine2.ecu_state"
+  ],
+  "cluster": [
+    {
+      "spn": 190,
+      "label": "Engine speed",
+      "min": 0,
+      "max": 2800,
+      "red_from": 2300
+    },
+    {
+      "spn": 110,
+      "label": "Coolant",
+      "min": 0,
+      "max": 120
+    },
+    {
+      "spn": 100,
+      "label": "Oil pressure",
+      "min": 0,
+      "max": 600
+    }
+  ],
+  "kinematics": {
+    "title": "Crane",
+    "links": [
+      {
+        "kind": "revolute",
+        "axis": "vertical",
+        "column": "crane.slew_deg",
+        "unit": "deg"
+      },
+      {
+        "kind": "revolute",
+        "axis": "horizontal",
+        "column": "crane.luff_deg",
+        "unit": "deg",
+        "offset_m": [
+          -1,
+          3
+        ]
+      },
+      {
+        "kind": "prismatic",
+        "column": "crane.boom_m",
+        "unit": "m",
+        "marker": {
+          "column": "crane.lmb_pct",
+          "from": 90,
+          "label": "load moment %"
+        }
+      },
+      {
+        "kind": "rope",
+        "column": "crane.rope_m",
+        "unit": "m",
+        "falls": "crane.reeving"
+      }
+    ],
+    "check": {
+      "radius": "crane.radius_m",
+      "height": "crane.hook_m"
+    }
+  }
+}

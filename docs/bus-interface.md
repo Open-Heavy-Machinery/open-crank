@@ -24,7 +24,7 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 |---|---|---|---|
 | Engine (simulated engine ECU) | `0x00` | EEC1, ET1, EFL/P1 | Engine #1. Silent while the key is off. |
 | Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1; on the two-engine machines also Request and Address Claimed | Default of the reference controller; the engine accepts TSC1 from any address. |
-| Bench (operator panel, environment) | `0xFC` | OC_OPERATOR | Always on. |
+| Bench (operator panel, environment) | `0xFC` | OC_OPERATOR; on the machine `crane` also OC_CRANE_LEVERS and OC_CRANE_SENSORS (v0.9) | Always on. |
 | Engine B (simulated engine ECU, two-engine machines, v0.5) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Machines `twin` and `mixed` (`--machine`). Runs on its own low-idle governor; the device under test does not command it. |
 
 **Two-engine machines (v0.5).** On `twin`, `mixed`, `twin_conflict_a_wins` and `twin_conflict_b_wins`, both engines claim their addresses with J1939-81 at key-on and send nothing else for 250 ms (see "Address claiming" below). Engine A is at `0x00` and engine B at `0x01`. The reference controller claims `0x27` there too, and follows its engine by NAME. The machine `single`, every scenario's before v0.5, claims nothing: its engine transmits from key-on and the controller commands `0x00`, as before.
@@ -159,6 +159,7 @@ The controller keeps one fault, so its DM1 always has at most one code and is al
   - **its engine is the address of the last Address Claimed carrying its engine's NAME** (`0x30000000FFE00001`, engine A's). Until it has one, or once it loses it (that NAME sends Cannot Claim, or another NAME claims that address), the engine is unbound. EEC1 and DM1 then count from no address. It sends no TSC1 at all, since there is no engine to address, and it commands the pump to 0. In RUN, it goes to FAULT with "engine address lost" (SPN 520199);
   - it answers a Request for Address Claimed to global or to `0x27`;
   - another NAME claiming `0x27`: against a higher one it sends Address Claimed again. A lower one wins: the controller sends Cannot Claim (`0x18EEFFFE`) once and then nothing else: no TSC1, no pump command, no DM1. It stays in FAULT with "own address lost", which no fault reset clears, until it is restarted. The engine then returns to low idle through its 200 ms TSC1 timeout, and the pump command goes stale to 0.
+- **The reference engine ECU claims** when `EcuParams.address_claiming` is on (v0.9; `portable/engine_ecu`, `tests/test_ecu.c`). It is off by default, so `single` and Level 2's v0.4 runs do not change. On, it behaves as the simulated engines above, with power-on as key-on: Address Claimed at its first step, EEC1 only 250 ms later, an answer to every Request for Address Claimed to global or to its address, and in a conflict the lower NAME keeps the address. If it loses, it sends Cannot Claim once, then nothing, and takes no TSC1 until it restarts. Level 2 turns it on for a machine with claiming, such as `crane`, with engine A's address and NAME. On the board this is the firmware `oc-stm32g4-ecu-claim`.
 - **The machine `single` does not claim**, and neither does the controller there (`MC_DEFAULT_PARAMS`, the maintainer's decision of 2026-12-03). The engine of `single` sends no Address Claimed, so a controller that followed it by NAME would never find it. `single`'s traces stay byte for byte as before v0.5. On `vcan` the claiming controller is `open-crank-mc --claim`; on the board it is the firmware `oc-stm32g4-demo-claim`.
 
 > **Sources.** Each value below cites a public source; open-crank has no copy of SAE J1939-81. Where no public source was found, the row says **unverified**: check it against your copy of SAE J1939-81 or the SAE J1939DA digital annex.
@@ -366,6 +367,55 @@ This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an o
 
 **Measured on the board** (v0.7 step 5, 2026-12-05, [measurements](measurements/2026-12-05-power-board/README.md)): with the reference PMS on the NUCLEO-G431KB and every frame of each scenario counted bit by bit, stuff bits included ([`tools/board/busload.py`](../tools/board/busload.py)), `blackout_recovery` puts 666.5 frames/s on the bus, **36.9 % of 250 kbit/s** (37.7 % with the 3-bit intermission). The largest one-second load of any scenario is 37.3 % (38.1 %), in `load_step_sharing`. That is inside the count's 34.1–40.5 %. The mean frame is 138.6 bits, where the count's range is 128–152. A scenario in which a set stops sends fewer frames (`set_lost`, 33.7 % mean).
 
+## The crane's interface (v0.9)
+
+**Not part of J1939.** The machine `crane` is a mobile crane with two engines on one segment: the superstructure's engine A (`0x00`) turns one load-sensing pump for the crane's four movements, and the chassis' engine B (`0x01`) idles on its own governor (both claim their addresses, as on `mixed`). Its device under test is the machine controller, as on `single`: it commands engine A with TSC1 and the pump with OC_PUMP_CMD, and the crane's spools with open-crank's own OC_CRANE_VALVES. The bench sends the operator's levers and the crane's sensors in two more messages of open-crank's own. The levers follow the LTM 1130-5.1's two 4-way master switches (operating instructions BAL 20502-04-02, 4.01). No public source read here gives a crane's lever or spool messages, so the three are open-crank's design. They use J1939's 29-bit framing in the Proprietary B range, broadcast, as `OC_ME_*` and `OC_EP_*` do, and **only the machine `crane` sends them**: every other machine's frames are unchanged. The controller's half of the codec is `portable/j1939` (`opencrank/oc_crane_msgs.h`), the bench's half `sim/runtime/src/crane_bus.c`.
+
+| Node | Address | Sends |
+|---|---|---|
+| Machine controller (device under test) | `0x27` | TSC1 to engine A, OC_PUMP_CMD, OC_CRANE_VALVES, DM1, Request and Address Claimed |
+| Engine A, superstructure (simulated, or the board at Level 2) | `0x00` | EEC1, ET1, EFL/P1, DM1, Address Claimed |
+| Engine B, chassis (simulated) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed |
+| Bench (operator panel, the crane's sensors) | `0xFC` | OC_OPERATOR, OC_CRANE_LEVERS, OC_CRANE_SENSORS |
+
+On `crane` the hoist is read from OC_CRANE_LEVERS. OC_OPERATOR keeps the hand throttle and the fault-reset button; its hoist lever is ignored there. The axes are in the same order in all three messages: **hoist, luff, telescope, slew**. Their signs: positive raises the hook (master switch 1 pulled back), raises the boom (master switch 1 to the left), extends the boom (master switch 2 forward), and slews anticlockwise seen from above. A field of 12 bits is packed least significant bit first, across bytes; a raw value above `0xFAF` reads as not available, as all ones do.
+
+### OC_CRANE_LEVERS, the operator's levers (open-crank, PGN 65360 / `0xFF50`, `0x18FF50FC`, from the bench), every 20 ms
+
+| Byte | Content | Scaling |
+|---|---|---|
+| 0-1 | Hoist lever (master switch 1, Y) | 0.01 %/bit, offset −320 %: `0x7D00` is 0 %, −100 % to 100 % |
+| 2-3 | Luffing lever (master switch 1, X) | as above |
+| 4-5 | Telescoping lever (master switch 2, Y) | as above |
+| 6-7 | Slewing lever (master switch 2, X) | as above |
+
+The scenario sets them with `crane.hoist`, `crane.luff`, `crane.tele` and `crane.slew`. A lever's frame older than the controller's `operator_timeout_ms` (200 ms) counts as all levers at 0.
+
+### OC_CRANE_VALVES, the controller's spool commands (open-crank, PGN 65361 / `0xFF51`, `0x0CFF5127`), every 10 ms
+
+| Bits | Content | Scaling |
+|---|---|---|
+| 0-11 | Hoist spool | 0.05 %/bit, offset −100 %: raw 2000 is 0 %, 4000 is 100 % |
+| 12-23 | Luffing spool | as above |
+| 24-35 | Telescoping spool | as above |
+| 36-47 | Slewing spool | as above |
+| 48-55 (byte 6) | The load moment limiter's utilisation | 0.5 %/bit, 0 to 125 % |
+| 56-57 | The load moment limiter's state | `00` normal, `01` warning (90 % or more), `10` stop (100 % or more), `11` not available |
+
+The controller sends it with each TSC1, from the same address. The crane takes each spool as the fraction of that movement's full-speed flow it asks for; a spool command older than `pump_cmd_timeout_ms` (200 ms) counts as 0, as a de-energised proportional valve would. The pump itself gives no more than its command in OC_PUMP_CMD, and no more than the spools ask for at the engine's speed (load sensing). When the flow it gives is less than the flow the spools ask for, every movement slows by the same factor. The crane's numbers are in [parameters.md](parameters.md) (crane `boom60`, pump `ls180`).
+
+### OC_CRANE_SENSORS, the crane's sensors (open-crank, PGN 65362 / `0xFF52`, `0x18FF52FC`, from the bench), every 20 ms
+
+| Bits | Content | Scaling |
+|---|---|---|
+| 0-15 | Slewing angle, 0 to 360° | 0.01 °/bit |
+| 16-27 | Luffing angle | 0.025 °/bit, offset −5° |
+| 28-39 | Boom length | 0.02 m/bit |
+| 40-51 | Rope paid out | 0.1 m/bit |
+| 52-63 | The luffing cylinder's holding pressure | 0.1 bar/bit, 0 to 401.5 bar |
+
+From these a load moment limiter computes the load on the hook and the radius itself, as LICCON does (BAL 4.02 §1.1): the cylinder's pressure gives the moment about the boom's pivot, and the boom's own moment, from its angle and length, comes off it. The rope is for a view of the hook; the limiter does not need it.
+
 ## How the simulated engine behaves
 
 - **Starting** is the operator's job (scenario signals `key_on`, `start`); the engine ECU cranks, fuels above 100 rpm and hands over to its governor above 500 rpm.
@@ -387,6 +437,7 @@ The reference controller does the following, and the closed-loop tests check it.
 - Report its own state as DM1 once a second: in FAULT, the red stop lamp and which fault.
 - Keep the engine from stalling under the hoist (v0.8, SR-36 and SR-37). While the lever asks for flow it asks for at least 1000 rpm, and the pump command rises at most 50 %/s. When its request exceeds EEC1's speed by more than 120 rpm with the pump commanded, it lowers the pump's limit (to 20 % at 300 %/s; it recovers at 20 %/s once the deficit is below 40 rpm). The limit is also capped by the engine's full-load curve over the pump's torque at relief. The pump command never exceeds the lever. The limit shows on the bus only as OC_PUMP_CMD below the lever in OC_OPERATOR: there is no DTC for it.
 - On a two-engine machine (v0.5): claim `0x27`, find its engine by NAME, and command no engine while it has none (see "Address claiming").
+- On the machine `crane` (v0.9, `--crane`): read OC_CRANE_LEVERS (each lever older than 200 ms counts as 0, and within 1 % of 0 as 0) and OC_CRANE_SENSORS, and send OC_CRANE_VALVES after OC_PUMP_CMD every 10 ms. Its load moment limiter warns from 90 % and, from 100 % or with its sensors lost, cuts hoisting up, luffing down and telescoping out (SR-38, SR-39). While the levers ask for flow it asks for the speed at which the pump gives it, 5 % more for the governor's error under load, from 1000 to 1900 rpm. The flow it commands is the lowest of the flow asked for, the pump's at EEC1's speed under the anti-stall limit, and the ramp; every spool gets its lever times the same share, and OC_PUMP_CMD is that flow over the pump's at EEC1's speed (SR-40, SR-41).
 
 This section describes the reference controller. What any controller must do to pass the acceptance suite, judged only by the frames it sends, is in [acceptance.md](acceptance.md).
 

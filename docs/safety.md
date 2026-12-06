@@ -345,6 +345,42 @@ The pump command (OC_PUMP_CMD) is never above the hoist lever the controller rec
 
 Checked by: criterion LV3 in the four `lever_step_*` scenarios (with 100 ms for a new lever value to reach the controller and come back on the bus); unit test `test_pump_never_above_lever`.
 
+## The crane (v0.9)
+
+On the machine `crane` the controller reads the operator's two levers (OC_CRANE_LEVERS) and the crane's sensors (OC_CRANE_SENSORS) instead of OC_OPERATOR's hoist lever, and sends a spool command per movement (OC_CRANE_VALVES) beside the pump's (OC_PUMP_CMD). Its load moment limiter (LMB) computes the load from the luffing cylinder's pressure, with the boom's own moment taken off, and compares it with the load chart at the boom's length and the hook's radius (LTM 1130-5.1, BAL 4.02 §1.1). The controller's copy of the crane's data and the plant's agree within 1 % of utilisation across the chart (unit test `test_lmb_matches_plant`).
+
+### SR-38: The LMB stops the movements that increase the load moment
+
+At 100 % utilisation or more, the spool commands for hoisting up, luffing down and telescoping out are 0. Hoisting down, luffing up, telescoping in and slewing stay allowed. Sensors older than 200 ms, or a luffing angle, boom length or cylinder pressure "not available", count as 100 %: the LMB state is STOP and the utilisation "not available".
+
+**Why.** BAL 4.01: at 100 % the LMB switches off the movements that increase the load moment, and only those, so the operator can always bring the load back into the chart. A limiter that cannot see the load cannot say that a movement is safe.
+
+Checked by: unit tests `test_lmb_cut` and `test_lost_inputs`.
+
+### SR-39: The LMB warns from 90 %
+
+From 90 % utilisation up to 100 %, the LMB state in OC_CRANE_VALVES is WARNING; below 90 % it is NORMAL. The utilisation itself is in the same frame, every 10 ms.
+
+**Why.** BAL 4.01: the yellow pre-warning at 90 % gives the operator time to slow down before the cut.
+
+Checked by: unit test `test_lmb_cut`.
+
+### SR-40: Several movements do not stall the engine
+
+With two or more movements at once, engine A's speed in EEC1 stays at or above `rpm_min`, 600 rpm, and the controller does not enter FAULT stall. v0.8's anti-stall, ramp and power cap (SR-36) act on the pump as a whole: their limit scales every spool. While the levers ask for flow the speed request is the speed at which the pump gives that flow, 5 % more for the governor's error under load, between `work_rpm` (1000 rpm) and 1900 rpm (speed with flow).
+
+**Why.** As SR-36: the limit is on the pump, which every movement shares. LICCON raises the engine's speed with the levers.
+
+Checked by: unit tests `test_closed_loop` and `test_speed_with_flow`.
+
+### SR-41: Flow sharing: no spool exceeds its lever, all are scaled alike
+
+No spool command exceeds its lever. When the levers ask for more flow than the pump gives at the engine's speed (under the anti-stall limit and the ramp), every spool command is its lever times the same factor, within one bit of OC_CRANE_VALVES (0.05 %), and none goes to 0 while its lever is held, unless SR-38 cuts it.
+
+**Why.** Without sharing, a load-sensing pump that cannot give the flow asked for feeds the movement with the lowest pressure and stops the others (LUDV's purpose). Equal scaling keeps every movement going at its lever's proportion, as the operator expects.
+
+Checked by: unit tests `test_flow_sharing` and `test_closed_loop`.
+
 ## What is not specified yet
 
 - **Stall beyond a lever step:** SR-36 covers a hoist lever step at up to 300 bar. A stall from other causes (an external torque, a faulty engine) is still caught only by FAULT stall (`stall_rpm`, unit test `test_overspeed_and_stall`).

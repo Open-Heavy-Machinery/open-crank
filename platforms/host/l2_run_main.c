@@ -173,15 +173,16 @@ static bool write_jitter(const char *path, const char *scenario, const OcL2Loop 
 static void usage(void) {
     fprintf(stderr, "usage: open-crank-l2-run <scenario.csv> [--machine <name>] [--trace <out.csv>] [--criteria <file>] "
                     "[--verdicts <out.csv>] [--jitter <out.csv>] [--can <iface>] [--quiet]\n"
-                    "  --machine  default single. Level 2 runs one engine, d936la6, with its Level 2 numbers:\n"
-                    "             a machine with more engines, or whose engine has no level2 section, is refused\n"
+                    "  --machine  default single. Level 2 runs engine A, d936la6, with its Level 2 numbers; a\n"
+                    "             second engine runs as Level 1 does (v0.9, e.g. crane). A machine with more\n"
+                    "             engines, or whose engine A has no level2 section, is refused\n"
                     "  --can      the machine controller is another process on this CAN interface (Linux)\n");
 }
 
-/* Level 2 (v0.4) runs one engine on the reference harness: the machine must
- * have exactly one, with Level 2 numbers, and they must be the ones the
- * in-memory Level 2 loop uses. 0 if it may run, else prints why and returns 2. */
-static int level2_machine_ok(const char *name) {
+/* Level 2 runs engine A on the reference harness: it must have Level 2 numbers, and they must be the ones
+ * the in-memory Level 2 loop uses. Since v0.9 a second engine runs beside it as Level 1 runs it (the
+ * harness has one engine). 0 if it may run (its configuration in @p cfg), else prints why and returns 2. */
+static int level2_machine_ok(const char *name, OcL2LoopConfig *cfg, EcuParams *ecu) {
     const OcBenchConfig *m = oc_bench_machine(name);
     if (m == NULL) {
         fprintf(stderr, "open-crank-l2-run: no machine '%s' (known: %s)\n", name, oc_bench_machine_names());
@@ -192,20 +193,19 @@ static int level2_machine_ok(const char *name) {
                 name, m->vessel->plant->name);
         return 2;
     }
-    for (size_t i = 0U; i < m->n_engines; i++) {
-        if (m->engines[i].level2 == NULL) {
-            fprintf(stderr, "open-crank-l2-run: machine '%s': engine %s has no level2 section (SIL only)\n", name,
-                    m->engines[i].plant->name);
-            return 2;
-        }
+    if (m->engines[0].level2 == NULL) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s': engine A, %s, has no level2 section (SIL only)\n", name,
+                m->engines[0].plant->name);
+        return 2;
     }
-    if (m->n_engines != 1U) {
-        fprintf(stderr, "open-crank-l2-run: machine '%s' has %u engines; Level 2 runs one (the harness has one engine)\n",
+    if (m->n_engines > 2U) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s' has %u engines; Level 2 runs engine A and at most one more "
+                        "(the harness has one engine)\n",
                 name, (unsigned)m->n_engines);
         return 2;
     }
-    if (m->engines[0].plant != OC_L2_LOOP_D936LA6.plant || m->engines[0].level2 != OC_L2_LOOP_D936LA6.l2) {
-        fprintf(stderr, "open-crank-l2-run: machine '%s': Level 2's loop is d936la6's\n", name);
+    if (!oc_l2_loop_config_machine(cfg, ecu, m)) {
+        fprintf(stderr, "open-crank-l2-run: machine '%s': Level 2's loop is d936la6's, with a pump\n", name);
         return 2;
     }
     return 0;
@@ -219,9 +219,12 @@ int main(int argc, char **argv) {
     const char *jitter_path = NULL;
     const char *can_if = NULL;
     int quiet = 0;
+    static OcL2LoopConfig cfg;
+    static EcuParams ecu_params;
+    cfg = OC_L2_LOOP_D936LA6;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
-            const int rc = level2_machine_ok(argv[++i]);
+            const int rc = level2_machine_ok(argv[++i], &cfg, &ecu_params);
             if (rc != 0) {
                 return rc;
             }
@@ -277,7 +280,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    oc_l2_loop_init_modes(&g_loop, &OC_L2_LOOP_D936LA6, &g_scenario, false, can_if != NULL);
+    oc_l2_loop_init_modes(&g_loop, &cfg, &g_scenario, false, can_if != NULL);
     oc_l2_loop_keep_errors(&g_loop, g_soi, SOI_KEEP);
 
     OtkOracleTable table;
@@ -342,8 +345,8 @@ int main(int argc, char **argv) {
         if (oc_l2_loop_done(&g_loop)) {
             break;
         }
-        OtkCanFrame tx[4];
-        const size_t n_tx = oc_l2_loop_step(&g_loop, tx, 4U);
+        OtkCanFrame tx[OC_L2_MONITOR];
+        const size_t n_tx = oc_l2_loop_step(&g_loop, tx, OC_L2_MONITOR);
         if (criteria_path != NULL) {
             for (size_t i = 0; i < n_tx; i++) {
                 otk_oracle_frame(&g_oracle, &tx[i], otk_ns_from_ms(g_loop.t_ms));

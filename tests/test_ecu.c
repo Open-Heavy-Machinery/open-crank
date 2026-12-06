@@ -616,6 +616,136 @@ static void test_closed_loop_holds_speed(void) {
     CHECK(worst_after_settle < 7.5); /* +-0.5 % */
 }
 
+/* ---- J1939-81 (v0.9) -------------------------------------------------------- */
+
+/* What one ecu_step() of a claiming ECU sent. */
+typedef struct {
+    size_t n;
+    bool claimed;      /* an Address Claimed for 0x00 */
+    bool cannot;       /* a Cannot Claim */
+    bool eec1;
+    uint64_t name;
+} ClaimStep;
+
+static ClaimStep claim_step(EcuCtx *e, uint32_t now) {
+    const EcuWheelStatus s = status(ECU_SYNC_FULL, 800.0f);
+    J1939Frame out[ECU_STEP_MAX_FRAMES];
+    ClaimStep r;
+    memset(&r, 0, sizeof(r));
+    r.n = ecu_step(e, &s, now, out, ECU_STEP_MAX_FRAMES);
+    for (size_t i = 0u; i < r.n; i++) {
+        uint64_t name;
+        uint8_t src;
+        J1939Eec1 m;
+        if (j1939_decode_address_claimed(&out[i], &name, &src)) {
+            r.name = name;
+            r.claimed = r.claimed || (src == 0x00u);
+            r.cannot = r.cannot || (src == J1939_ADDR_NULL);
+        }
+        r.eec1 = r.eec1 || j1939_decode_eec1(&out[i], &m);
+    }
+    return r;
+}
+
+static const uint64_t ECU_NAME = 0x00A0000000001234ULL;
+
+static void claiming_params(EcuParams *p) {
+    *p = ECU_DEFAULT_PARAMS;
+    p->address_claiming = true;
+    p->name = ECU_NAME;
+}
+
+/* Off by default: no claim, EEC1 at once. */
+static void test_claim_off_by_default(void) {
+    CHECK(!ECU_DEFAULT_PARAMS.address_claiming);
+    EcuCtx e;
+    ecu_init(&e, P);
+    const ClaimStep r = claim_step(&e, 0u);
+    CHECK(r.n == 1u && r.eec1 && !r.claimed);
+    J1939Frame req;
+    j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, 0x27u, J1939_ADDR_GLOBAL, &req);
+    ecu_handle_frame(&e, &req, 5u);
+    const ClaimStep r2 = claim_step(&e, 10u);
+    CHECK(r2.n == 1u && r2.eec1 && !r2.claimed);
+}
+
+/* Address Claimed at the first step, EEC1 only 250 ms after it, an answer to a Request. */
+static void test_claim_and_wait(void) {
+    EcuParams p;
+    claiming_params(&p);
+    EcuCtx e;
+    ecu_init(&e, &p);
+    ClaimStep r = claim_step(&e, 1000u);
+    CHECK(r.n == 1u && r.claimed && r.name == ECU_NAME && !r.eec1);
+    for (uint32_t t = 1010u; t < 1250u; t += 10u) {
+        r = claim_step(&e, t);
+        CHECK(r.n == 0u);
+    }
+    r = claim_step(&e, 1250u);
+    CHECK(r.n == 1u && r.eec1);
+    /* a Request to global, then to 0x00: answered; to another address: not */
+    J1939Frame req;
+    j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, 0x27u, J1939_ADDR_GLOBAL, &req);
+    ecu_handle_frame(&e, &req, 1255u);
+    r = claim_step(&e, 1260u);
+    CHECK(r.n == 2u && r.claimed && r.eec1);
+    j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, 0x27u, 0x00u, &req);
+    ecu_handle_frame(&e, &req, 1265u);
+    r = claim_step(&e, 1270u);
+    CHECK(r.n == 2u && r.claimed);
+    j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, 0x27u, 0x01u, &req);
+    ecu_handle_frame(&e, &req, 1275u);
+    r = claim_step(&e, 1280u);
+    CHECK(r.n == 1u && !r.claimed && r.eec1);
+    /* a TSC1 is still taken */
+    J1939Frame f = tsc1(1u, 1500.0f, 1u, 0x27u);
+    ecu_handle_frame(&e, &f, 1285u);
+    (void)claim_step(&e, 1290u);
+    CHECK_NEAR(e.target_rpm, 1500.0, 1e-3);
+}
+
+/* A conflict for 0x00: the lower NAME keeps it. */
+static void test_claim_conflict(void) {
+    EcuParams p;
+    claiming_params(&p);
+    EcuCtx e;
+    ecu_init(&e, &p);
+    (void)claim_step(&e, 0u);
+    (void)claim_step(&e, 300u);
+    J1939Frame f;
+    /* a higher NAME claims 0x00: it claims again and keeps sending */
+    j1939_encode_address_claimed(ECU_NAME + 1u, 0x00u, &f);
+    ecu_handle_frame(&e, &f, 305u);
+    ClaimStep r = claim_step(&e, 310u);
+    CHECK(r.claimed && r.eec1 && !r.cannot);
+    /* another address, or its own NAME echoed: nothing */
+    j1939_encode_address_claimed(ECU_NAME - 1u, 0x01u, &f);
+    ecu_handle_frame(&e, &f, 315u);
+    j1939_encode_address_claimed(ECU_NAME, 0x00u, &f);
+    ecu_handle_frame(&e, &f, 316u);
+    r = claim_step(&e, 320u);
+    CHECK(r.n == 1u && r.eec1);
+    /* a lower NAME claims 0x00: Cannot Claim, then silence, and no TSC1 taken */
+    j1939_encode_address_claimed(ECU_NAME - 1u, 0x00u, &f);
+    ecu_handle_frame(&e, &f, 325u);
+    r = claim_step(&e, 330u);
+    CHECK(r.n == 1u && r.cannot && !r.eec1 && r.name == ECU_NAME);
+    CHECK(e.address_lost);
+    f = tsc1(1u, 1500.0f, 2u, 0x27u);
+    ecu_handle_frame(&e, &f, 335u);
+    j1939_encode_request(J1939_PGN_ADDRESS_CLAIMED, 0x27u, J1939_ADDR_GLOBAL, &f);
+    ecu_handle_frame(&e, &f, 336u);
+    for (uint32_t t = 340u; t < 1000u; t += 10u) {
+        r = claim_step(&e, t);
+        CHECK(r.n == 0u);
+        CHECK_NEAR(e.target_rpm, 750.0, 1e-3); /* the TSC1 was not for it */
+    }
+    /* a restart claims again */
+    ecu_init(&e, &p);
+    r = claim_step(&e, 2000u);
+    CHECK(r.claimed);
+}
+
 int main(void) {
     RUN_TEST(test_same_geometry_as_the_plant);
     RUN_TEST(test_arm_points);
@@ -637,5 +767,8 @@ int main(void) {
     RUN_TEST(test_overspeed);
     RUN_TEST(test_anti_windup);
     RUN_TEST(test_closed_loop_holds_speed);
+    RUN_TEST(test_claim_off_by_default);
+    RUN_TEST(test_claim_and_wait);
+    RUN_TEST(test_claim_conflict);
     return check_report();
 }

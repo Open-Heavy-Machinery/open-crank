@@ -10,8 +10,11 @@
 #include <string.h>
 
 #include <opencrank/can_otk.h>
+#include <opencrank/oc_crane_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opencrank/plants/d936la6.h>
+#include <opencrank/runtime/crane_bus.h>
+#include <opencrank/runtime/loop.h>
 
 #define ACC_FULL 281474976710656.0 /* 2^48 */
 #define ACC_HALF (UINT64_C(1) << 47)
@@ -27,7 +30,32 @@ const OcL2LoopConfig OC_L2_LOOP_D936LA6 = {
     .hsi_bias = OC_L2_HSI_BIAS_DEFAULT,
     .capture_delay_steps = 30U,
     .pump_cmd_timeout_ms = 200U,
+    .machine = NULL,
 };
+
+/* Engine B's link seed: the Level 1 bench's (bench.c, ENGINE_LINK_SEED[1]). */
+#define ENGINE_B_LINK_SEED 3U
+
+bool oc_l2_loop_config_machine(OcL2LoopConfig *cfg, EcuParams *ecu, const OcBenchConfig *m) {
+    *cfg = OC_L2_LOOP_D936LA6;
+    if ((m == NULL) || (m->n_engines < 1U) || (m->n_engines > 2U) || (m->pump == NULL) ||
+        (m->engines[0].plant != OC_L2_LOOP_D936LA6.plant) || (m->engines[0].level2 != OC_L2_LOOP_D936LA6.l2)) {
+        return false;
+    }
+    if ((m->n_engines == 1U) && (m->crane == NULL) && !m->address_claiming) {
+        return true; /* v0.4's loop */
+    }
+    *ecu = *OC_L2_LOOP_D936LA6.ecu;
+    ecu->source_address = m->engines[0].address;
+    ecu->address_claiming = m->address_claiming;
+    ecu->name = j1939_name_pack(&m->engines[0].name);
+    cfg->pump = m->pump;
+    cfg->mc = oc_loop_mc_params(m);
+    cfg->ecu = ecu;
+    cfg->pump_cmd_timeout_ms = m->pump_cmd_timeout_ms;
+    cfg->machine = m;
+    return true;
+}
 
 static void apply_signal(void *ctx, OtkSignalId signal, double value) {
     oc_signals_set((OcSignals *)ctx, (OcSignalId)signal, value);
@@ -194,6 +222,105 @@ static void monitor(OcL2Loop *l, const J1939Frame *f) {
     }
 }
 
+/* Network management engine B hears (v0.9): another node's Address Claimed or Request. */
+static void hear_b(OcL2Loop *l, const J1939Frame *f) {
+    if (l->has_engine_b) {
+        oc_engine_hear(&l->engine_b, f);
+    }
+}
+
+/* The controller's OC_CRANE_VALVES (v0.9): the crane's spools. True if it was one. */
+static bool crane_valves_rx(OcL2Loop *l, const J1939Frame *f) {
+    OcCraneValves v;
+    bool taken = false;
+    if (l->has_crane && oc_decode_crane_valves(f, &v)) {
+        for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+            l->crane_spool_pct[i] = v.valid[i] ? (double)v.spool_pct[i] : 0.0;
+        }
+        l->crane_valves_seen = true;
+        l->crane_valves_ms = l->t_ms;
+        taken = true;
+    }
+    return taken;
+}
+
+/* A frame the machine puts on the bus (v0.9): to the controller in memory, and returned by the step. */
+static size_t machine_tx(OcL2Loop *l, const J1939Frame *f, OtkCanFrame *ecu_tx, size_t n_tx, size_t cap) {
+    size_t n = n_tx;
+    if (!l->external_mc) {
+        push(&l->to_mc, f);
+    }
+    if (!l->external_ecu) {
+        push(&l->to_ecu, f); /* the ECU in memory hears the network management */
+    }
+    if (n < cap) {
+        oc_frame_to_otk(f, &ecu_tx[n++]);
+    }
+    return n;
+}
+
+/* The crane's levers and sensors (v0.9), as the Level 1 bench sends them. */
+static size_t crane_bench_tx(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t n_tx, size_t cap) {
+    const OcBenchConfig *m = l->cfg->machine;
+    size_t n = n_tx;
+    if (!l->has_crane) {
+        return n;
+    }
+    const OcLoadCrane *c = &l->crane.u.crane;
+    J1939Frame f;
+    if ((m->operator_period_ms != 0U) && ((l->t_ms % m->operator_period_ms) == 0U)) {
+        OcCraneLevers lv;
+        for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+            lv.valid[i] = true;
+            lv.lever_pct[i] = (float)l->sig.crane_lever[i];
+        }
+        oc_encode_crane_levers(&lv, OC_ADDR_BENCH, &f);
+        if (!l->external_mc) {
+            push(&l->to_mc, &f);
+            monitor(l, &f);
+        } else if (n < cap) {
+            oc_frame_to_otk(&f, &ecu_tx[n++]);
+        } else {
+            /* no room */
+        }
+    }
+    if ((c->params->sensors_period_ms != 0U) && ((l->t_ms % c->params->sensors_period_ms) == 0U)) {
+        oc_crane_sensors_of(c, &f);
+        if (!l->external_mc) {
+            push(&l->to_mc, &f);
+            monitor(l, &f);
+        } else if (n < cap) {
+            oc_frame_to_otk(&f, &ecu_tx[n++]);
+        } else {
+            /* no room */
+        }
+    }
+    return n;
+}
+
+/* Engine B (v0.9), as the Level 1 bench runs it, every 10 ms: its control unit, its physics (no load), and
+ * what its link delivers now. */
+static size_t engine_b_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t n_tx, size_t cap) {
+    size_t n = n_tx;
+    if (!l->has_engine_b) {
+        return n;
+    }
+    OcEngine *e = &l->engine_b;
+    otk_link_set_faults(&e->link, &l->sig.engine[1].link);
+    oc_engine_control(e, &l->sig, 10U);
+    oc_engine_physics(e, 0.0, 0.010);
+    oc_engine_transmit(e, &l->sig, l->t_ms, NULL);
+    OtkCanFrame o;
+    OtkLinkInfo info;
+    J1939Frame f;
+    while (otk_link_pop_ex(&e->link, otk_ns_from_ms(l->t_ms), &o, &info)) {
+        if ((info.lost == OTK_LINK_LOST_NONE) && oc_frame_from_otk(&o, &f)) {
+            n = machine_tx(l, &f, ecu_tx, n, cap);
+        }
+    }
+    return n;
+}
+
 static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
     const uint32_t now = l->t_ms;
     size_t n_tx = 0U;
@@ -209,17 +336,19 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
     otk_can_queue_clear(&l->to_ecu);
     EcuWheelStatus ws;
     ecu_wheel_status(&l->wheel, &ws);
-    J1939Frame eec1[1];
-    if (!l->external_ecu && ecu_step(&l->ecu, &ws, now, eec1, 1U) == 1U) {
-        push(&l->to_mc, &eec1[0]);
+    J1939Frame eec1[ECU_STEP_MAX_FRAMES];
+    const size_t n_ecu = l->external_ecu ? 0U : ecu_step(&l->ecu, &ws, now, eec1, ECU_STEP_MAX_FRAMES);
+    for (size_t i = 0U; i < n_ecu; i++) {
+        push(&l->to_mc, &eec1[i]);
         if (n_tx < cap) {
-            oc_frame_to_otk(&eec1[0], &ecu_tx[n_tx++]);
+            oc_frame_to_otk(&eec1[i], &ecu_tx[n_tx++]);
         }
         J1939Eec1 m;
-        if (j1939_decode_eec1(&eec1[0], &m) && m.engine_speed_valid) {
+        if (j1939_decode_eec1(&eec1[i], &m) && m.engine_speed_valid) {
             l->ecu_eec1_rpm = (double)m.engine_speed_rpm;
             l->ecu_eec1_seen = true;
         }
+        hear_b(l, &eec1[i]); /* its claim, for engine B */
     }
     if (!l->external_ecu) {
         ecu_wheel_set_width(&l->wheel, ecu_width_ticks(&l->ecu));
@@ -244,6 +373,7 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
             /* no room: the caller's buffer is smaller than the loop's frames */
         }
     }
+    n_tx = crane_bench_tx(l, ecu_tx, n_tx, cap);
     if (l->external_mc) {
         otk_can_queue_clear(&l->to_mc); /* the controller is another process: it reads the bus itself */
         return n_tx;
@@ -256,15 +386,24 @@ static size_t controllers(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
         }
     }
     otk_can_queue_clear(&l->to_mc);
-    J1939Frame out[4];
-    const size_t n = mc_step(&l->mc, now, out, 4U);
+    J1939Frame out[MC_STEP_MAX_FRAMES];
+    const size_t n = mc_step(&l->mc, now, out, MC_STEP_MAX_FRAMES);
     for (size_t i = 0U; i < n; i++) {
         OcPumpCmd pump;
+        hear_b(l, &out[i]); /* its claim, for engine B */
         if (oc_decode_pump_cmd(&out[i], &pump)) {
             l->pump_cmd_pct = pump.displacement_valid ? (double)pump.displacement_pct : 0.0;
             l->pump_cmd_seen = true;
             l->pump_cmd_ms = now;
             monitor(l, &out[i]);
+        } else if (crane_valves_rx(l, &out[i])) {
+            if (l->external_ecu) {
+                if (n_tx < cap) {
+                    oc_frame_to_otk(&out[i], &ecu_tx[n_tx++]); /* on the bus, for the record */
+                }
+            } else {
+                monitor(l, &out[i]);
+            }
         } else if (l->external_ecu) {
             if (n_tx < cap) {
                 oc_frame_to_otk(&out[i], &ecu_tx[n_tx++]); /* TSC1 and its DM1, onto the bus */
@@ -288,6 +427,17 @@ void oc_l2_loop_init(OcL2Loop *l, const OcL2LoopConfig *cfg, const OcScenario *s
     ecu_init(&l->ecu, cfg->ecu);
     otk_can_queue_init(&l->to_ecu, LOOP_QUEUE);
     otk_can_queue_init(&l->to_mc, LOOP_QUEUE);
+    const OcBenchConfig *m = cfg->machine;
+    if ((m != NULL) && (m->n_engines > 1U)) {
+        l->has_engine_b = true;
+        oc_engine_init_four_stroke(&l->engine_b, &m->engines[1], 1U, m);
+        l->engine_b.link_name = "engine2";
+        otk_link_init(&l->engine_b.link, OTK_CAN_QUEUE_MAX, ENGINE_B_LINK_SEED);
+    }
+    if ((m != NULL) && (m->crane != NULL)) {
+        l->has_crane = true;
+        oc_load_init_crane(&l->crane, m->crane, m->pump, 0U);
+    }
 
     OtkBridgeConfig bc;
     oc_l2_bridge_config(&bc);
@@ -335,7 +485,12 @@ bool oc_l2_loop_capture(OcL2Loop *l, unsigned channel, uint64_t start_tick, uint
 void oc_l2_loop_rx(OcL2Loop *l, const OtkCanFrame *f) {
     J1939Frame j;
     const bool j1939 = oc_frame_from_otk(f, &j);
-    if (l->external_mc) {
+    if (j1939) {
+        hear_b(l, &j); /* the controller's or the board's claim, for engine B */
+    }
+    if (l->external_mc && j1939 && crane_valves_rx(l, &j)) {
+        l->mc_frames++; /* the crane's spools */
+    } else if (l->external_mc) {
         OcPumpCmd pump;
         if (j1939 && j1939_id_source(j.id) == l->cfg->mc->source_address) {
             l->mc_frames++;
@@ -382,9 +537,28 @@ size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
 
     /* The pump answers the controller's last command (stale after 200 ms: 0). */
     const bool fresh = l->pump_cmd_seen && (uint32_t)(l->t_ms - l->pump_cmd_ms) <= cfg->pump_cmd_timeout_ms;
-    const double pump_nm =
-        hydraulic_pump_step(&l->pump, cfg->pump, fresh ? l->pump_cmd_pct : 0.0, l->sig.hoist_load_bar,
-                            l->plant.plant.rpm, dt);
+    double pump_nm = 0.0;
+    if (l->has_crane) { /* v0.9: the crane on engine A, its spools stale after the same timeout */
+        const bool valves_fresh =
+            l->crane_valves_seen && (uint32_t)(l->t_ms - l->crane_valves_ms) <= cfg->pump_cmd_timeout_ms;
+        double spool[CRANE_AXES];
+        for (size_t i = 0U; i < (size_t)CRANE_AXES; i++) {
+            spool[i] = valves_fresh ? l->crane_spool_pct[i] / 100.0 : 0.0;
+        }
+        OcLoadView view;
+        memset(&view, 0, sizeof(view));
+        view.n_engines = 1U;
+        view.sig = &l->sig;
+        view.rpm[0] = l->plant.plant.rpm;
+        double torque[OC_SIG_MAX_ENGINES] = { 0.0, 0.0, 0.0, 0.0 };
+        oc_load_pump_command(&l->crane, fresh ? l->pump_cmd_pct : 0.0);
+        oc_load_crane_spools(&l->crane, spool);
+        oc_load_step(&l->crane, &view, 1U, torque);
+        pump_nm = torque[0];
+    } else {
+        pump_nm = hydraulic_pump_step(&l->pump, cfg->pump, fresh ? l->pump_cmd_pct : 0.0, l->sig.hoist_load_bar,
+                                      l->plant.plant.rpm, dt);
+    }
     l->load_torque_nm = pump_nm - l->sig.fault_overrun_torque_nm;
 
     const uint32_t k = l->plant.step;
@@ -399,7 +573,8 @@ size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap) {
 
     size_t n_tx = 0U;
     if ((l->t_ms % 10U) == 0U) {
-        n_tx = controllers(l, ecu_tx, cap);
+        n_tx = engine_b_step(l, ecu_tx, 0U, cap); /* v0.9; nothing without a machine */
+        n_tx += controllers(l, (n_tx < cap) ? &ecu_tx[n_tx] : ecu_tx, (n_tx < cap) ? cap - n_tx : 0U);
     }
 
     /* Misfires in the last second. */

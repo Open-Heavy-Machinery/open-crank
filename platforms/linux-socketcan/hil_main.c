@@ -27,6 +27,11 @@
  * directly. The controller keeps its own host clock, not synchronised to the
  * plant. A run in which the controller sent nothing has no verdict.
  *
+ * --machine (v0.9): the machine's second engine runs in the loop as Level 1
+ * runs it, its frames on the bus, and on crane the crane's plant on engine A
+ * with its levers and sensors (l2_loop.h). Engine A, on the board, must then
+ * claim its address: the firmware oc-stm32g4-ecu-claim.
+ *
  * The criteria (a <scenario>.accept.csv next to the scenario, or
  * --criteria) are judged by open-tick's oracle on the same Level 2
  * observables as the in-memory loop (l2_accept.h).
@@ -50,6 +55,7 @@
 
 #include <opencrank/l2/l2_accept.h>
 #include <opencrank/l2/l2_loop.h>
+#include <opencrank/runtime/bench.h>
 #include <opentick/fidelity.h>
 #include <opentick/framelog.h>
 #include <opentick/host/hard_loop.h>
@@ -356,14 +362,16 @@ static void usage(void) {
     fprintf(stderr, "usage: open-crank-hil <scenario.csv> --dev <bridge UART> --can <iface> [--criteria <file>] "
                     "[--trace <out.csv>] [--frames <out.csv>] [--verdicts <out.csv>] [--jitter <out.csv>] "
                     "[--budget <out.csv>] [--fidelity <machine.csv> --bridge-fidelity <bridge.csv>] "
-                    "[--bitstream-md5 M] [--commit C] [--external-mc] [--quiet]\n");
+                    "[--bitstream-md5 M] [--commit C] [--external-mc] [--machine <name>] [--quiet]\n"
+                    "  --machine  default single; a machine whose engine A is the d936la6, with at most one more\n"
+                    "             engine, simulated as Level 1 runs it (v0.9, e.g. crane)\n");
 }
 
 int main(int argc, char **argv) {
     const char *scenario_path = NULL, *dev = NULL, *can_if = NULL, *criteria_path = NULL;
     const char *trace_path = NULL, *frames_path = NULL, *verdicts_path = NULL, *jitter_path = NULL;
     const char *budget_path = NULL, *fid_path = NULL, *bridge_fid_path = NULL;
-    const char *md5 = "", *commit = "";
+    const char *md5 = "", *commit = "", *machine = NULL;
     bool quiet = false, external_mc = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -380,6 +388,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--bridge-fidelity")) { slot = &bridge_fid_path; }
         else if (!strcmp(a, "--bitstream-md5")) { slot = &md5; }
         else if (!strcmp(a, "--commit")) { slot = &commit; }
+        else if (!strcmp(a, "--machine")) { slot = &machine; }
         else if (!strcmp(a, "--quiet")) { quiet = true; continue; }
         else if (!strcmp(a, "--external-mc")) { external_mc = true; continue; }
         else if (a[0] != '-' && scenario_path == NULL) { scenario_path = a; continue; }
@@ -431,6 +440,16 @@ int main(int argc, char **argv) {
     }
 
     g_cfg = OC_L2_LOOP_D936LA6;
+    if (machine != NULL) { /* v0.9: engine B and the crane beside the board's engine A */
+        static EcuParams ecu_params;
+        const OcBenchConfig *m = oc_bench_machine(machine);
+        if (m == NULL || m->n_engines > 2U || !oc_l2_loop_config_machine(&g_cfg, &ecu_params, m)) {
+            fprintf(stderr, "open-crank-hil: machine '%s': Level 2 runs a d936la6 with Level 2 numbers as engine A, "
+                            "a pump, and at most one more engine (known: %s)\n",
+                    machine, oc_bench_machine_names());
+            return EXIT_ERROR;
+        }
+    }
     g_cfg.capture_delay_steps = HIL_CAPTURE_DELAY_STEPS;
     g_l2 = *g_cfg.l2; /* the plant judges a window only once its injection can have arrived */
     g_l2.capture_delay_steps = HIL_CAPTURE_DELAY_STEPS;
@@ -499,8 +518,8 @@ int main(int argc, char **argv) {
             break;
         }
         const uint32_t k = g_loop.t_ms; /* the step computed now: the bridge's step k */
-        OtkCanFrame tx[4];
-        const size_t n_tx = oc_l2_loop_step(&g_loop, tx, 4U);
+        OtkCanFrame tx[OC_L2_MONITOR];
+        const size_t n_tx = oc_l2_loop_step(&g_loop, tx, OC_L2_MONITOR);
         for (size_t i = 0; i < n_tx; i++) {
             (void)otk_hard_loop_can_at(&g_hard, &tx[i], k);
         }

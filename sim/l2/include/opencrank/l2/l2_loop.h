@@ -36,6 +36,17 @@
  * the controller internal or external by the ECU internal or external; in
  * memory both stay internal, the deterministic loop.
  *
+ * With a machine (v0.9; oc_l2_loop_config_machine(), OcL2LoopConfig.machine)
+ * the loop also runs what Level 2 needs beside engine A: engine B as the
+ * Level 1 bench runs it (its plant, its ECU and its J1939-81 claim, every
+ * 10 ms on its own link), and on crane the crane's plant on engine A instead
+ * of the hoist pump, with its levers and sensors on the bus every 20 ms and
+ * the controller's OC_CRANE_VALVES as its spools. The ECU and the controller
+ * claim their addresses as the machine says. Engine B's frames, and the
+ * crane's levers and sensors with an external controller, are frames the
+ * step returns; with the controller in memory they also reach it there.
+ * Without a machine the loop is v0.4's, byte for byte.
+ *
  * The bridge's crank output follows its gateware (open-tick rotary.v): tooth i
  * of a revolution begins where the top 32 bits of the accumulator, less
  * crank_offset, reach ceil(i * 2^31 / 60); the cam where they reach cam_start.
@@ -52,6 +63,9 @@
 #include <opencrank/l2/plant_l2.h>
 #include <opencrank/loads/hydraulic_pump.h>
 #include <opencrank/machine_ctrl.h>
+#include <opencrank/runtime/bench.h>
+#include <opencrank/runtime/engine.h>
+#include <opencrank/runtime/load.h>
 #include <opencrank/runtime/scenario.h>
 #include <opencrank/runtime/signals.h>
 #include <opentick/can.h>
@@ -60,8 +74,9 @@
 /** @brief The reference board's HSI against a host clock (F-22 in the project's notes; WIRING-L2.md). */
 #define OC_L2_HSI_BIAS_DEFAULT (-2658e-6)
 
-/** @brief Frames a step can exchange inside the loop: the operator's, and the controller's four. */
-#define OC_L2_MONITOR 8U
+/** @brief Frames a step can exchange inside the loop: the operator's, the crane's levers and sensors, the
+ *         controller's five, and engine B's. */
+#define OC_L2_MONITOR 16U
 
 /** @brief Captures in flight to the plant, at most. */
 #define OC_L2_CAPTURES 64U
@@ -76,10 +91,23 @@ typedef struct {
     double hsi_bias;          /**< the ECU's clock, relative: -2658e-6 runs 0.27 % slow */
     uint32_t capture_delay_steps; /**< DUT-to-plant delay: H + a round trip, 17 by default */
     uint32_t pump_cmd_timeout_ms;
+    const OcBenchConfig *machine; /**< v0.9: engine B and the crane, from this machine; NULL: v0.4's loop */
 } OcL2LoopConfig;
 
 /** @brief d936la6, the hoist pump, the reference controller and ECU, H = 16 plus a round trip. */
 extern const OcL2LoopConfig OC_L2_LOOP_D936LA6;
+
+/**
+ * @brief The loop's configuration for machine @p m (v0.9): OC_L2_LOOP_D936LA6
+ *        with the machine's pump, its controller's parameters
+ *        (oc_loop_mc_params()) and, on a machine with claiming, the ECU
+ *        claiming engine A's address with its NAME (in @p ecu, which must
+ *        outlive the loop). A machine of one engine and no crane gives
+ *        OC_L2_LOOP_D936LA6 itself.
+ * @return false if Level 2 cannot run it: engine A is not the d936la6 with
+ *         its Level 2 numbers, more than two engines, or no pump
+ */
+bool oc_l2_loop_config_machine(OcL2LoopConfig *cfg, EcuParams *ecu, const OcBenchConfig *m);
 
 typedef struct {
     uint64_t start;   /**< bridge ticks from step 0 */
@@ -143,6 +171,15 @@ typedef struct {
     double ecu_eec1_rpm;
     bool ecu_eec1_seen;
 
+    /* With a machine (v0.9): engine B, the crane. */
+    bool has_engine_b;
+    OcEngine engine_b;
+    bool has_crane;
+    OcLoad crane;
+    double crane_spool_pct[OC_CRANE_AXES]; /**< the controller's last OC_CRANE_VALVES */
+    bool crane_valves_seen;
+    uint32_t crane_valves_ms;
+
     /* With an external ECU (a hard run). */
     bool external_ecu;
     /* With an external controller (v0.8): another process on the bus. */
@@ -201,10 +238,11 @@ void oc_l2_loop_keep_errors(OcL2Loop *l, double *buf, size_t cap);
 
 /**
  * @brief One 1 ms step. Returns in @p ecu_tx, at most @p cap, the frames the
- *        loop puts on the bus this step: the ECU's in memory (EEC1); the
- *        controller's in memory with an external ECU (TSC1, its DM1); the
- *        operator panel's with an external controller (OC_OPERATOR). Every
- *        frame is sent on a step that is a multiple of 10 ms.
+ *        loop puts on the bus this step: the ECU's in memory (EEC1, and its
+ *        claim); the controller's in memory with an external ECU (TSC1, its
+ *        DM1, its claim, OC_CRANE_VALVES); the operator panel's and the
+ *        crane's levers and sensors with an external controller; engine B's
+ *        (v0.9). Every frame is sent on a step that is a multiple of 10 ms.
  */
 size_t oc_l2_loop_step(OcL2Loop *l, OtkCanFrame *ecu_tx, size_t cap);
 

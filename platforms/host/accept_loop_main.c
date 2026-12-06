@@ -125,6 +125,8 @@ int main(int argc, char **argv) {
     OcAccept accept;
     OtkOracleTable table;
     const bool power = machine_cfg->switchboard != NULL;
+    const bool crane = machine_cfg->crane != NULL;
+    const bool reads_rx = power || crane; /* the oracle also reads what the DUT receives */
     if (power) {
         uint8_t sets[OC_ACCEPT_MAX_SETS] = { 0U };
         const size_t n_sets = (machine_cfg->n_engines < OC_ACCEPT_MAX_SETS) ? machine_cfg->n_engines : OC_ACCEPT_MAX_SETS;
@@ -133,6 +135,9 @@ int main(int argc, char **argv) {
         }
         oc_accept_init_power(&accept, MC_DEFAULT_PARAMS.source_address, machine_cfg->switchboard->address, sets, n_sets,
                              &table);
+    } else if (crane) { /* v0.9: the crane's own table */
+        oc_accept_init_crane(&accept, MC_DEFAULT_PARAMS.source_address, machine_cfg->engines[0].address, OC_ADDR_BENCH,
+                             machine_cfg->crane, &table);
     } else {
         oc_accept_init_engine(&accept, MC_DEFAULT_PARAMS.source_address, engine, &table);
     }
@@ -160,7 +165,7 @@ int main(int argc, char **argv) {
            oc_bench_name(&g_loop.bench), scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
 
     for (;;) {
-        for (size_t i = 0; power && i < otk_can_queue_count(&g_loop.dut_rx); i++) {
+        for (size_t i = 0; reads_rx && i < otk_can_queue_count(&g_loop.dut_rx); i++) {
             otk_oracle_frame(&g_oracle, otk_can_queue_at(&g_loop.dut_rx, i), otk_ns_from_ms(g_loop.bench.t_ms));
         }
         for (size_t i = 0; i < otk_can_queue_count(&g_loop.to_bench); i++) {

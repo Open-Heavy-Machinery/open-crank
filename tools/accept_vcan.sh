@@ -6,7 +6,8 @@
 # run with --machine <machine>, and the controller with --claim) and of the
 # vessel (v0.6; the controller with --propulsion, the reference propulsion
 # controller) and of power (v0.7; the controller with --pms, the reference
-# power management system), a fresh reference controller (open-crank-mc: a new process is a reset) and
+# power management system) and of crane (v0.9; the controller with --claim
+# --crane), a fresh reference controller (open-crank-mc: a new process is a reset) and
 # open-crank-accept with the matching scenario, paced by the wall clock. The
 # runner grades the controller only by the frames it sends; see
 # docs/acceptance.md.
@@ -51,7 +52,7 @@ trap '[[ -n "${MC:-}" ]] && kill -INT "$MC" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
 # The two-engine machines (v0.5) keep their scenarios in scenarios/<machine>/.
-MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power l2)
+MACHINES=(twin mixed twin_conflict_a_wins twin_conflict_b_wins vessel power crane l2 crane_l2)
 criteria=("$ROOT"/scenarios/*.accept.csv)
 for m in "${MACHINES[@]}"; do
     criteria+=("$ROOT"/scenarios/"$m"/*.accept.csv)
@@ -117,11 +118,16 @@ for crit in "${criteria[@]}"; do
     elif [[ ${machine_args[1]:-} == power ]]; then
         mc_args=(--pms) # power's device under test is the PMS (v0.7)
         limit=200       # its scenarios run up to 140 s of simulated time, in real time here
+    elif [[ ${machine_args[1]:-} == crane ]]; then
+        mc_args=(--claim --crane) # the crane's levers, sensors and spools (v0.9); its scenarios run up to 45 s
     fi
     runner=("$BUILD/open-crank-accept" "$IF" "$scenario" --criteria "$crit" "${machine_args[@]}")
     if [[ ${machine_args[1]:-} == l2 ]]; then
         mc_args=() # Level 2's machine is single: the controller commands 0x00, no claiming
         runner=("$BUILD/open-crank-l2-run" "$scenario" --can "$IF" --criteria "$crit" --quiet)
+    elif [[ ${machine_args[1]:-} == crane_l2 ]]; then
+        mc_args=(--claim --crane) # the crane at Level 2 (v0.9): engine A at Level 2, engine B and the crane beside it
+        runner=("$BUILD/open-crank-l2-run" "$scenario" --machine crane --can "$IF" --criteria "$crit" --quiet)
     fi
     echo "=== $name"
 

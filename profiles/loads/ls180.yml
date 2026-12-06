@@ -1,0 +1,52 @@
+# The crane's hydraulic pump (profiles/schema.yml, v0.9): one load-sensing,
+# open-circuit pump for the hoist, the luffing, the telescoping and the slew. Shown in docs/parameters.md.
+otk-profile: 1
+kind: load
+name: ls180
+description: The crane's load-sensing hydraulic pump, for its four movements (v0.9).
+
+pump:
+  displacement_max_cc_rev:
+    value: 180
+    provenance: Estimate
+    note: >-
+      Computed: the published single-line pull (19,400 lbs, 86.3 kN; Liebherr TD 205.00.US10.2012) at the
+      published 110 m/min (LTM 1130-5.1 operating instructions, BAL 1.03 §8.3) needs 339 L/min at 280 bar;
+      180 cm³ gives 342 L/min at 1900 rpm. The hoist's 140 cm³ would reach 86 m/min. Every other entry
+      is the hoist pump's.
+  gear_ratio:
+    value: 1.0
+    provenance: Choice
+    note: Pump on the crankshaft speed.
+  hm_efficiency:
+    value: 0.90
+    provenance: Inherited
+  standby_pressure_bar:
+    value: 20
+    provenance: Inherited
+  ls_margin_bar:
+    value: 20
+    provenance: Estimate
+    note: Load-sensing margin, typically 15–30 bar.
+  relief_pressure_bar:
+    value: 300
+    provenance: Inherited
+    note: Was `max_pressure_bar`.
+  standby_displacement_frac:
+    value: 0.03
+    provenance: Estimate
+    note: >-
+      A destroked pump still covers leakage. The old model held full displacement at standby
+      (≈50 Nm at idle); this gives ≈1.5 Nm.
+  active_threshold_pct:
+    value: 1
+    provenance: Choice
+    note: Below this command no function is active.
+  displacement_tau_s:
+    value: 0.10
+    provenance: Estimate
+    note: Swash-plate response.
+  pressure_tau_s:
+    value: 0.25
+    provenance: Inherited
+    note: Was the hard-coded pressure ramp.

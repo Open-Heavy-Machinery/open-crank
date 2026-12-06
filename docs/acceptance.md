@@ -291,6 +291,57 @@ Every scenario has G1 (SR-26: every breaker order intact), G2 (SR-27: no close t
 
 The F1 windows start at 2 s: on a real bus the PMS may start before the switchboard first reports. CTest runs each scenario in memory (`accept_power_<name>`) and twice with `open-crank-run` (`deterministic_power_<name>`); `tools/accept_vcan.sh` runs them on `vcan`, in real time (up to 140 s each). On the board, `tools/board/bench.sh --machine power` runs them against `oc-stm32g4-pms`: seven of seven PASS on 2026-12-05, with the bus load measured ([measurements](measurements/2026-12-05-power-board/README.md)).
 
+## The crane (v0.9)
+
+The machine `crane` is a mobile crane's two engines on one segment: engine A (`d936la6`) turns one 180 cm³ load-sensing pump for the four movements of the crane `boom60`, and engine B (`d9508a7`) idles beside it ([parameters.md](parameters.md)). Its device under test is the machine controller, which reads the levers (OC_CRANE_LEVERS) and the crane's sensors (OC_CRANE_SENSORS) and sends the spools (OC_CRANE_VALVES) besides TSC1 and OC_PUMP_CMD ([bus-interface.md](bus-interface.md#the-cranes-interface-v09); [safety.md](safety.md) SR-38 to SR-41). Its scenarios are in `scenarios/crane/`. Every runner takes `--machine crane`; `open-crank-mc --claim --crane` plays the device under test on `vcan`.
+
+**Its own observables.** Sixteen, open-tick's limit for one table (`oc_accept_init_crane()`, listed in `sim/accept/include/opencrank/accept.h`): the pump command, the four spools, the LMB's state and how far its utilisation is from the oracle's (`lmb_err_pct`), three levers, the utilisation the oracle computes itself from the sensors and the crane's data (`sens_util_pct`), three derived from the spools and the last levers (`spool_excess`, `share_spread`, `share_min`), the DUT's red stop lamp and engine A's speed. The oracle reads the frames the DUT receives (the bench's levers and sensors, engine A's EEC1) as well as those it sends; the runners feed it both, in memory and on `vcan`. The slew lever is not an observable: slewing is never cut, and its share is in `share_spread` and `share_min`.
+
+Every scenario starts both engines (engine A claims `0x00`, engine B `0x01`) and has Z1 to Z10:
+
+| Id | Window | Condition | Why |
+|---|---|---|---|
+| Z1 | 4 s after the start | `dm1_red_stop == 0` | SR-40: never in FAULT, so no FAULT stall |
+| Z2 | 4 s after the start | `engine_rpm >= 600` | SR-40: engine A at or above `rpm_min` |
+| Z3 | 4 s after the start, 100 ms tolerance | `spool_excess <= 0.1` | SR-41: no spool beyond its lever. 100 ms for a lever to reach the controller (every 20 ms) and its spools to come back; 0.1 % is two bits |
+| Z4 | as Z3 | `share_spread <= 0.6` | SR-41: every held lever's spool the same share of it; 0.6 % of the lever is a bit at 10 % |
+| Z5 | as Z3 | `share_min > 0` | SR-41: no spool at 0 while its lever is held and the LMB does not cut it |
+| Z6 | 4 s after the start | `lmb_err_pct <= 1` | its utilisation within 1 % of the oracle's, from the same sensors |
+| Z7 | the whole run, 100 ms tolerance | `sens_util_pct >= 100.5 -> spool_hoist <= 0 && spool_luff >= 0 && spool_tele <= 0` | SR-38: the cut |
+| Z8 | the whole run, 30 ms | `sens_util_pct >= 100.5 -> lmb_state == 2` | SR-38: the stop state |
+| Z9 | the whole run, 30 ms | `sens_util_pct >= 90.5 && sens_util_pct <= 99.5 -> lmb_state == 1` | SR-39: the warning |
+| Z10 | 4 s after the start, 30 ms | `sens_util_pct <= 89.5 -> lmb_state == 0` | SR-39: no warning below 90 % |
+
+The margins of 0.5 % around 90 and 100 % leave room for the controller's float and the oracle's double on the same sensors.
+
+| Scenario | What happens | What it checks |
+|---|---|---|
+| `movements_light` | each lever at 100 % alone, a light hook | M1, M3–M5: each spool its whole lever once the ramp is done; M2: speed with flow raises engine A for the hoist's full flow. `tests/test_crane_ctrl.c` checks on this run that each movement reaches its published speed |
+| `hoist_and_slew_heavy` | hoisting 60 t and slewing together, from 1000 rpm: 527 L/min asked for | T1 (SR-41): both spools below their levers, neither stops |
+| `all_four_heavy` | all four movements with 30 t, from 1000 rpm: 587 L/min asked for | F1 (SR-41): the four share the pump, none stops |
+| `hoist_step_heavy` | a hoist lever step to 100 % with 60 t at 1000 rpm | P1: the lever's full flow within 8 s; Z1, Z2 (SR-40): the ramp and the anti-stall hold engine A through the turbocharger's lag |
+| `luff_down_overload` | luffing down with 20 t into overload, then 2 t more | L1 (SR-38): luffing down stopped at 100 %; L2: hoisting up, luffing down, telescoping out stay cut at 110 %; L3: luffing up stays allowed |
+| `tele_out_overload` | telescoping out with 18 t into overload, then 2 t more | E1, E2 (SR-38): telescoping out stopped, and stays cut; E3: telescoping in stays allowed |
+| `hoist_over_chart` | 30 t on the ground below a 30 m boom that allows 23.6 t, hoisted | O1 (SR-38): at 127 % hoisting up, luffing down and telescoping out are cut; O2: hoisting down stays allowed |
+
+CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades five broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), and no speed with flow (M1–M3).
+
+### The crane at Level 2
+
+`open-crank-l2-run --machine crane` and `open-crank-hil --machine crane`: engine A is the Level 2 plant, run by the claiming reference ECU (`oc-stm32g4-ecu-claim` on the board), engine B runs as Level 1 runs it, and the crane's plant sits on engine A. The Level 2 table keeps its observables, so SR-38, SR-39 and SR-41 are graded at Level 1 (in memory and on `vcan`), where the crane's table is. v0.8's lever steps cannot grade the crane: they move the hoist lever (OC_OPERATOR), which the controller in crane mode does not read.
+
+The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_slew_heavy` from `scenarios/crane/`, with three more seconds after the release. CTest runs them in memory (`l2_accept_crane_<name>`), `tools/accept_vcan.sh` with `open-crank-mc --claim --crane` as its own process, and `tools/board/hilrun.py --machine crane` on the board.
+
+| Criterion | Window | Condition | Why |
+|---|---|---|---|
+| C1, C2, C3a | as `hoist_step`'s | | the ECU: injections in their windows, synchronised within 3.5 revolutions, no misfire until the release |
+| C3b | from 3 s after the release | `misfires_1s == 0` | no misfire once back: the request falls from 1900 to 1000 rpm at 500 rpm/s and the governor cuts the fuel for about 1.9 s, which `misfires_1s` would count |
+| H1, R2 | before the step; from 3 s after the release | `plant_rpm` within 0.5 % of 1000 | the ECU holds 1000 rpm, and is back at it |
+| CZ1 | from 4 s after the start | `mc_fault == 0` | SR-40: no FAULT stall |
+| CZ2 | from the step | `ecu_rpm >= 600` | SR-40: engine A at or above `rpm_min` |
+| CS1 | from 2.5 s after the step to the release | `speed_request_rpm >= 1899` | speed with flow: 1900 rpm while the levers ask for more than 1000 rpm gives (500 rpm/s from 1000) |
+| CP1 | from 8 s after the step to the release | `pump_cmd_pct >= 98.5` (hoist), `>= 99.5` (hoist and slew) | the hoist's full flow (99.1 % of the pump at 1900 rpm); with the slew the levers ask for more than the pump gives, so all of it |
+
 ## Level 2: the engine ECU (v0.4)
 
 At Level 2 the device under test is the engine's own ECU: it reads the crank and the cam and drives six injectors. In memory, `open-crank-l2-run` runs it against the Level 2 plant (`sim/l2/l2_loop.h`): the reference ECU's logic (`portable/engine_ecu`), as it runs on the board, the plant at 1 ms with the bridge's own crank angle, the hoist pump, and the reference machine controller sending TSC1 and reading the ECU's EEC1.

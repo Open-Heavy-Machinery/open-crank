@@ -5,7 +5,7 @@
 # NUCLEO-G431KB through its ST-LINK: program, verify, reset. No CubeIDE and no
 # button.
 #
-# Usage: tools/board/flash.sh [demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest] [--no-build]
+# Usage: tools/board/flash.sh [demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-claim|ecu-fixedfuel|demo-hangtest] [--no-build]
 #   demo        the reference controller (default)
 #   demo-claim  the reference controller claiming its address (J1939-81), for
 #               the two-engine machines (bench.sh --machine twin)
@@ -16,6 +16,8 @@
 #   echo        the round-trip echo for tools/can_rtt.py
 #   wirecheck   the Level 2 harness check (tools/board/wirecheck.py)
 #   ecu         the Level 2 reference engine ECU
+#   ecu-claim   the same ECU claiming its address (J1939-81), for the machine
+#               crane (hilrun.py --machine crane; v0.9)
 #   ecu-fixedfuel  test build only: the ECU with its injector width fixed at
 #               20 % fuel (tools/board/ecucheck.py). Program ecu afterwards.
 #   demo-hangtest  test build only: the demo plus an intentional hang on the
@@ -32,7 +34,7 @@ app=demo
 build=1
 for arg in "$@"; do
     case $arg in
-        demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-fixedfuel|demo-hangtest)  app=$arg ;;
+        demo|demo-claim|propulsion|pms|echo|wirecheck|ecu|ecu-claim|ecu-fixedfuel|demo-hangtest)  app=$arg ;;
         --no-build) build=0 ;;
         -h|--help)  sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)          echo "flash.sh: unknown argument '$arg'" >&2; exit 2 ;;

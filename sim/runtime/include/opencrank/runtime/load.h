@@ -17,9 +17,10 @@
  * (D20): the hoist pump (on the engine that drives it, answering the
  * machine controller's command), the fixed-pitch propeller (v0.6), and the
  * electrical plant (v0.7, opencrank/elec.h: every engine of the machine, one
- * generator each). Orders a load takes from the device under test reach it
- * through its own calls (oc_load_pump_command(), oc_load_elec_breaker(),
- * oc_load_elec_shed()),
+ * generator each), and the crane (v0.9, opencrank/crane.h: its four movements
+ * on one pump, on the engine that drives it). Orders a load takes from the
+ * device under test reach it through its own calls (oc_load_pump_command(),
+ * oc_load_elec_breaker(), oc_load_elec_shed(), oc_load_crane_spools()),
  * as an engine's ECU takes TSC1.
  *
  * After v1.0 an external physics engine (MuJoCo first) is meant to enter
@@ -33,6 +34,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <opencrank/crane.h>
 #include <opencrank/elec.h>
 #include <opencrank/loads/hydraulic_pump.h>
 #include <opencrank/loads/propeller.h>
@@ -52,7 +54,8 @@ typedef struct {
 typedef enum {
     OC_LOAD_PUMP = 0,      /**< the hoist pump, sim/loads/src/hydraulic_pump.c */
     OC_LOAD_PROPELLER = 1, /**< a fixed-pitch propeller, sim/loads/src/propeller.c (v0.6) */
-    OC_LOAD_ELEC = 2       /**< the electrical plant, sim/elec/src/elec.c (v0.7) */
+    OC_LOAD_ELEC = 2,      /**< the electrical plant, sim/elec/src/elec.c (v0.7) */
+    OC_LOAD_CRANE = 3      /**< the crane, sim/crane/src/crane.c (v0.9) */
 } OcLoadKind;
 
 typedef struct {
@@ -72,6 +75,15 @@ typedef struct {
     bool shed_signal;                       /**< elec.shed at the last step */
 } OcLoadElec;
 
+typedef struct {
+    const CraneParams *params;
+    const HydraulicPumpParams *pump;
+    CraneState state;
+    double command_pct;          /**< the pump's displacement command it answers this step */
+    double spool[CRANE_AXES];    /**< the spool commands it answers this step, -1 .. 1 */
+    double pose_signal[CRANE_AXES]; /**< crane.pose.* at the last step: the pose is set on a change */
+} OcLoadCrane;
+
 /** @brief One load of a machine. */
 typedef struct {
     OcLoadKind kind;
@@ -80,15 +92,20 @@ typedef struct {
         OcLoadPump pump;
         OcLoadPropeller propeller;
         OcLoadElec elec;
+        OcLoadCrane crane;
     } u;
 } OcLoad;
 
 void oc_load_init_pump(OcLoad *l, const HydraulicPumpParams *p, size_t engine);
 void oc_load_init_propeller(OcLoad *l, const PropellerParams *p, size_t engine);
 void oc_load_init_elec(OcLoad *l, const ElecParams *p);
+void oc_load_init_crane(OcLoad *l, const CraneParams *p, const HydraulicPumpParams *pump, size_t engine);
 
 /** @brief The pump's displacement command for the next step (the bench's, after its timeout). */
 void oc_load_pump_command(OcLoad *l, double command_pct);
+
+/** @brief The crane's spool commands for the next step (the bench's, after its timeout), -1 .. 1 each. */
+void oc_load_crane_spools(OcLoad *l, const double spool[CRANE_AXES]);
 
 /** @brief An order to the switchboard: close or open generator @p i's breaker. */
 void oc_load_elec_breaker(OcLoad *l, size_t i, bool close);
