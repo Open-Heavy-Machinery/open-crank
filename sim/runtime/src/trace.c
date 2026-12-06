@@ -6,6 +6,8 @@
 
 #include <opencrank/runtime/trace.h>
 
+#include <math.h>
+
 const char *oc_ecu_state_name(EngineEcuState s) {
     switch (s) {
     case ECU_STATE_OFF:
@@ -97,6 +99,22 @@ static const OtkTraceColumn ELEC_COLUMNS[] = {
     { "shed", OTK_COL_INT, 0 },
 };
 #define N_ELEC (sizeof(ELEC_COLUMNS) / sizeof(ELEC_COLUMNS[0]))
+
+/* The crane's (v0.9, the machine crane), after every engine's: its pose, the
+ * hook, the pump and the load moment's utilisation (opencrank/crane.h). */
+static const OtkTraceColumn CRANE_COLUMNS[] = {
+    { "crane.slew_deg", OTK_COL_REAL, 3 },
+    { "crane.luff_deg", OTK_COL_REAL, 3 },
+    { "crane.boom_m", OTK_COL_REAL, 3 },
+    { "crane.rope_m", OTK_COL_REAL, 3 },
+    { "crane.reeving", OTK_COL_REAL, 0 },
+    { "crane.radius_m", OTK_COL_REAL, 3 },
+    { "crane.hook_m", OTK_COL_REAL, 3 },
+    { "crane.pump_bar", OTK_COL_REAL, 1 },
+    { "crane.flow_lpm", OTK_COL_REAL, 1 },
+    { "crane.lmb_pct", OTK_COL_REAL, 1 },
+};
+#define N_CRANE (sizeof(CRANE_COLUMNS) / sizeof(CRANE_COLUMNS[0]))
 #define N_GEN 3U
 static const OtkTraceColumn GEN_COLUMNS[ELEC_MAX_GENERATORS][N_GEN] = {
     { { "gen1.kw", OTK_COL_REAL, 1 }, { "gen1.breaker", OTK_COL_TEXT, 0 }, { "gen1.event", OTK_COL_TEXT, 0 } },
@@ -318,7 +336,7 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
         return oc_trace_open(t, fp);
     }
     static OtkTraceColumn all[N_COLUMNS + N_ENGINE2 + ((OC_BENCH_MAX_ENGINES - 2U) * N_ENGINE_N) + N_ELEC +
-                              (ELEC_MAX_GENERATORS * N_GEN) + N_PMS + (PMS_MAX_SETS * N_PMS_SET)];
+                              (ELEC_MAX_GENERATORS * N_GEN) + N_PMS + (PMS_MAX_SETS * N_PMS_SET) + N_CRANE];
     size_t n = 0U;
     for (size_t i = 0U; i < N_COLUMNS; i++) {
         all[n++] = COLUMNS[i];
@@ -340,6 +358,11 @@ bool oc_trace_open_machine(OtkTrace *t, FILE *fp, const OcBenchConfig *cfg) {
             for (size_t i = 0U; i < N_GEN; i++) {
                 all[n++] = GEN_COLUMNS[k][i];
             }
+        }
+    }
+    if (cfg->crane != NULL) {
+        for (size_t i = 0U; i < N_CRANE; i++) {
+            all[n++] = CRANE_COLUMNS[i];
         }
     }
     if (cfg->switchboard != NULL) {
@@ -445,6 +468,25 @@ static void four_stroke_row(OtkTrace *t, const OcBench *b, const McCtx *mc, cons
             otk_trace_text(t, oc_elec_breaker_name(el->breaker[i]));
             otk_trace_text(t, oc_elec_event_name(el->event[i]));
         }
+    }
+    const OcLoadCrane *crane = oc_bench_crane(b);
+    if (crane != NULL) {
+        const CraneParams *cp = crane->params;
+        const CraneState *cs = &crane->state;
+        double slew = fmod(cs->slew_rad * 180.0 / 3.14159265358979323846, 360.0);
+        if (slew < 0.0) {
+            slew += 360.0;
+        }
+        otk_trace_real(t, slew);
+        otk_trace_real(t, cs->luff_rad * 180.0 / 3.14159265358979323846);
+        otk_trace_real(t, cs->boom_m);
+        otk_trace_real(t, cs->rope_m);
+        otk_trace_real(t, cs->reeving);
+        otk_trace_real(t, crane_radius_m(cp, cs->luff_rad, cs->boom_m));
+        otk_trace_real(t, crane_hook_height_m(cp, cs));
+        otk_trace_real(t, cs->pump.pressure_bar);
+        otk_trace_real(t, cs->pump.flow_lpm);
+        otk_trace_real(t, crane_utilisation_pct(cp, cs));
     }
     if (b->cfg->switchboard != NULL) {
         if (pms != NULL) {

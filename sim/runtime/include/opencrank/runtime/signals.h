@@ -78,7 +78,18 @@ typedef enum {
     /* The switchboard's side of the bus (v0.7 step 3): what it sends to the PMS. */
     OC_SIG_FAULT_SWITCHBOARD_TX_LOST,     /**< fault.switchboard_tx_lost: the switchboard stops transmitting, 0/1 */
     OC_SIG_LINK_SWITCHBOARD,              /**< fault.link.switchboard.*: switchboard -> controller */
-    OC_SIG_END = OC_SIG_LINK_SWITCHBOARD + (int)OTK_LINK_SIGNAL_COUNT, /**< end: marks the end of the scenario (value ignored) */
+    /* The crane (v0.9, the machine crane); the other machines ignore them. */
+    OC_SIG_CRANE_HOIST = OC_SIG_LINK_SWITCHBOARD + (int)OTK_LINK_SIGNAL_COUNT, /**< crane.hoist: the hoist lever [%], signed: > 0 raises */
+    OC_SIG_CRANE_LUFF,                    /**< crane.luff: the luffing lever [%], signed: > 0 raises the boom */
+    OC_SIG_CRANE_TELE,                    /**< crane.tele: the telescoping lever [%], signed: > 0 extends */
+    OC_SIG_CRANE_SLEW,                    /**< crane.slew: the slewing lever [%], signed: > 0 anticlockwise */
+    OC_SIG_CRANE_HOOK_T,                  /**< crane.hook_t: the hook's mass with its load [t] */
+    OC_SIG_CRANE_REEVING,                 /**< crane.reeving: the falls of rope; 0 counts as 1 */
+    OC_SIG_CRANE_POSE_ROPE_M,             /**< crane.pose.rope_m: sets the rope paid out [m] on a change */
+    OC_SIG_CRANE_POSE_LUFF_DEG,           /**< crane.pose.luff_deg: sets the luffing angle [°] on a change */
+    OC_SIG_CRANE_POSE_BOOM_M,             /**< crane.pose.boom_m: sets the boom's length [m] on a change */
+    OC_SIG_CRANE_POSE_SLEW_DEG,           /**< crane.pose.slew_deg: sets the slewing angle [°] on a change */
+    OC_SIG_END,                           /**< end: marks the end of the scenario (value ignored) */
     OC_SIG_COUNT
 } OcSignalId;
 
@@ -127,6 +138,11 @@ typedef struct {
     OtkLinkFaults link_switchboard;      /**< fault.link.switchboard.*: what the switchboard sends to the controller */
 
     bool test_mc_address_claim;  /**< test.mc_address_claim */
+    /* The crane (v0.9), in the order of CraneAxis (opencrank/crane.h): hoist, luff, tele, slew. */
+    double crane_lever[4];       /**< crane.hoist … crane.slew [%] */
+    double crane_hook_t;
+    double crane_reeving;
+    double crane_pose[4];        /**< crane.pose.rope_m, luff_deg, boom_m, slew_deg */
 
     /* The machine vessel (v0.6). */
     double lever_rpm;

@@ -20,6 +20,7 @@ add_library(opencrank_sim STATIC
     engine_ecu/src/j1939_diag_tx.c
     engine_ecs/src/engine_ecs.c
     elec/src/elec.c
+    crane/src/crane.c
     runtime/src/bench.c
     runtime/src/load.c
     runtime/src/switchboard.c
@@ -39,6 +40,7 @@ target_include_directories(opencrank_sim PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/plants/s50me/include
     ${CMAKE_CURRENT_SOURCE_DIR}/loads/include
     ${CMAKE_CURRENT_SOURCE_DIR}/elec/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/crane/include
     ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecu/include
     ${CMAKE_CURRENT_SOURCE_DIR}/engine_ecs/include
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/include
@@ -60,6 +62,8 @@ set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/loads/hoist.yml
     ${PROJECT_SOURCE_DIR}/profiles/loads/fpp.yml
     ${PROJECT_SOURCE_DIR}/profiles/loads/msb.yml
+    ${PROJECT_SOURCE_DIR}/profiles/loads/ls180.yml
+    ${PROJECT_SOURCE_DIR}/profiles/cranes/boom60.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/single.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/mixed.yml
@@ -67,6 +71,7 @@ set(OC_PROFILES
     ${PROJECT_SOURCE_DIR}/profiles/machines/twin_conflict_b_wins.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/vessel.yml
     ${PROJECT_SOURCE_DIR}/profiles/machines/power.yml
+    ${PROJECT_SOURCE_DIR}/profiles/machines/crane.yml
 )
 otk_profile_c(TARGET opencrank_sim SCHEMA ${OC_PROFILE_SCHEMA} PROFILES ${OC_PROFILES}
               OUT ${CMAKE_CURRENT_BINARY_DIR}/profiles/oc_profiles)

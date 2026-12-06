@@ -48,7 +48,11 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
                 break;
             }
         }
-        oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
+        if (cfg->crane != NULL) {
+            oc_load_init_crane(&b->loads[b->n_loads++], cfg->crane, cfg->pump, pump_engine); /* v0.9: its pump */
+        } else {
+            oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
+        }
     }
     for (size_t i = 0U; i < b->n_engines; i++) {
         if (b->engine[i].propeller != NULL) {
@@ -408,6 +412,18 @@ const HydraulicPumpState *oc_bench_pump(const OcBench *b) {
     for (size_t k = 0U; k < b->n_loads; k++) {
         if (b->loads[k].kind == OC_LOAD_PUMP) {
             return &b->loads[k].u.pump.state;
+        }
+        if (b->loads[k].kind == OC_LOAD_CRANE) {
+            return &b->loads[k].u.crane.state.pump;
+        }
+    }
+    return NULL;
+}
+
+const OcLoadCrane *oc_bench_crane(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_CRANE) {
+            return &b->loads[k].u.crane;
         }
     }
     return NULL;

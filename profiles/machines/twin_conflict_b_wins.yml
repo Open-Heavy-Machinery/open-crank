@@ -51,6 +51,10 @@ bench:
     value: null
     provenance: Choice
     note: No switchboard on the bus.
+  crane:
+    value: null
+    provenance: Choice
+    note: No crane (v0.9's machine crane has one).
   step_ms:
     value: 10
     provenance: Choice

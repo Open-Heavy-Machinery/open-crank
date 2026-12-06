@@ -57,6 +57,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <opencrank/crane.h>
 #include <opencrank/j1939.h>
 #include <opencrank/loads/hydraulic_pump.h>
 #include <opencrank/runtime/engine.h>
@@ -109,6 +110,7 @@ typedef struct OcBenchConfig {
     const HydraulicPumpParams *pump; /**< NULL: no hoist pump (vessel, power) */
     const ElecParams *elec;          /**< the electrical plant (v0.7): one generator per engine; NULL otherwise */
     const OcSwitchboardBus *switchboard; /**< the switchboard on the bus (v0.7 step 3), with elec; NULL: not on the bus */
+    const CraneParams *crane;        /**< the crane's plant (v0.9), on the pump's engine with `pump` as its pump; NULL otherwise */
     uint32_t step_ms;               /**< physics step */
     uint32_t pump_cmd_timeout_ms;   /**< a stale pump command counts as zero (solenoid de-energised) */
     uint32_t eec1_period_ms;
@@ -230,6 +232,9 @@ OcEngineKind oc_bench_machine_kind(const OcBenchConfig *cfg);
 
 /** @brief The hoist pump's state, or NULL if the machine has no pump. */
 const HydraulicPumpState *oc_bench_pump(const OcBench *b);
+
+/** @brief The crane (v0.9) behind the load port, or NULL if the machine has none. */
+const OcLoadCrane *oc_bench_crane(const OcBench *b);
 
 /** @brief The electrical plant's state (v0.7), or NULL if the machine has none. */
 const ElecState *oc_bench_elec(const OcBench *b);

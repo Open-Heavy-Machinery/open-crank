@@ -23,6 +23,7 @@ set(OC_TESTS
     test_two_engines
     test_four_engines
     test_elec
+    test_crane
     test_switchboard
     test_vessel
     test_scenario

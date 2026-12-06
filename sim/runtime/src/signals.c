@@ -62,6 +62,16 @@ static const char *const NAMES[OC_SIG_END] = {
     [OC_SIG_ELEC_GEN4_CLOSE] = "elec.gen4.close",
     [OC_SIG_FAULT_SWITCHBOARD_TX_LOST] = "fault.switchboard_tx_lost",
     [OC_SIG_LINK_SWITCHBOARD] = OTK_LINK_SIGNAL_NAMES("switchboard"),
+    [OC_SIG_CRANE_HOIST] = "crane.hoist",
+    [OC_SIG_CRANE_LUFF] = "crane.luff",
+    [OC_SIG_CRANE_TELE] = "crane.tele",
+    [OC_SIG_CRANE_SLEW] = "crane.slew",
+    [OC_SIG_CRANE_HOOK_T] = "crane.hook_t",
+    [OC_SIG_CRANE_REEVING] = "crane.reeving",
+    [OC_SIG_CRANE_POSE_ROPE_M] = "crane.pose.rope_m",
+    [OC_SIG_CRANE_POSE_LUFF_DEG] = "crane.pose.luff_deg",
+    [OC_SIG_CRANE_POSE_BOOM_M] = "crane.pose.boom_m",
+    [OC_SIG_CRANE_POSE_SLEW_DEG] = "crane.pose.slew_deg",
 };
 
 /* Engines B to D: the first of each one's link signals and of its five own
@@ -229,6 +239,24 @@ void oc_signals_set(OcSignals *s, OcSignalId id, double value) {
     case OC_SIG_ELEC_GEN3_CLOSE:
     case OC_SIG_ELEC_GEN4_CLOSE:
         s->elec_close[(int)id - (int)OC_SIG_ELEC_GEN1_CLOSE] = on;
+        break;
+    case OC_SIG_CRANE_HOIST:
+    case OC_SIG_CRANE_LUFF:
+    case OC_SIG_CRANE_TELE:
+    case OC_SIG_CRANE_SLEW:
+        s->crane_lever[(int)id - (int)OC_SIG_CRANE_HOIST] = value;
+        break;
+    case OC_SIG_CRANE_HOOK_T:
+        s->crane_hook_t = value;
+        break;
+    case OC_SIG_CRANE_REEVING:
+        s->crane_reeving = value;
+        break;
+    case OC_SIG_CRANE_POSE_ROPE_M:
+    case OC_SIG_CRANE_POSE_LUFF_DEG:
+    case OC_SIG_CRANE_POSE_BOOM_M:
+    case OC_SIG_CRANE_POSE_SLEW_DEG:
+        s->crane_pose[(int)id - (int)OC_SIG_CRANE_POSE_ROPE_M] = value;
         break;
     case OC_SIG_FAULT_SWITCHBOARD_TX_LOST:
         s->fault_switchboard_tx_lost = on;

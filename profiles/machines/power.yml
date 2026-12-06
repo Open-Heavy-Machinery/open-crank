@@ -83,6 +83,10 @@ bench:
     value: msb
     provenance: Choice
     note: "The switchboard on the bus: it takes the PMS's OC_EP_BREAKER and sends OC_EP_STATUS and OC_EP_GEN (docs/bus-interface.md)."
+  crane:
+    value: null
+    provenance: Choice
+    note: No crane (v0.9's machine crane has one).
   step_ms:
     value: 10
     provenance: Choice
