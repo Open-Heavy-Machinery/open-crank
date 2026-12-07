@@ -45,6 +45,50 @@ jobs:
           name: hoist-step-trace
           path: hoist_step_trace.csv
 
+  crane_mj:
+    # v1.1: the machine crane_mj against MuJoCo's crane, open-crane's ohm_cosim.py, pinned by its full
+    # commit, with MuJoCo 3.17.0 from open-crane's own installer (pinned by SHA-256, no sudo). Its
+    # scenarios' acceptance, two runs byte for byte, and the reference within tolerance.csv (criterion 3).
+    name: crane_mj with MuJoCo's crane (open-crane, pinned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPEN_CRANE_COMMIT: 69b5c8c99a29f3c4e92ef167c8b3399b244101cc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: Open-Heavy-Machinery/open-crane
+          ref: ${{ env.OPEN_CRANE_COMMIT }}
+          path: open-crane
+      - name: The profile compiler's Python (open-tick tools/profile/install.sh)
+        run: external/open-tick/tools/profile/install.sh
+      - name: open-crane's Python, MuJoCo 3.17.0 (open-crane tools/install.sh)
+        run: |
+          PY=$(open-crane/tools/install.sh)
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          "$PY" -c "import mujoco; assert mujoco.__version__ == '3.17.0', mujoco.__version__; print('mujoco', mujoco.__version__)"
+      - name: Configure and build (Release, as the reference)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOC_WERROR=ON \
+            -DOC_CRANE_MJ_PEER="$PY $PWD/open-crane/ohm_cosim.py --state-port 0"
+          cmake --build build -j
+      - name: crane_mj's scenarios with MuJoCo's crane (accept, deterministic, reference)
+        run: ctest --test-dir build -L crane_mj --output-on-failure -j "$(nproc)"
+      - name: Against the reference, every scenario (identical or within tolerance, recorded)
+        if: always()
+        run: ctest --test-dir build -R '^reference_crane_mj_' -V | grep -A12 'compare_reference ' | grep -v 'Test command'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crane-mj-runs
+          path: |
+            build/tests/crane_mj_*.trace.csv
+            build/tests/crane_mj_*.verdicts.csv
+          if-no-files-found: ignore
+
   readme:
     name: README instructions, verbatim
     runs-on: ubuntu-latest
