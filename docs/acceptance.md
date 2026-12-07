@@ -344,6 +344,38 @@ The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_sl
 | CR1 | from the release | `ecu_rpm <= 2200` | SR-42 (v1.0, F-102): engine A's EEC1 at or below 2200 rpm after releasing 60 t from 1900 rpm. v0.9 reached 2277–2280 rpm in memory and 2241–2247 rpm on the board |
 | CR2 | from 1.1 s after the release | `pump_cmd_pct <= 0.05` | SR-42: the pump at 0 within the ease-down plus 100 ms (the spools are graded at Level 1) |
 
+## The crane with MuJoCo (v1.1)
+
+The machine `crane_mj` is `crane` with its joints owned by a peer: open-crane's MuJoCo crane (`ohm_cosim.py`, open-crane v0.2), a model shaped as `boom60`, in lockstep over open-tick v0.6's link ([ARCHITECTURE §4.6](../ARCHITECTURE.md)). The controller, its calibration and the observables are `crane`'s.
+
+```bash
+PY=$(<open-crane>/tools/install.sh)          # MuJoCo 3.17.0, pinned by SHA-256, no sudo
+open-crank-accept-loop --machine crane_mj scenarios/crane_mj/movements_light.csv \
+    --peer "$PY <open-crane>/ohm_cosim.py --state-port 0"
+cmake -S . -B build -DOC_CRANE_MJ_PEER="$PY <open-crane>/ohm_cosim.py --state-port 0"   # ctest -L crane_mj
+```
+
+`--peer` is a command (`sh -c`); every runner takes it (`open-crank-run`, `-sil`, `-accept`, `-accept-loop`), `crane_mj` needs it and every other machine refuses it. CI's job `crane_mj` runs open-crane at a pinned commit.
+
+**The scenarios** (`scenarios/crane_mj/`) are `scenarios/crane/`'s seven with the same bodies and Z1 to Z10, written and committed before the code, and one more:
+
+| Scenario | What happens | What it checks |
+|---|---|---|
+| `slew_stop_sway` | 15 t on 4 falls, luff 60°, boom 30 m, 20 m of hang; slewing at 100 % from 6 to 14 s, then stopped | S1 (SR-41): the slew's spool its lever while held. The swing after the stop, which no controller reads, is in the trace (`crane.hook_dy_m`, up to 3.05 m in the reference) |
+
+Two criteria of `crane/` assumed what only the kinematic crane does. They were rewritten in `crane_mj/` after the first run with MuJoCo, by the maintainer's decision of 2026-12-07; `crane/` keeps its own:
+
+| Criterion | `crane/` | `crane_mj/` | Why |
+|---|---|---|---|
+| `hoist_over_chart` O1 | with the load off the ground at 127 %, hoisting up, luffing down and telescoping out cut | while hoisting, `sens_util_pct < 102`: the hoist is cut before the load leaves the ground | MuJoCo's rope starts slack, the 30 t stay on the ground while it tightens, and the LMB stops the hoist at 100 % (the reference peaks at 103.2 %, the hook never leaves the ground). The kinematic crane lifted at once. Z7 still checks the cut at 100 % |
+| `luff_down_overload` L1 | luffing down stopped by the LMB before 54° | `lmb_state == 2 -> spool_luff == 0`: luffing down cut whenever the LMB reads stop | The hook trails the head while the boom luffs down, so the cylinder reads about 2 % under the load; the LMB stops the boom at 53.3° (the cut between 17.1 and 17.2 s; at rest 53.25° at 17.39 s). Stopping the boom raises the cylinder's pressure: the sensors' utilisation peaks at 117 to 118 %, the hook's load at 113 %. As the swing comes back under 100 %, luffing down is allowed again |
+
+The 2 % that a swinging load hides from a limiter that reads the luffing cylinder, and the 117 % after the stop, are findings for SR-38, recorded here and in the v1.1 pull request; the controller is not changed in v1.1.
+
+**Determinism** (v1.1 criterion 3). CTest runs each scenario twice with `open-crank-run` and compares the traces and frame logs byte for byte (`deterministic_crane_mj_<name>`), and compares run a with the reference in `scenarios/crane_mj/reference/` (`reference_crane_mj_<name>`, `tools/cosim/compare_reference.py`): the same verdicts, and every column within `reference/tolerance.csv`, written before any run was measured (two bits of a bus signal the controller reads; about 1 % of their range for the forces and the sway). Whether a run on another machine is identical byte for byte is recorded, not required: [reference/README.md](../scenarios/crane_mj/reference/README.md).
+
+**A peer that is missing, slow or gone** (v1.1 criterion 5) fails the run with a named error and exit 6 (`co-simulation peer_exited`, or `co-simulation timeout` 500 ms after a peer's last answer, open-tick's step timeout), and `open-crank-accept-loop` gives no verdict (exit 2). `tests/crane_mj_link.sh` checks each case with `tools/cosim/crane_kinematic_peer.py`, a kinematic peer of the standard library that also runs the link's tests without MuJoCo; it is not the crane of these scenarios.
+
 ## Level 2: the engine ECU (v0.4)
 
 At Level 2 the device under test is the engine's own ECU: it reads the crank and the cam and drives six injectors. In memory, `open-crank-l2-run` runs it against the Level 2 plant (`sim/l2/l2_loop.h`): the reference ECU's logic (`portable/engine_ecu`), as it runs on the board, the plant at 1 ms with the bridge's own crank angle, the hoist pump, and the reference machine controller sending TSC1 and reading the ECU's EEC1.

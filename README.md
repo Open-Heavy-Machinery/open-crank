@@ -149,6 +149,16 @@ ctest --test-dir build --output-on-failure
 ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv --frames overspeed.frames.csv
 ```
 
+The machine `crane_mj` (v1.1) is `crane` with its mechanics computed by [open-crane](https://github.com/Open-Heavy-Machinery/open-crane)'s MuJoCo crane, in lockstep with the bench; `--peer` gives the command that starts it, from an open-crane checkout and its installer ([docs/acceptance.md](docs/acceptance.md#the-crane-with-mujoco-v11)):
+
+```sh
+PY=$(../open-crane/tools/install.sh)   # MuJoCo 3.17.0, pinned, in ~/.cache/open-crane, no sudo
+./build/open-crank-run --machine crane_mj scenarios/crane_mj/slew_stop_sway.csv \
+    --peer "$PY ../open-crane/ohm_cosim.py" --trace sway.csv   # the hook's sway is in crane.hook_dx_m, crane.hook_dy_m
+```
+
+`"$PY" ../open-crane/ohm_view.py --state udp`, started first, draws the MuJoCo crane while it runs.
+
 With `--frames`, the same run also writes every frame of the in-memory bus, in open-tick's frame log format ([docs/acceptance.md](docs/acceptance.md#frame-logs---frames)): the trace and the frames come from one run, so they line up step by step. The frames are those `open-crank-accept-loop` writes for the same scenario; only the header's `source` differs (`ctest`: `run_frames_same_as_accept_loop`).
 
 The trace is a CSV with one row per 10 ms step: speed, fuel, torques, ECU state, pump, controller state. To look at one, or to lay a board's trace over the simulator's, open it in [open-rig](https://github.com/Open-Heavy-Machinery/open-rig) with [`viewer.json`](viewer.json), which says which columns go in which panel, and which gauges a cluster shows, by SPN (`cluster`; open-rig v0.4). For the machine `crane`, [`viewer-crane.json`](viewer-crane.json) also describes the crane as a chain of joints from its trace columns (`kinematics`), which open-rig draws from the side and from above. The scenarios in `scenarios/` are the same files the closed-loop tests use; see [ARCHITECTURE.md](ARCHITECTURE.md#46-runtime-simruntime) for the signals you can set.

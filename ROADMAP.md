@@ -595,7 +595,7 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 ## v1.1: The external load, MuJoCo's crane behind the load port *(planned)*
 
-**Status: designed on 2026-12-07, not started.** Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md), v0.2). It pulls open-tick v0.6, a lockstep co-simulation link.
+**Status: built, in review ([#93](https://github.com/Open-Heavy-Machinery/open-crank/pull/93), with open-crane [#6](https://github.com/Open-Heavy-Machinery/open-crane/pull/6)); designed on 2026-12-07.** Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md), v0.2). It pulls open-tick v0.6, a lockstep co-simulation link.
 
 **Goal.** A crane whose mechanics a physics engine not written by this project computes, in lockstep with the bench, while the controller and its calibration stay exactly as in `v1.0.0`.
 
@@ -612,12 +612,12 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 **Exit criteria**
 
-- [ ] 1. Every earlier machine's traces and frame logs are byte-identical to `v1.0.0`'s, `crane` after the hydraulic split included.
-- [ ] 2. `crane_mj` with open-crane's peer: the scenarios in `scenarios/crane_mj/` pass their accept files, written before building. Any criterion of `scenarios/crane/` changed or dropped there is listed with its reason.
-- [ ] 3. Two runs byte-identical on one runner; against the reference trace, the same verdicts and the columns within tolerance on CI's runners.
-- [ ] 4. `portable/` unchanged; `tools/check_api.py` passes against `api/v1.0.0.txt`.
-- [ ] 5. A missing or slow peer fails the run cleanly (a test).
-- [ ] 6. Docs: ARCHITECTURE §4.6's five points on what the port does not give an external engine, answered one by one; `docs/parameters.md`; `docs/bus-interface.md` unchanged.
+- [x] 1. Every earlier machine's traces and frame logs are byte-identical to `v1.0.0`'s, `crane` after the hydraulic split included. *61 runs of every machine compared byte for byte with `v1.0.0`'s build after each commit, 0 differences; CI's "traces unchanged versus the base branch" ([run 47844115857](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47844115857)).*
+- [x] 2. `crane_mj` with open-crane's peer: the scenarios in `scenarios/crane_mj/` pass their accept files, written before building. Any criterion of `scenarios/crane/` changed or dropped there is listed with its reason. *Eight scenarios, 101 of 101 criteria with open-crane's `ohm_cosim.py` ([run 47844115857](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47844115857), job `crane_mj`). `hoist_over_chart` O1 and `luff_down_overload` L1 were rewritten after the first run with MuJoCo, by the maintainer's decision; the reasons and the measured figures are in [docs/acceptance.md](docs/acceptance.md#the-crane-with-mujoco-v11).*
+- [x] 3. Two runs byte-identical on one runner; against the reference trace, the same verdicts and the columns within tolerance on CI's runners. *`deterministic_crane_mj_*` (traces and frame logs) and `reference_crane_mj_*`: on CI's Ubuntu 24.04 every trace is identical byte for byte to the reference recorded on the maintainer's Ubuntu 22.04, the same verdicts ([run 47844115857](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47844115857)).*
+- [x] 4. `portable/` unchanged; `tools/check_api.py` passes against `api/v1.0.0.txt`. *507 entries, 0 removed, 0 changed, 0 added. The release changes `version.h` to 1.1.0, its only line in `portable/`, as the API check requires of a release (the maintainer's decision of 2026-12-07).*
+- [x] 5. A missing or slow peer fails the run cleanly (a test). *`tests/crane_mj_link.sh` (ctest `crane_mj_link`), with a kinematic peer of the standard library: no peer, a missing peer, one that stops answering (named timeout after 500 ms), one that exits; exit 6 and no verdict from the acceptance runner.*
+- [x] 6. Docs: ARCHITECTURE §4.6's five points on what the port does not give an external engine, answered one by one; `docs/parameters.md`; `docs/bus-interface.md` unchanged. *ARCHITECTURE §4.6, "What an external physics engine needed from the port, and what v1.1 gave it"; `docs/parameters.md`, "Machine `crane_mj`" (the hold factor an Estimate); `docs/acceptance.md`, "The crane with MuJoCo".*
 
 **Order.** open-tick v0.6, then this milestone (the hydraulic split first, byte-identical, then the external kind), then open-crane v0.2. Cut 2, the Level 1 board on `can0` against MuJoCo in real time, is open-crane v0.3.
 
