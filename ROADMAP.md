@@ -21,7 +21,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
-| **v1.1** | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) *(planned)* | 1 |
+| **v1.1** (done, `v1.1.0`) | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view, then the physics in v1.1), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
@@ -593,9 +593,17 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 ---
 
-## v1.1: The external load, MuJoCo's crane behind the load port *(planned)*
+## v1.1: The external load, MuJoCo's crane behind the load port
 
-**Status: built, in review ([#93](https://github.com/Open-Heavy-Machinery/open-crank/pull/93), with open-crane [#6](https://github.com/Open-Heavy-Machinery/open-crane/pull/6)); designed on 2026-12-07.** Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md), v0.2). It pulls open-tick v0.6, a lockstep co-simulation link.
+**Status:** done, released as `v1.1.0` (2026-12-08), on open-tick v0.6.0, with open-crane v0.2's peer: [#93](https://github.com/Open-Heavy-Machinery/open-crank/pull/93), with open-crane [#6](https://github.com/Open-Heavy-Machinery/open-crane/pull/6); designed on 2026-12-07. All six exit criteria are met.
+- **Stated limits and deviations from the specification:**
+  - `hoist_over_chart` O1 and `luff_down_overload` L1 were rewritten in `scenarios/crane_mj/` after the first run with MuJoCo, by the maintainer's decision (docs/acceptance.md);
+  - with a swinging load the luffing cylinder reads about 2 % under the load: the LMB stops luffing down at 53.3° and the sensors peak at 117–118 % (SR-38, a finding; the controller is unchanged);
+  - `OC_EXTERNAL_HOLD_FACTOR` (1.5 × relief) is an estimate;
+  - `version.h` changed to 1.1.0, its only line in `portable/`, as the API check requires of a release (the maintainer's decision);
+  - determinism across machines is measured on x86_64 only (Ubuntu 22.04 and 24.04).
+
+Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md), v0.2). It pulls open-tick v0.6, a lockstep co-simulation link.
 
 **Goal.** A crane whose mechanics a physics engine not written by this project computes, in lockstep with the bench, while the controller and its calibration stay exactly as in `v1.0.0`.
 
