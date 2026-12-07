@@ -62,6 +62,15 @@ static double clamp_util(double v) {
     return (v > UTIL_MAX_PCT) ? UTIL_MAX_PCT : v;
 }
 
+/* How far the DUT's utilisation is from the oracle's, from the last sensors or the ones before (v1.1.1):
+ * on a real bus the DUT may send its valves after the last OC_CRANE_SENSORS reached the oracle but
+ * before its own loop read them, and a crane's utilisation can move tens of % in one 20 ms period. */
+static double lmb_err(const OcAccept *a, double dut_pct) {
+    const double last = a->util_valid ? fabs(dut_pct - clamp_util(a->util_pct)) : 1.0e9;
+    const double prev = a->util_prev_valid ? fabs(dut_pct - clamp_util(a->util_prev_pct)) : 1.0e9;
+    return (last < prev) ? last : prev;
+}
+
 /* The movements the LMB's stop cuts: hoist up, luff down, telescope out. */
 static bool cut_by_stop(size_t axis, float lever) {
     return ((axis == 0U) && (lever > 0.0f)) || ((axis == 1U) && (lever < 0.0f)) || ((axis == 2U) && (lever > 0.0f));
@@ -78,8 +87,8 @@ static size_t valves(OcAccept *a, const OcCraneValves *v, OtkOracleUpdate *out) 
         out[n++] = upd(SPOOL[i], false, (double)spool[i]);
     }
     out[n++] = upd(OC_ACCEPT_C_LMB_STATE, false, (double)v->lmb);
-    out[n++] = upd(OC_ACCEPT_C_LMB_ERR_PCT, !(v->utilisation_valid && a->util_valid),
-                   fabs((double)v->utilisation_pct - clamp_util(a->util_pct)));
+    out[n++] = upd(OC_ACCEPT_C_LMB_ERR_PCT, !(v->utilisation_valid && (a->util_valid || a->util_prev_valid)),
+                   lmb_err(a, (double)v->utilisation_pct));
     if (!a->levers_seen) {
         return n;
     }
@@ -149,6 +158,8 @@ static size_t bench_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *ou
         }
     } else if (oc_decode_crane_sensors(jf, &se)) {
         const CraneParams *p = (const CraneParams *)a->crane;
+        a->util_prev_valid = a->util_valid;
+        a->util_prev_pct = a->util_pct;
         a->util_valid = (p != NULL) && se.luff_valid && se.boom_valid && se.cylinder_valid;
         if (a->util_valid) {
             const double rad = (double)se.luff_deg * 3.14159265358979323846 / 180.0;

@@ -306,7 +306,7 @@ Every scenario starts both engines (engine A claims `0x00`, engine B `0x01`) and
 | Z3 | 4 s after the start, 1100 ms tolerance | `spool_excess <= 0.1` | SR-41: no spool beyond its lever for longer than a release's ease-down (1 s at 100 %/s, SR-42) plus 100 ms for a lever to reach the controller (every 20 ms) and its spools to come back; 0.1 % is two bits |
 | Z4 | as Z3 | `share_spread <= 0.6` | SR-41: every held lever's spool the same share of it; 0.6 % of the lever is a bit at 10 % |
 | Z5 | as Z3 | `share_min > 0` | SR-41: no spool at 0 while its lever is held and the LMB does not cut it |
-| Z6 | 4 s after the start | `lmb_err_pct <= 1` | its utilisation within 1 % of the oracle's, from the same sensors |
+| Z6 | 4 s after the start | `lmb_err_pct <= 1` | its utilisation within 1 % of the oracle's, from the same sensors: the last OC_CRANE_SENSORS or the one before, whichever is nearer. On a real bus the DUT may send its valves before it has read the last sensors (v1.1.1: on the Level 1 board against MuJoCo's crane the utilisation moved up to 50 % in one 20 ms period, and the oracle measured 20.8 % against the last sensors only) |
 | Z7 | the whole run, 100 ms tolerance | `sens_util_pct >= 100.5 -> spool_hoist <= 0 && spool_luff >= 0 && spool_tele <= 0` | SR-38: the cut |
 | Z8 | the whole run, 30 ms | `sens_util_pct >= 100.5 -> lmb_state == 2` | SR-38: the stop state |
 | Z9 | the whole run, 30 ms | `sens_util_pct >= 90.5 && sens_util_pct <= 99.5 -> lmb_state == 1` | SR-39: the warning |
