@@ -120,6 +120,7 @@ endforeach()
 # -DOC_CRANE_MJ_PEER="<open-crane python> <open-crane>/ohm_cosim.py" (CI's job crane_mj does).
 if(Python3_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME crane_mj_link COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/crane_mj_link.sh ${CMAKE_BINARY_DIR} ${Python3_EXECUTABLE})
+    add_test(NAME crane_mj_compare_reference COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_compare_reference.py)
 endif()
 set(OC_CRANE_MJ_PEER "" CACHE STRING "The command of crane_mj's peer (open-crane's ohm_cosim.py); empty: its scenarios are not run")
 if(OC_CRANE_MJ_PEER)
@@ -143,7 +144,13 @@ if(OC_CRANE_MJ_PEER)
         add_test(NAME deterministic_${id}
                  COMMAND sh -c "cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.trace.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.trace.csv' && cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.frames.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.frames.csv'")
         set_tests_properties(deterministic_${id} PROPERTIES FIXTURES_REQUIRED runs_${id} LABELS crane_mj)
-        set_tests_properties(accept_${id} PROPERTIES LABELS crane_mj)
+        set_tests_properties(accept_${id} PROPERTIES FIXTURES_SETUP runs_${id} LABELS crane_mj)
+        # Criterion 3: against the reference (scenarios/crane_mj/reference/), within tolerance.csv.
+        add_test(NAME reference_${id}
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/cosim/compare_reference.py
+                         ${OC_SCENARIO_DIR}/crane_mj/reference ${scenario_name}
+                         ${CMAKE_CURRENT_BINARY_DIR}/${id}_a.trace.csv ${CMAKE_CURRENT_BINARY_DIR}/${id}.verdicts.csv)
+        set_tests_properties(reference_${id} PROPERTIES FIXTURES_REQUIRED runs_${id} LABELS crane_mj)
     endforeach()
 endif()
 
