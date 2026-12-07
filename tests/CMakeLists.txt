@@ -24,6 +24,7 @@ set(OC_TESTS
     test_four_engines
     test_elec
     test_crane
+    test_crane_external
     test_crane_msgs
     test_crane_ctrl
     test_switchboard
@@ -53,7 +54,7 @@ foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)
 endforeach()
 file(GLOB OC_SCENARIO_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/*.csv ${OC_SCENARIO_DIR}/board/*.csv ${OC_SCENARIO_DIR}/l2/*.csv
-     ${OC_SCENARIO_DIR}/crane_l2/*.csv ${OC_MACHINE_SCENARIO_GLOBS})
+     ${OC_SCENARIO_DIR}/crane_l2/*.csv ${OC_SCENARIO_DIR}/crane_mj/*.csv ${OC_MACHINE_SCENARIO_GLOBS})
 list(FILTER OC_SCENARIO_FILES EXCLUDE REGEX "\\.accept\\.csv$") # acceptance criteria, not scenarios
 if(NOT OC_SCENARIO_FILES)
     message(FATAL_ERROR "no scenario files found in ${OC_SCENARIO_DIR}")
@@ -112,6 +113,46 @@ foreach(machine ${OC_MULTI_MACHINES})
         set_tests_properties(deterministic_${id} PROPERTIES FIXTURES_REQUIRED runs_${id})
     endforeach()
 endforeach()
+
+# v1.1: the external crane (crane_mj). The link and criterion 5 run everywhere with Python, against a
+# kinematic peer of the standard library (tools/cosim/crane_kinematic_peer.py). The scenarios of
+# scenarios/crane_mj/ need the real peer, MuJoCo's crane (open-crane's ohm_cosim.py): configure with
+# -DOC_CRANE_MJ_PEER="<open-crane python> <open-crane>/ohm_cosim.py" (CI's job crane_mj does).
+if(Python3_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME crane_mj_link COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/crane_mj_link.sh ${CMAKE_BINARY_DIR} ${Python3_EXECUTABLE})
+    add_test(NAME crane_mj_compare_reference COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/test_compare_reference.py)
+endif()
+set(OC_CRANE_MJ_PEER "" CACHE STRING "The command of crane_mj's peer (open-crane's ohm_cosim.py); empty: its scenarios are not run")
+if(OC_CRANE_MJ_PEER)
+    file(GLOB crane_mj_accept CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/crane_mj/*.accept.csv)
+    foreach(criteria ${crane_mj_accept})
+        get_filename_component(criteria_name ${criteria} NAME)
+        string(REGEX REPLACE "\\.accept\\.csv$" "" scenario_name ${criteria_name})
+        set(id crane_mj_${scenario_name})
+        add_test(NAME accept_${id}
+                 COMMAND open-crank-accept-loop --machine crane_mj ${OC_SCENARIO_DIR}/crane_mj/${scenario_name}.csv
+                         --peer ${OC_CRANE_MJ_PEER} --verdicts ${CMAKE_CURRENT_BINARY_DIR}/${id}.verdicts.csv)
+        foreach(run a b)
+            add_test(NAME run_${id}_${run}
+                     COMMAND open-crank-run --machine crane_mj ${OC_SCENARIO_DIR}/crane_mj/${scenario_name}.csv --quiet
+                             --peer ${OC_CRANE_MJ_PEER}
+                             --trace ${CMAKE_CURRENT_BINARY_DIR}/${id}_${run}.trace.csv
+                             --frames ${CMAKE_CURRENT_BINARY_DIR}/${id}_${run}.frames.csv)
+            set_tests_properties(run_${id}_${run} PROPERTIES FIXTURES_SETUP runs_${id} LABELS crane_mj)
+        endforeach()
+        # Criterion 3: two runs on one machine, byte for byte.
+        add_test(NAME deterministic_${id}
+                 COMMAND sh -c "cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.trace.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.trace.csv' && cmp '${CMAKE_CURRENT_BINARY_DIR}/${id}_a.frames.csv' '${CMAKE_CURRENT_BINARY_DIR}/${id}_b.frames.csv'")
+        set_tests_properties(deterministic_${id} PROPERTIES FIXTURES_REQUIRED runs_${id} LABELS crane_mj)
+        set_tests_properties(accept_${id} PROPERTIES FIXTURES_SETUP runs_${id} LABELS crane_mj)
+        # Criterion 3: against the reference (scenarios/crane_mj/reference/), within tolerance.csv.
+        add_test(NAME reference_${id}
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/cosim/compare_reference.py
+                         ${OC_SCENARIO_DIR}/crane_mj/reference ${scenario_name}
+                         ${CMAKE_CURRENT_BINARY_DIR}/${id}_a.trace.csv ${CMAKE_CURRENT_BINARY_DIR}/${id}.verdicts.csv)
+        set_tests_properties(reference_${id} PROPERTIES FIXTURES_REQUIRED runs_${id} LABELS crane_mj)
+    endforeach()
+endif()
 
 # Level 2 refuses a machine it cannot run, and says why: mixed's engine B has
 # no Level 2 section (SIL only); twin has two engines; the vessel is Level 1 only (v0.6).

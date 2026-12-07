@@ -1,0 +1,25 @@
+# All four movements at once with a heavy hook (30 t on four falls, about three quarters of the chart) from
+# 1000 rpm: 587 L/min asked for, 342 L/min at most. Every spool gets the same share; engine A stays above
+# rpm_min (SR-40, SR-41). Machine: crane_mj; run with --machine crane_mj and its peer (open-crane's ohm_cosim.py). The same file as scenarios/crane/all_four_heavy.csv, on MuJoCo's mechanics.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,1000
+0.0,crane.hook_t,30
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,20
+0.0,crane.pose.rope_m,60
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.hoist,80
+6.0,crane.luff,60
+6.0,crane.tele,50
+6.0,crane.slew,40
+14.0,crane.hoist,0
+14.0,crane.luff,0
+14.0,crane.tele,0
+14.0,crane.slew,0
+18.0,end,0

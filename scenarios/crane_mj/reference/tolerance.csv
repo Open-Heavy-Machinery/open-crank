@@ -1,0 +1,41 @@
+# The tolerance of v1.1's criterion 3, written on 2026-12-07 before any run of crane_mj was measured
+# (docs/acceptance.md, "The crane with MuJoCo"). A run on another machine is compared with the reference
+# traces in this directory: the verdicts must be the same, and each column below within its tolerance at
+# every row. A column not listed must be equal. Why these numbers: about two bits of the bus signal the
+# controller reads for it (OC_CRANE_SENSORS, EEC1), so a difference inside them is one the controller
+# could barely see; the forces and the sway, which no controller reads, about 1 % of their range.
+column,abs_tolerance,why
+rpm,5,EEC1 engine speed is 0.125 rpm/bit; 5 rpm is 0.3 % at 1900 rpm and far below any criterion's margin (Z2 is 600)
+engine2.rpm,5,as rpm
+fuel_pct,1,an internal signal: 1 % of the rack
+engine2.fuel_pct,1,as fuel_pct
+boost_frac,0.01,an internal signal: 1 % of full boost
+indicated_nm,20,1 % of the d936la6's full-load torque or less
+brake_nm,20,as indicated_nm
+load_nm,20,as indicated_nm
+pump_cmd_pct,1,the controller's command follows the engine speed; 1 % of the pump
+pump_disp_pct,1,as pump_cmd_pct
+pump_bar,5,1.7 % of relief (300 bar)
+hoist_load_bar,5,as pump_bar
+coolant_c,0.5,a slow thermal state
+oil_kpa,5,follows the speed
+engine2.coolant_c,0.5,as coolant_c
+engine2.oil_kpa,5,as oil_kpa
+mc_target_rpm,5,as rpm
+mc_request_rpm,5,as rpm
+ecu_target_rpm,5,as rpm
+crane.slew_deg,0.1,OC_CRANE_SENSORS slew is 0.01 deg/bit; 0.1 deg is 2.6 cm at 15 m
+crane.luff_deg,0.05,two bits of 0.025 deg
+crane.boom_m,0.04,two bits of 0.02 m
+crane.rope_m,0.2,two bits of 0.1 m
+crane.radius_m,0.05,follows luff and boom
+crane.hook_m,0.05,as crane.radius_m
+crane.pump_bar,5,as pump_bar
+crane.flow_lpm,5,1.5 % of the pump's 342 L/min
+crane.lmb_pct,1,two bits of the controller's utilisation (0.5 %/bit)
+crane.hook_dx_m,0.05,the sway: no controller reads it; 5 cm of a swing of metres
+crane.hook_dy_m,0.05,as crane.hook_dx_m
+crane.f_hoist_kn,2,the single-line pull: 2 % of the published 86.3 kN
+crane.m_luff_knm,70,the luffing moment: 1 % of 7.1 MN m (280 bar)
+crane.f_tele_kn,5,the telescoping force: 1 % of its range at relief
+crane.m_slew_knm,6,the slewing torque: 1 % of 580 kN m (280 bar)

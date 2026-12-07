@@ -39,6 +39,13 @@
  * OC_CRANE_VALVES from the mc link; a stale spool command counts as zero
  * after pump_cmd_timeout_ms, as the pump's does.
  *
+ * The machine crane_mj (v1.1): the machine crane with crane_external set, so
+ * its crane is OC_LOAD_EXTERNAL: the hydraulics here, the mechanics a peer's
+ * over open-tick's co-simulation link. The runner attaches the exchange
+ * (oc_bench_attach_external()) and stops the run when
+ * oc_bench_external_failed() says the peer failed; with no peer attached the
+ * first step fails.
+ *
  * The machine power (v0.7): four engines, each a generator set, and the
  * electrical plant behind the load port (load.h). With `switchboard` set the
  * switchboard is on the bus (switchboard.h): it takes the PMS's OC_EP_BREAKER
@@ -125,6 +132,7 @@ typedef struct OcBenchConfig {
     uint32_t et1_period_ms;
     uint32_t operator_period_ms;
     uint32_t dm1_period_ms;         /**< DM1 is sent this often, and at once when it changes */
+    bool crane_external;            /**< v1.1: the crane's mechanics are a peer's (OC_LOAD_EXTERNAL); false in every profile */
 } OcBenchConfig;
 
 /**
@@ -243,8 +251,17 @@ OcEngineKind oc_bench_machine_kind(const OcBenchConfig *cfg);
 /** @brief The hoist pump's state, or NULL if the machine has no pump. */
 const HydraulicPumpState *oc_bench_pump(const OcBench *b);
 
-/** @brief The crane (v0.9) behind the load port, or NULL if the machine has none. */
+/** @brief The crane (v0.9) behind the load port, the external one's included (v1.1), or NULL if the machine has none. */
 const OcLoadCrane *oc_bench_crane(const OcBench *b);
+
+/** @brief The external crane (v1.1) behind the load port, or NULL if the machine has none. */
+const OcLoadExternal *oc_bench_external(const OcBench *b);
+
+/** @brief Gives the external crane (v1.1) its exchange with the peer; no effect on a machine without one. */
+void oc_bench_attach_external(OcBench *b, OcExternalExchange exchange, void *ctx);
+
+/** @brief True once the external crane's exchange has failed: the run must stop (the runner names why). */
+bool oc_bench_external_failed(const OcBench *b);
 
 /** @brief The electrical plant's state (v0.7), or NULL if the machine has none. */
 const ElecState *oc_bench_elec(const OcBench *b);

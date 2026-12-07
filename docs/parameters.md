@@ -896,6 +896,18 @@ Built from `mixed`: the superstructure's `d936la6` (engine A, `0x00`) turns the 
 | `dm1_period_ms` | 1000 ms | J1939 | DM1 once a second, and at once when the active codes change (J1939-73). With two codes it is a BAM, packets 50 ms apart (J1939-21: 50 to 200 ms). |
 <!-- /profile -->
 
+## Machine `crane_mj` (`sim/runtime/src/machines.c`, `crane_mj()`, v1.1)
+
+`crane` with its crane's mechanics owned by a peer (`OC_LOAD_EXTERNAL`, [ARCHITECTURE §4.6](../ARCHITECTURE.md)): every parameter of [`crane`](#machine-crane-profilesmachinescraneyml-oc_bench_crane-v09) and of `boom60`'s hydraulics holds as above. The joints' mechanics are the peer's: open-crane's MuJoCo crane, whose parameters are open-crane's (its `docs/cosim.md`). It has no profile of its own: `crane_mj()` is a copy of `OC_BENCH_CRANE` with the one field below.
+
+| Parameter | Value | Provenance | Notes |
+|---|---|---|---|
+| `crane_external` | true | Choice | The crane load is `OC_LOAD_EXTERNAL`: the hydraulics here (`crane_hyd_step()`), the mechanics the peer's. |
+| `OC_EXTERNAL_HOLD_FACTOR` | 1.5 × relief | Estimate | The force limit sent while a brake valve holds a movement (not raising its load, or stalled): a counterbalance valve holds an overrunning load up to its setting, which is above relief; 1.5 times relief (450 bar on `ls180`) is a margin above any load the pump can raise, not a published figure (`load.h`). |
+| raising limit | (relief − margin) × displacement | Derived | The force limit sent while a movement raises its load: `crane_hyd_pmax_bar()` (280 bar on `ls180`) times the displacement per metre or radian (`crane_disp_m3()`), so a stall against relief happens in the peer's physics. The slew always gets it. |
+| link step | 10 ms | Choice | The bench's step, declared in the link's handshake; a peer that declares another is refused. |
+| step timeout | 500 ms | Choice | open-tick's (`otk_cosim`'s default): a peer that does not answer within it ends the run, exit 6 (`OC_EXIT_COSIM`). |
+
 ## Level 2's fidelity requirements (`profiles/machines/single.yml`, section `fidelity`)
 
 What a Level 2 run asks of the bridge (open-tick `docs/bridge-protocol.md` §7). The build generates the fidelity file from the profile, and the test `fidelity_file` checks that it equals [`sim/l2/fidelity.csv`](../sim/l2/fidelity.csv), the file `open-crank-hil --fidelity` is given. An empty cell asks for nothing.

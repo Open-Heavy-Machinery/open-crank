@@ -18,7 +18,10 @@
  * reads what the controller received in that step (the loop's dut_rx), first:
  * the switchboard's state is graded as the PMS saw it.
  *
- * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O or a full link (no verdict).
+ * On crane_mj (v1.1) --peer "<command>" starts the crane's mechanics on
+ * open-tick's co-simulation link (peer.h); a peer that fails gives no verdict.
+ *
+ * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O, a full link or a failed peer (no verdict).
  */
 
 #include <stdio.h>
@@ -28,6 +31,11 @@
 #include <opencrank/accept.h>
 #include <opencrank/runtime/loop.h>
 #include <opentick/oracle.h>
+
+#ifdef OC_HAVE_COSIM
+#include "peer.h"
+static OcPeer g_peer; /* holds the link's buffers: keep it off the stack */
+#endif
 
 #define EXIT_PASS 0
 #define EXIT_FAIL 1
@@ -39,11 +47,12 @@ static OcLoop g_loop;
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: open-crank-accept-loop <scenario.csv> [--machine <name>] [--engine <address>] [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
+            "usage: open-crank-accept-loop <scenario.csv> [--machine <name>] [--peer <command>] [--engine <address>] [--criteria <file>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
             "  --criteria  defaults to the scenario's path with .csv replaced by .accept.csv\n"
             "  --verdicts  writes the oracle's verdicts, one row per criterion (open-tick docs/verdict-format.md)\n"
             "  --frames    writes every frame of the in-memory bus (open-tick docs/frame-log-format.md)\n"
             "  --machine   the machine to simulate (default single): %s\n"
+            "  --peer      crane_mj only (v1.1): the command that starts the crane's mechanics (sh -c)\n"
             "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
             "  Grades the machine's reference controller (0x%02X: the machine controller, the propulsion\n"
             "  controller on vessel, the PMS on power) in the in-memory loop.\n",
@@ -63,6 +72,7 @@ static bool parse_address(const char *s, uint8_t *out) {
 
 int main(int argc, char **argv) {
     const char *machine = "single";
+    const char *peer = NULL;
     uint8_t engine = 0x00U;
     const char *scenario_path = NULL;
     const char *criteria_path = NULL;
@@ -71,6 +81,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
             machine = argv[++i];
+        } else if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) {
+            peer = argv[++i];
         } else if (strcmp(argv[i], "--engine") == 0 && i + 1 < argc) {
             if (!parse_address(argv[++i], &engine)) {
                 fprintf(stderr, "open-crank-accept-loop: --engine takes an address 0..0xFD, not '%s'\n", argv[i]);
@@ -120,6 +132,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "open-crank-accept-loop: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
         return EXIT_ERROR;
     }
+#ifdef OC_HAVE_COSIM
+    const char *peer_err = oc_peer_check(machine_cfg, peer);
+    if (peer_err != NULL) {
+        fprintf(stderr, "open-crank-accept-loop: %s: %s\n", machine, peer_err);
+        return EXIT_ERROR;
+    }
+#else
+    if (peer != NULL || machine_cfg->crane_external) {
+        fprintf(stderr, "open-crank-accept-loop: --peer and crane_mj need Linux (open-tick's co-simulation link)\n");
+        return EXIT_ERROR;
+    }
+#endif
     oc_loop_init(&g_loop, machine_cfg, oc_loop_mc_params(machine_cfg), &g_scenario);
 
     OcAccept accept;
@@ -163,6 +187,12 @@ int main(int argc, char **argv) {
 
     printf("open-crank-accept-loop: [%s] in memory, scenario %s, criteria %s, reference controller 0x%02X\n",
            oc_bench_name(&g_loop.bench), scenario_path, criteria_path, (unsigned)MC_DEFAULT_PARAMS.source_address);
+#ifdef OC_HAVE_COSIM
+    if (peer != NULL && !oc_peer_start(&g_peer, &g_loop.bench, peer)) {
+        fprintf(stderr, "open-crank-accept-loop: %s; no verdict\n", oc_peer_message(&g_peer));
+        return EXIT_ERROR;
+    }
+#endif
 
     for (;;) {
         for (size_t i = 0; reads_rx && i < otk_can_queue_count(&g_loop.dut_rx); i++) {
@@ -176,6 +206,17 @@ int main(int argc, char **argv) {
             break;
         }
         oc_loop_step(&g_loop);
+        if (oc_bench_external_failed(&g_loop.bench)) {
+            break; /* the peer failed: no verdict, named below */
+        }
+    }
+    bool peer_ok = true;
+#ifdef OC_HAVE_COSIM
+    peer_ok = oc_peer_finish(&g_peer, "open-crank-accept-loop");
+#endif
+    if (!peer_ok || oc_bench_external_failed(&g_loop.bench)) {
+        fprintf(stderr, "open-crank-accept-loop: the crane's peer failed; no verdict\n");
+        return EXIT_ERROR;
     }
 
     if (frames_fp != NULL) {

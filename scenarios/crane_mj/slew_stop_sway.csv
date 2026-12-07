@@ -1,0 +1,21 @@
+# A slew with a load, then a stop, to watch the hook swing (crane_mj only: the kinematic plant has no sway).
+# 15 t on four falls hanging 20 m below the head of a 30 m boom at 60 degrees (about 64 % of the chart);
+# the slew at 100 % for 8 s, then released. The hook swings on after the superstructure stops, with a period
+# near 2 pi sqrt(20 / 9.81), 9.0 s; the sway is in the trace (crane.hook_dx_m, crane.hook_dy_m). Machine:
+# crane_mj; run with --machine crane_mj and its peer (open-crane's ohm_cosim.py).
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,1000
+0.0,crane.hook_t,15
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,30
+0.0,crane.pose.rope_m,80
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.slew,100
+14.0,crane.slew,0
+32.0,end,0

@@ -17,13 +17,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(open-crank-l2-run PRIVATE OC_HAVE_SOCKETCAN)
     target_link_libraries(open-crank-l2-run PRIVATE opentick::host)
 
-    add_executable(open-crank-sil linux-socketcan/sil_main.c linux-socketcan/frames_sock.c)
+    # v1.1: the external crane's peer (--peer), on open-tick's co-simulation link (Linux: AF_UNIX, posix_spawnp).
+    foreach(runner open-crank-run open-crank-accept-loop)
+        target_sources(${runner} PRIVATE host/peer.c)
+        target_compile_definitions(${runner} PRIVATE OC_HAVE_COSIM)
+        target_link_libraries(${runner} PRIVATE opentick::host)
+    endforeach()
+
+    add_executable(open-crank-sil linux-socketcan/sil_main.c linux-socketcan/frames_sock.c host/peer.c)
     target_link_libraries(open-crank-sil PRIVATE opencrank_sim opentick::host)
 
     add_executable(open-crank-mc linux-socketcan/mc_main.c)
     target_link_libraries(open-crank-mc PRIVATE opencrank_portable opencrank_can_otk opentick::host)
 
-    add_executable(open-crank-accept linux-socketcan/accept_main.c linux-socketcan/frames_sock.c)
+    add_executable(open-crank-accept linux-socketcan/accept_main.c linux-socketcan/frames_sock.c host/peer.c)
     target_link_libraries(open-crank-accept PRIVATE opencrank_sim opencrank_accept opentick::host)
 
     # Level 2 on the board without a plant: where the ECU's injections land at a constant speed.

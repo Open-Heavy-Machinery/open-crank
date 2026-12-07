@@ -8,6 +8,8 @@
 
 #include <string.h>
 
+#include "load_external.h"
+
 void oc_load_init_pump(OcLoad *l, const HydraulicPumpParams *p, size_t engine) {
     memset(l, 0, sizeof(*l));
     l->kind = OC_LOAD_PUMP;
@@ -40,20 +42,52 @@ void oc_load_init_crane(OcLoad *l, const CraneParams *p, const HydraulicPumpPara
     crane_init(&l->u.crane.state, p, pump);
 }
 
+void oc_load_init_external(OcLoad *l, const CraneParams *p, const HydraulicPumpParams *pump, size_t engine) {
+    memset(l, 0, sizeof(*l));
+    l->kind = OC_LOAD_EXTERNAL;
+    l->engine = engine;
+    oc_load_external_init(&l->u.external, p, pump);
+}
+
+void oc_load_external_attach(OcLoad *l, OcExternalExchange exchange, void *ctx) {
+    if (l->kind == OC_LOAD_EXTERNAL) {
+        l->u.external.exchange = exchange;
+        l->u.external.ctx = ctx;
+    }
+}
+
+bool oc_load_external_failed(const OcLoad *l) {
+    return (l->kind == OC_LOAD_EXTERNAL) && l->u.external.failed;
+}
+
+const OcLoadCrane *oc_load_crane(const OcLoad *l) {
+    if (l->kind == OC_LOAD_CRANE) {
+        return &l->u.crane;
+    }
+    if (l->kind == OC_LOAD_EXTERNAL) {
+        return &l->u.external.crane;
+    }
+    return NULL;
+}
+
 void oc_load_pump_command(OcLoad *l, double command_pct) {
     if (l->kind == OC_LOAD_PUMP) {
         l->u.pump.command_pct = command_pct;
     } else if (l->kind == OC_LOAD_CRANE) {
         l->u.crane.command_pct = command_pct;
+    } else if (l->kind == OC_LOAD_EXTERNAL) {
+        l->u.external.crane.command_pct = command_pct;
     } else {
         /* no pump */
     }
 }
 
 void oc_load_crane_spools(OcLoad *l, const double spool[CRANE_AXES]) {
-    if (l->kind == OC_LOAD_CRANE) {
+    OcLoadCrane *c = (l->kind == OC_LOAD_CRANE) ? &l->u.crane
+                     : ((l->kind == OC_LOAD_EXTERNAL) ? &l->u.external.crane : NULL);
+    if (c != NULL) {
         for (size_t i = 0U; i < (size_t)CRANE_AXES; i++) {
-            l->u.crane.spool[i] = spool[i];
+            c->spool[i] = spool[i];
         }
     }
 }
@@ -142,6 +176,9 @@ void oc_load_step(OcLoad *l, const OcLoadView *v, uint32_t dt_ms, double torque[
                                        v->rpm[l->engine], dt);
         break;
     }
+    case OC_LOAD_EXTERNAL:
+        torque[l->engine] = oc_load_external_step(&l->u.external, v->sig, v->rpm[l->engine], dt);
+        break;
     default:
         break;
     }
