@@ -12,8 +12,8 @@
 
 #define OC_VERSION_MAJOR 1U
 #define OC_VERSION_MINOR 1U
-#define OC_VERSION_PATCH 0U
-#define OC_VERSION_STRING "1.1.0"
+#define OC_VERSION_PATCH 1U
+#define OC_VERSION_STRING "1.1.1"
 
 /** @brief The version as one number, major * 10000 + minor * 100 + patch, for #if comparisons. */
 #define OC_VERSION_NUMBER ((OC_VERSION_MAJOR * 10000U) + (OC_VERSION_MINOR * 100U) + OC_VERSION_PATCH)
