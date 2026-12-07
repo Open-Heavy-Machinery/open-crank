@@ -21,6 +21,7 @@ add_library(opencrank_sim STATIC
     engine_ecs/src/engine_ecs.c
     elec/src/elec.c
     crane/src/crane.c
+    crane/src/crane_hyd.c
     runtime/src/bench.c
     runtime/src/load.c
     runtime/src/switchboard.c

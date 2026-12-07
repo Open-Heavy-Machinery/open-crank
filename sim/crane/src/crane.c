@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /**
  * @file crane.c
- * @brief The crane's plant (v0.9). See crane.h.
+ * @brief The crane's plant (v0.9): its kinematics, and its load pressures for the hydraulics
+ *        (crane_hyd.c, v1.1). See crane.h.
  */
 
 #include <opencrank/crane.h>
@@ -37,21 +38,6 @@ static double luff_m3_per_rad(const CraneParams *p) {
 /* The slewing motor's displacement per radian of the superstructure [m³/rad]. */
 static double slew_m3_per_rad(const CraneParams *p) {
     return p->slew_l_per_rev * 1e-3 / (2.0 * CRANE_PI);
-}
-
-double crane_full_lpm(const CraneParams *p, CraneAxis axis) {
-    switch (axis) {
-    case CRANE_HOIST:
-        return p->hoist_full_mpm * p->hoist_l_per_m;
-    case CRANE_LUFF:
-        return p->luff_full_deg_s * 60.0 * p->luff_l_per_deg;
-    case CRANE_TELE:
-        return p->tele_full_m_s * 60.0 * p->tele_l_per_m;
-    case CRANE_SLEW:
-        return p->slew_full_rpm * p->slew_l_per_rev;
-    default:
-        return 0.0;
-    }
 }
 
 double crane_chart_t(const CraneParams *p, double boom_m, double radius_m) {
@@ -190,62 +176,25 @@ double crane_step(CraneState *s, const CraneParams *p, const HydraulicPumpParams
     if (s->hook_load_t < 0.0) {
         s->hook_load_t = 0.0;
     }
-    const double pmax = pump->relief_pressure_bar - pump->ls_margin_bar;
+    const double pmax = crane_hyd_pmax_bar(pump);
     double u[CRANE_AXES];
     for (size_t i = 0U; i < (size_t)CRANE_AXES; i++) {
         u[i] = clamp(spool[i], -1.0, 1.0);
     }
 
-    /* Each movement's load pressure, and whether it can raise its load. */
+    /* Each movement's load pressure (the kinematic plant's mechanics), then the hydraulics (crane_hyd.c). */
     const double hoist_raise = (s->hook_load_t * 1000.0 * CRANE_G / s->reeving) / (p->hoist_l_per_m * 1e-3) /
                                CRANE_PA_PER_BAR;
     s->cylinder_bar = crane_cylinder_bar(p, s->luff_rad, s->boom_m, s->hook_load_t);
     const double tele_force = ((s->hook_load_t + (0.5 * p->boom_mass_t)) * 1000.0 * CRANE_G * sin(s->luff_rad)) +
                               (1000.0 * p->tele_friction_kn);
     const double tele_raise = tele_force / (p->tele_l_per_m * 1e-3) / CRANE_PA_PER_BAR;
-    const double raise_bar[3] = { hoist_raise, s->cylinder_bar, tele_raise };
-    double demand = 0.0;
-    double load_bar = 0.0;
-    bool any_stalled = false;
-    for (size_t i = 0U; i < 3U; i++) {
-        const bool raising = u[i] > 0.0;
-        s->stalled[i] = raising && (raise_bar[i] > pmax);
-        s->pressure_bar[i] = (u[i] == 0.0) ? 0.0 : (raising ? raise_bar[i] : p->lowering_bar);
-        if (s->stalled[i]) {
-            any_stalled = true;
-        } else {
-            demand += fabs(u[i]) * crane_full_lpm(p, (CraneAxis)i);
-        }
-        if (s->pressure_bar[i] > load_bar) {
-            load_bar = s->pressure_bar[i];
-        }
-    }
-    /* The slew's pressure, from its target at the last step's share (one step behind: 10 ms). */
     const double slew_full_rad_s = p->slew_full_rpm * 2.0 * CRANE_PI / 60.0;
-    s->stalled[CRANE_SLEW] = false;
-    s->pressure_bar[CRANE_SLEW] = slew_move(s, p, u[CRANE_SLEW] * slew_full_rad_s * s->share, pmax, dt, false);
-    demand += fabs(u[CRANE_SLEW]) * crane_full_lpm(p, CRANE_SLEW);
-    if (s->pressure_bar[CRANE_SLEW] > load_bar) {
-        load_bar = s->pressure_bar[CRANE_SLEW];
-    }
-    s->demand_lpm = demand;
-
-    /* The pump: the controller's command, but no more than the spools ask for at this speed. Against relief
-     * alone it holds relief at a small displacement. */
-    const double pump_max_lpm = pump->displacement_max_cc_rev * engine_rpm * pump->gear_ratio / 1000.0;
-    double disp_pct = 0.0;
-    if (pump_max_lpm > 1.0) {
-        disp_pct = 100.0 * demand / pump_max_lpm;
-        if (disp_pct > pump_cmd_pct) {
-            disp_pct = pump_cmd_pct;
-        }
-        if (any_stalled && (disp_pct < (2.0 * pump->active_threshold_pct))) {
-            const double floor = 2.0 * pump->active_threshold_pct;
-            disp_pct = (pump_cmd_pct < floor) ? pump_cmd_pct : floor;
-        }
-    }
-    const double torque = hydraulic_pump_step(&s->pump, pump, disp_pct, load_bar, engine_rpm, dt);
-    s->share = (demand > 0.0) ? clamp(s->pump.flow_lpm / demand, 0.0, 1.0) : 1.0;
+    const CraneLoadBar loads = {
+        { hoist_raise, s->cylinder_bar, tele_raise },
+        slew_move(s, p, u[CRANE_SLEW] * slew_full_rad_s * s->share, pmax, dt, false),
+    };
+    const double torque = crane_hyd_step(s, p, pump, u, &loads, pump_cmd_pct, engine_rpm, dt);
 
     /* The movements, each at its spool times the share, within its end stops. */
     const double rope0 = s->rope_m;

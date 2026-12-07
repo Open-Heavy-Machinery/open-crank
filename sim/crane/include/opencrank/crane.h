@@ -46,6 +46,13 @@
  * The end stops of the joints are clamped; nothing judges them (ROADMAP
  * v0.9: travel limits are not a controller law).
  *
+ * Two parts (v1.1): the hydraulics (crane_hyd.c: the pump, the flow sharing,
+ * relief, the brake valves and the torque on the engine), which take each
+ * movement's load pressure, and the kinematics (crane.c: the joints, their end
+ * stops and the load pressures above). OC_LOAD_CRANE uses both through
+ * crane_step(); an external mechanics (OC_LOAD_EXTERNAL, runtime/load.h) uses
+ * the hydraulics alone, with pressures from its own forces.
+ *
  * Host code: double, no I/O, no clock, no allocation, deterministic.
  */
 
@@ -124,8 +131,28 @@ typedef struct {
     HydraulicPumpState pump;    /**< the pump */
 } CraneState;
 
+/** @brief The pressures the hydraulics answer in a step, from the mechanics. */
+typedef struct {
+    double raise_bar[3]; /**< hoist, luff, tele: the pressure that would raise each movement's load */
+    double slew_bar;     /**< the slewing motor's pressure against the pump (the brake valves' while braking) */
+} CraneLoadBar;
+
 /** @brief The full-speed flow of a movement [L/min]. */
 double crane_full_lpm(const CraneParams *p, CraneAxis axis);
+
+/** @brief The highest pressure a movement can raise its load with: relief minus the load-sensing margin [bar]. */
+double crane_hyd_pmax_bar(const HydraulicPumpParams *pump);
+
+/**
+ * @brief The hydraulics' step (crane_hyd.c): from the four spools @p u (-1 .. 1, already clamped) and the
+ *        mechanics' pressures, each movement's stall, pressure and the flow it asks for; the pump's step; and
+ *        the share of the flow every movement gets. Writes stalled[], pressure_bar[], demand_lpm, pump and
+ *        share of @p s.
+ * @return the torque the pump absorbs at the crankshaft [Nm]
+ */
+double crane_hyd_step(CraneState *s, const CraneParams *p, const HydraulicPumpParams *pump,
+                      const double u[CRANE_AXES], const CraneLoadBar *loads, double pump_cmd_pct, double engine_rpm,
+                      double dt);
 
 /** @brief The load chart: the largest load [t] at boom length @p boom_m and radius @p radius_m. */
 double crane_chart_t(const CraneParams *p, double boom_m, double radius_m);
