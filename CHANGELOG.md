@@ -2,6 +2,27 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
+## v1.1.0: MuJoCo's crane behind the load port (2026-12-08)
+
+A crane whose mechanics a physics engine not written here computes, in lockstep with the bench (v1.1, [#93](https://github.com/Open-Heavy-Machinery/open-crank/pull/93); phase b, cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane)). The machine `crane_mj` keeps `crane`'s hydraulics, controller and calibration, and hands its joints to open-crane's MuJoCo crane over open-tick v0.6's co-simulation link. The embedded control API, `portable/` and the bus interface do not change.
+
+- Built on open-tick v0.6.0 (the lockstep co-simulation link). Every earlier machine's traces and frame logs are byte-identical to v1.0.0's.
+
+### Added
+
+- **`OC_LOAD_EXTERNAL` and the machine `crane_mj`** ([ARCHITECTURE §4.6](ARCHITECTURE.md)): per movement a speed target and a force limit to the peer, positions, speeds, forces and the hook's offset back; six trace columns (the sway and the forces). `--peer <command>` on `open-crank-run`, `-sil`, `-accept` and `-accept-loop`; a peer that is missing, slow or gone ends the run with exit 6. `sil --lateness` and `accept --lateness` write how late each step woke up.
+- **`scenarios/crane_mj/`**: `crane/`'s seven scenarios and `slew_stop_sway`, against open-crane's peer; O1 and L1 rewritten for the real crane's physics, with their reason ([docs/acceptance.md](docs/acceptance.md), "The crane with MuJoCo"). Reference runs in `scenarios/crane_mj/reference/`, compared within a tolerance written before measuring (`tools/cosim/compare_reference.py`).
+- **`tools/cosim/crane_kinematic_peer.py`**: a peer of the standard library for the link's tests without MuJoCo.
+- **CI job `crane_mj`**: open-crane's peer at a pinned commit, with MuJoCo 3.17.0 from its installer.
+
+### Changed
+
+- **The crane plant is split** into its hydraulics (`sim/crane/src/crane_hyd.c`: the pump, the flow sharing, relief, the stalls, the torque on engine A) and its kinematics (`crane.c`), byte-identical; `OC_LOAD_CRANE` uses both, `OC_LOAD_EXTERNAL` the hydraulics with the peer's mechanics.
+
+### Found
+
+- With a swinging load, a limiter that reads the luffing cylinder sees about 2 % less than the load while the boom luffs down, and stopping the boom raises the cylinder's reading to 117–118 %: on `crane_mj` the LMB stops luffing down at 53.3° where the kinematic crane stopped before 54° (SR-38; recorded, the controller is not changed in v1.1).
+
 ## v1.0.0: The embedded control API (2026-12-06)
 
 Your firmware at both levels at once (v1.0, [#89](https://github.com/Open-Heavy-Machinery/open-crank/pull/89)). open-crank declares a public API and keeps it under Semantic Versioning from this release: the J1939 codec headers and the call pattern of its four reference units, with what may change in a minor version and what never does ([docs/api.md](docs/api.md)). It is checked in CI against a committed snapshot, and by an example built only against the installed headers. Both levels now run on boards together: the reference machine controller on a second NUCLEO-G431KB governs the reference engine ECU on the first, which open-tick's Tang Nano 20K turns, and every Level 2 scenario passes with both in the loop ([docs/measurements/2026-12-06-v10-two-boards](docs/measurements/2026-12-06-v10-two-boards/README.md)). On the crane, the pump now eases down at a release: engine A peaks at 1895 rpm on the board, where v0.9.0 reached 2247 rpm, 53 rpm under the controller's overspeed fault (F-102). The reference ECU reports torque as J1939 defines it (F-99), and every board tool picks its board by serial number (F-105).
