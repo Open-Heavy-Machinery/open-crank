@@ -25,6 +25,21 @@ static const OcBenchConfig OC_BENCH_VESSEL = {
     .step_ms = 10U,
 };
 
+/* The machine crane_mj (v1.1): the machine crane, with its crane's mechanics
+ * a peer's (OC_LOAD_EXTERNAL, MuJoCo through open-crane's ohm_cosim.py). Same
+ * engines, pump, crane boom60 and periods as crane's profile; built from it at
+ * the first call, so the two cannot drift (tests/test_crane_external.c). */
+static const OcBenchConfig *crane_mj(void) {
+    static OcBenchConfig cfg;
+    static bool built = false;
+    if (!built) {
+        cfg = OC_BENCH_CRANE;
+        cfg.crane_external = true;
+        built = true;
+    }
+    return &cfg;
+}
+
 static const struct {
     const char *name;
     const OcBenchConfig *cfg;
@@ -40,6 +55,9 @@ static const struct {
 };
 
 const OcBenchConfig *oc_bench_machine(const char *name) {
+    if (strcmp(name, "crane_mj") == 0) {
+        return crane_mj();
+    }
     for (size_t i = 0U; i < sizeof(MACHINES) / sizeof(MACHINES[0]); i++) {
         if (strcmp(MACHINES[i].name, name) == 0) {
             return MACHINES[i].cfg;
@@ -49,7 +67,7 @@ const OcBenchConfig *oc_bench_machine(const char *name) {
 }
 
 const char *oc_bench_machine_names(void) {
-    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel, power, crane";
+    return "single, twin, mixed, twin_conflict_a_wins, twin_conflict_b_wins, vessel, power, crane, crane_mj";
 }
 
 const McParams *oc_loop_mc_params(const OcBenchConfig *cfg) {

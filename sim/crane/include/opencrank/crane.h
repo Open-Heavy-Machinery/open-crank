@@ -140,6 +140,16 @@ typedef struct {
 /** @brief The full-speed flow of a movement [L/min]. */
 double crane_full_lpm(const CraneParams *p, CraneAxis axis);
 
+/**
+ * @brief A movement's displacement in SI units (v1.1): m³ per metre of single-line rope (hoist), per radian
+ *        (luff), per metre of boom (tele), per radian of the superstructure (slew). Force or torque over it
+ *        is a pressure in Pa.
+ */
+double crane_disp_m3(const CraneParams *p, CraneAxis axis);
+
+/** @brief A movement's full speed in SI units (v1.1): m/s of single-line rope, rad/s, m/s, rad/s. */
+double crane_full_speed(const CraneParams *p, CraneAxis axis);
+
 /** @brief The highest pressure a movement can raise its load with: relief minus the load-sensing margin [bar]. */
 double crane_hyd_pmax_bar(const HydraulicPumpParams *pump);
 

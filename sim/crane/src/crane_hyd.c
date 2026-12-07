@@ -11,6 +11,8 @@
 
 #include <math.h>
 
+#define CRANE_HYD_PI 3.14159265358979323846
+
 static double clamp(double v, double lo, double hi) {
     if (!(v >= lo)) {
         return lo;
@@ -83,4 +85,34 @@ double crane_hyd_step(CraneState *s, const CraneParams *p, const HydraulicPumpPa
     const double torque = hydraulic_pump_step(&s->pump, pump, disp_pct, load_bar, engine_rpm, dt);
     s->share = (demand > 0.0) ? clamp(s->pump.flow_lpm / demand, 0.0, 1.0) : 1.0;
     return torque;
+}
+
+double crane_disp_m3(const CraneParams *p, CraneAxis axis) {
+    switch (axis) {
+    case CRANE_HOIST:
+        return p->hoist_l_per_m * 1e-3;
+    case CRANE_LUFF:
+        return p->luff_l_per_deg * 1e-3 * 180.0 / CRANE_HYD_PI;
+    case CRANE_TELE:
+        return p->tele_l_per_m * 1e-3;
+    case CRANE_SLEW:
+        return p->slew_l_per_rev * 1e-3 / (2.0 * CRANE_HYD_PI);
+    default:
+        return 1.0;
+    }
+}
+
+double crane_full_speed(const CraneParams *p, CraneAxis axis) {
+    switch (axis) {
+    case CRANE_HOIST:
+        return p->hoist_full_mpm / 60.0;
+    case CRANE_LUFF:
+        return p->luff_full_deg_s * CRANE_HYD_PI / 180.0;
+    case CRANE_TELE:
+        return p->tele_full_m_s;
+    case CRANE_SLEW:
+        return p->slew_full_rpm * 2.0 * CRANE_HYD_PI / 60.0;
+    default:
+        return 0.0;
+    }
 }

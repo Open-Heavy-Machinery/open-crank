@@ -115,7 +115,9 @@ void oc_crane_sensors_of(const OcLoadCrane *c, J1939Frame *f) {
         .rope_valid = true,
         .rope_m = (float)s->rope_m,
         .cylinder_valid = true,
-        .cylinder_bar = (float)crane_cylinder_bar(c->params, s->luff_rad, s->boom_m, s->hook_load_t),
+        /* v1.1: an external crane's cylinder reads the peer's luffing moment (load_external.c) */
+        .cylinder_bar = (float)(c->external ? s->cylinder_bar
+                                            : crane_cylinder_bar(c->params, s->luff_rad, s->boom_m, s->hook_load_t)),
     };
     oc_encode_crane_sensors(&se, OC_ADDR_BENCH, f);
 }

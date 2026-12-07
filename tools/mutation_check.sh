@@ -112,6 +112,7 @@ MECODEC=portable/j1939/src/oc_me_msgs.c
 PC=portable/propulsion_ctrl/src/propulsion_ctrl.c
 VESSEL=sim/runtime/src/engine_two_stroke.c
 VBENCH=sim/runtime/src/bench.c
+EXT=sim/runtime/src/load_external.c
 
 mutate "plant: combustion torque on a stationary shaft (self-start)" $PLANT \
     "if (rpm > 0.0) {
@@ -683,6 +684,27 @@ mutate "reference ECU: EEC1's torque without friction (F-99)" $ECU2 \
 mutate "reference ECU: EEC1's torque over a wrong reference (F-99)" $ECU2 \
     "return (fuel_pct * full_load_indicated_nm(p, rpm)) / p->reference_torque_nm;" \
     "return (fuel_pct * full_load_indicated_nm(p, rpm)) / 1500.0f;"
+
+# v1.1: the external crane's half of the link (OC_LOAD_EXTERNAL), caught by tests/test_crane_external.c.
+mutate "external: the luffing pressure from the rope's pull" $EXT \
+    "          positive(e->force[CRANE_LUFF]) / crane_disp_m3(p, CRANE_LUFF) / EXT_PA_PER_BAR," \
+    "          positive(e->force[CRANE_HOIST]) / crane_disp_m3(p, CRANE_LUFF) / EXT_PA_PER_BAR,"
+mutate "external: the speed target without the share" $EXT \
+    "out[(2U * i)] = moving ? (u[i] * crane_full_speed(p, a) * s->share) : 0.0;" \
+    "out[(2U * i)] = moving ? (u[i] * crane_full_speed(p, a)) : 0.0;"
+mutate "external: a stalled movement keeps its speed target" $EXT \
+    "        const bool moving = !s->stalled[i];" "        const bool moving = true;"
+mutate "external: a brake valve holds no more than relief minus the margin" $EXT \
+    "out[(2U * i) + 1U] = (raising ? pmax_pa : hold_pa) * crane_disp_m3(p, a);" \
+    "out[(2U * i) + 1U] = pmax_pa * crane_disp_m3(p, a);"
+mutate "external: a failed exchange is forgotten" $EXT \
+    "    if (e->failed || e->exchange == NULL || !e->exchange(e->ctx, out, in)) {" \
+    "    if (e->exchange == NULL || !e->exchange(e->ctx, out, in)) {"
+mutate "external: no peer is no failure" $EXT \
+    "    if (e->failed || e->exchange == NULL || !e->exchange(e->ctx, out, in)) {" \
+    "    if (e->exchange != NULL && !e->exchange(e->ctx, out, in)) {"
+mutate "external: the sensor's cylinder is the kinematic plant's" sim/runtime/src/crane_bus.c \
+    "        .cylinder_bar = (float)(c->external ? s->cylinder_bar" "        .cylinder_bar = (float)(false ? s->cylinder_bar"
 
 echo
 if ((SHARD_N > 1)); then

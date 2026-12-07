@@ -50,7 +50,10 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg) {
                 break;
             }
         }
-        if (cfg->crane != NULL) {
+        if (cfg->crane != NULL && cfg->crane_external) {
+            /* v1.1: its hydraulics here, its mechanics a peer's (oc_bench_attach_external()) */
+            oc_load_init_external(&b->loads[b->n_loads++], cfg->crane, cfg->pump, pump_engine);
+        } else if (cfg->crane != NULL) {
             oc_load_init_crane(&b->loads[b->n_loads++], cfg->crane, cfg->pump, pump_engine); /* v0.9: its pump */
         } else {
             oc_load_init_pump(&b->loads[b->n_loads++], cfg->pump, pump_engine);
@@ -447,8 +450,9 @@ const HydraulicPumpState *oc_bench_pump(const OcBench *b) {
         if (b->loads[k].kind == OC_LOAD_PUMP) {
             return &b->loads[k].u.pump.state;
         }
-        if (b->loads[k].kind == OC_LOAD_CRANE) {
-            return &b->loads[k].u.crane.state.pump;
+        const OcLoadCrane *c = oc_load_crane(&b->loads[k]);
+        if (c != NULL) {
+            return &c->state.pump;
         }
     }
     return NULL;
@@ -478,11 +482,36 @@ static size_t crane_transmit(const OcBench *b, J1939Frame *tx, OcBenchTxInfo *tx
 
 const OcLoadCrane *oc_bench_crane(const OcBench *b) {
     for (size_t k = 0U; k < b->n_loads; k++) {
-        if (b->loads[k].kind == OC_LOAD_CRANE) {
-            return &b->loads[k].u.crane;
+        const OcLoadCrane *c = oc_load_crane(&b->loads[k]);
+        if (c != NULL) {
+            return c;
         }
     }
     return NULL;
+}
+
+const OcLoadExternal *oc_bench_external(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (b->loads[k].kind == OC_LOAD_EXTERNAL) {
+            return &b->loads[k].u.external;
+        }
+    }
+    return NULL;
+}
+
+void oc_bench_attach_external(OcBench *b, OcExternalExchange exchange, void *ctx) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        oc_load_external_attach(&b->loads[k], exchange, ctx);
+    }
+}
+
+bool oc_bench_external_failed(const OcBench *b) {
+    for (size_t k = 0U; k < b->n_loads; k++) {
+        if (oc_load_external_failed(&b->loads[k])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 const ElecState *oc_bench_elec(const OcBench *b) {

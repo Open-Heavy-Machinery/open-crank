@@ -16,7 +16,11 @@
  * evaluates once per step, after the received frames. The run ends when the
  * scenario reaches `end`.
  *
- * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O, Ctrl+C or a full link, 3 invalid
+ * v1.1: on crane_mj, --peer "<command>" starts the crane's mechanics on
+ * open-tick's co-simulation link (peer.h), one exchange inside each paced
+ * step; --lateness <file> writes how late each step woke up.
+ *
+ * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O, Ctrl+C, a full link or a failed peer, 3 invalid
  * (late steps: the timing of the run cannot be trusted).
  */
 
@@ -36,7 +40,10 @@
 #include <opentick/host/socketcan.h>
 #include <opentick/oracle.h>
 
+#include "../host/peer.h"
 #include "frames_sock.h"
+
+static OcPeer g_peer; /* holds the link's buffers: keep it off the stack */
 
 #define EXIT_PASS 0
 #define EXIT_FAIL 1
@@ -56,13 +63,15 @@ static void usage(void) {
     fprintf(stderr,
             "usage: open-crank-accept <can-interface> <scenario.csv> [--machine <name>] [--engine <address>]"
             " [--criteria <file>] [--dut <address>]"
-            " [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>]\n"
+            " [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>] [--peer <command>] [--lateness <out.csv>]\n"
             "  --criteria  defaults to the scenario's path with .csv replaced by .accept.csv\n"
             "  --verdicts  writes the oracle's verdicts, one row per criterion (open-tick docs/verdict-format.md)\n"
             "  --frames    writes every frame of the bus, with kernel times (open-tick docs/frame-log-format.md)\n"
             "  --dut       source address of the device under test, default 0x%02X\n"
             "  --machine   the machine to simulate (default single): %s\n"
             "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
+            "  --peer      crane_mj only (v1.1): the command that starts the crane's mechanics (sh -c)\n"
+            "  --lateness  writes how late each step woke up: step,late_us\n"
             "  example: open-crank-accept vcan0 scenarios/hoist_step.csv\n",
             (unsigned)OC_ACCEPT_DUT_DEFAULT, oc_bench_machine_names());
 }
@@ -87,8 +96,14 @@ int main(int argc, char **argv) {
     uint8_t dut = OC_ACCEPT_DUT_DEFAULT;
     uint8_t engine = 0x00U;
     const char *machine = "single";
+    const char *peer = NULL;
+    const char *lateness_path = NULL;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) {
+            peer = argv[++i];
+        } else if (strcmp(argv[i], "--lateness") == 0 && i + 1 < argc) {
+            lateness_path = argv[++i];
+        } else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
             trace_path = argv[++i];
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             frames_path = argv[++i];
@@ -147,6 +162,11 @@ int main(int argc, char **argv) {
     const OcBenchConfig *machine_cfg = oc_bench_machine(machine);
     if (machine_cfg == NULL) {
         fprintf(stderr, "open-crank-accept: no machine '%s' (known: %s)\n", machine, oc_bench_machine_names());
+        return EXIT_ERROR;
+    }
+    const char *peer_err = oc_peer_check(machine_cfg, peer);
+    if (peer_err != NULL) {
+        fprintf(stderr, "open-crank-accept: %s: %s\n", machine, peer_err);
         return EXIT_ERROR;
     }
     oc_bench_init(&bench, machine_cfg);
@@ -219,6 +239,21 @@ int main(int argc, char **argv) {
            oc_bench_name(&bench), ifname, scenario_path, criteria_path, (unsigned)dut);
     fflush(stdout);
 
+    FILE *lateness = NULL;
+    if (lateness_path != NULL) {
+        lateness = fopen(lateness_path, "w");
+        if (lateness == NULL) {
+            perror("open-crank-accept: cannot open the lateness file");
+            return EXIT_ERROR;
+        }
+        fprintf(lateness, "step,late_us\n");
+    }
+    if (peer != NULL && !oc_peer_start(&g_peer, &bench, peer)) {
+        fprintf(stderr, "open-crank-accept: %s; no verdict\n", oc_peer_message(&g_peer));
+        otk_socketcan_close(&sock);
+        return EXIT_ERROR;
+    }
+
     OtkPacer pacer;
     otk_pacer_init(&pacer, otk_ns_from_ms(bench.cfg->step_ms));
     if (log_frames) {
@@ -250,6 +285,9 @@ int main(int argc, char **argv) {
         J1939Frame tx[OC_BENCH_TX_MAX];
         OcBenchTxInfo txi[OC_BENCH_TX_MAX];
         const size_t n = oc_bench_step_ex(&bench, tx, txi, sizeof(tx) / sizeof(tx[0]));
+        if (oc_bench_external_failed(&bench)) {
+            break; /* the peer failed: no verdict, named below */
+        }
         for (size_t i = 0; i < n; i++) {
             OtkCanFrame out;
             oc_frame_to_otk(&tx[i], &out);
@@ -266,6 +304,14 @@ int main(int argc, char **argv) {
             oc_trace_row(&tr, &bench, NULL); /* power: the PMS's columns empty, it runs in another process */
         }
         otk_pacer_wait(&pacer);
+        if (lateness != NULL) {
+            fprintf(lateness, "%u,%.1f\n", (unsigned)(bench.t_ms / bench.cfg->step_ms), (double)pacer.last_late / 1000.0);
+        }
+    }
+    const bool peer_ok = oc_peer_finish(&g_peer, "open-crank-accept") && !oc_bench_external_failed(&bench);
+    if (lateness != NULL && fclose(lateness) != 0) {
+        fprintf(stderr, "open-crank-accept: cannot write %s\n", lateness_path);
+        return EXIT_ERROR;
     }
 
     if (trace != NULL) {
@@ -279,6 +325,10 @@ int main(int argc, char **argv) {
     }
     otk_socketcan_close(&sock);
 
+    if (!peer_ok) {
+        fprintf(stderr, "open-crank-accept: the crane's peer failed at %.2f s; no verdict\n", oc_bench_time_s(&bench));
+        return EXIT_ERROR;
+    }
     if (!g_running) {
         fprintf(stderr, "open-crank-accept: interrupted at %.2f s; no verdict\n", oc_bench_time_s(&bench));
         return EXIT_ERROR;
