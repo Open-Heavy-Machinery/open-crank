@@ -21,8 +21,9 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.8** (done, `v0.8.0`) | Level 1 governs Level 2: your controller commands your engine ECU | 1 and 2 |
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
+| **v1.1** | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) *(planned)* | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
-| Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view first, then the physics), reconfigurable bridge signals, 3D machines (separate repos) | — |
+| Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view, then the physics in v1.1), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
 ## Definition of done (every release)
 
@@ -592,6 +593,36 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 
 ---
 
+## v1.1: The external load, MuJoCo's crane behind the load port *(planned)*
+
+**Status: designed on 2026-12-07, not started.** Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md), v0.2). It pulls open-tick v0.6, a lockstep co-simulation link.
+
+**Goal.** A crane whose mechanics a physics engine not written by this project computes, in lockstep with the bench, while the controller and its calibration stay exactly as in `v1.0.0`.
+
+**In scope**
+
+- **A new load kind, `OC_LOAD_EXTERNAL`,** and a new machine (`crane_mj`, the name settled when building) on which MuJoCo is the only owner of the crane's joints. The machine `crane` and its kinematic plant stay as they are: the SIL reference without MuJoCo.
+- **The hydraulics stay here, in C.** `sim/crane/crane.c` is split into a hydraulic part (the pump, the flow sharing, relief, the brake valves, the pressures, the torque on engine A) and a kinematic part. `OC_LOAD_CRANE` uses both; the external crane uses the hydraulic part with MuJoCo's mechanics.
+- **What crosses each step,** at the bench's 10 ms (the bench owns time, D6): to the peer, per movement, a velocity target (spool × share × full speed) and a force limit (relief minus margin, times the movement's displacement, so a stall against relief is physical), the hook's mass, the reeving and the start pose; back, per movement, position, velocity and actuator force, and the hook's offset from the boom's head (the sway). The pressure of a step comes from the forces of the step before (the pump's time constant is 25 steps).
+- **The crane in MuJoCo has boom60's shape** (open-crane v0.2), so the controller's calibration (`MC_CRANE`, boom60) matches it by construction. Its carrier is fixed to the ground.
+- **Determinism:** two runs byte-identical on one machine; against a reference trace in the repository, the same verdicts and the columns within a tolerance written before building. Across machines: measured and recorded, not a criterion.
+- Trace columns of `crane_mj` (the sway, the forces).
+
+**Out of scope.** Any change to `portable/` or to the controller's calibration; the LTM 1400-6.1 (open-crane v0.4); the Tang and Level 2 in the loop with MuJoCo; tipping fed back into the limiter.
+
+**Exit criteria**
+
+- [ ] 1. Every earlier machine's traces and frame logs are byte-identical to `v1.0.0`'s, `crane` after the hydraulic split included.
+- [ ] 2. `crane_mj` with open-crane's peer: the scenarios in `scenarios/crane_mj/` pass their accept files, written before building. Any criterion of `scenarios/crane/` changed or dropped there is listed with its reason.
+- [ ] 3. Two runs byte-identical on one runner; against the reference trace, the same verdicts and the columns within tolerance on CI's runners.
+- [ ] 4. `portable/` unchanged; `tools/check_api.py` passes against `api/v1.0.0.txt`.
+- [ ] 5. A missing or slow peer fails the run cleanly (a test).
+- [ ] 6. Docs: ARCHITECTURE §4.6's five points on what the port does not give an external engine, answered one by one; `docs/parameters.md`; `docs/bus-interface.md` unchanged.
+
+**Order.** open-tick v0.6, then this milestone (the hydraulic split first, byte-identical, then the external kind), then open-crane v0.2. Cut 2, the Level 1 board on `can0` against MuJoCo in real time, is open-crane v0.3.
+
+---
+
 ## Track R: Firmware in the loop in Renode (parallel)
 
 **Goal.** Firmware in the loop inside CI: the board's firmware, run in an emulator, regulates the simulated engine.
@@ -621,7 +652,7 @@ No commitment to dates.
 
 - **Coupling with external 3D engines, in two phases**, in [open-crane](https://github.com/Open-Heavy-Machinery/open-crane), the family's MuJoCo crane (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md); planned on 2026-12-07):
   - **(a) visual only, one way:** open-crane v0.1 poses its model from this crane's joints, live from the bus (OC_CRANE_SENSORS, OC_CRANE_VALVES, EEC1) or from a trace. It listens and sends nothing, so it works the same in SIL and on the board, and it needs nothing new from open-crank or open-tick: the bus messages are part of the stable API since `v1.0.0`. Its model is LTM 1400-6.1 class, so a boom shorter than 14.8 m is clipped and flagged.
-  - **(b) co-simulation:** the 3D engine computes physics that goes back to the plant through the load port (v0.7; ARCHITECTURE §4.6 lists what the port does not give yet), in SIL with a fixed step, and on the board only if a design shows it fits the hard loop's budget. It gets a design of its own after (a). The lockstep exchange would be open-tick's, pulled by an open-crank milestone.
+  - **(b) co-simulation, designed on 2026-12-07:** MuJoCo computes the crane's mechanics and the plant's hydraulics turn them into the torque on engine A, through the load port ([v1.1](#v11-the-external-load-mujocos-crane-behind-the-load-port-planned)), in lockstep over open-tick v0.6's link. Cut 1 is SIL at a fixed step, in CI (this v1.1, open-crane v0.2); cut 2 is the Level 1 board on `can0` against MuJoCo in real time at the 10 ms step, without the Tang's hard loop (open-crane v0.3).
   - **Deferred, not dropped (the maintainer, 2026-12-07):** a browser view with primitive shapes in open-rig, and a live bridge from open-tick (Track V), after (a).
 - **Simulated engines whose signals the bridge reproduces and reconfigures:** the FPGA turns any plant's state into the signals its ECU expects, from the machine's profile.
 - 3D machines, such as a crane in Gazebo or O3DE with ROS 2, in separate repositories: a bridge and a generic crane description, with no brand and no manufacturer meshes.
