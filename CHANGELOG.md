@@ -2,6 +2,18 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
+## v1.1.1: Z6 on a real bus (2026-12-08)
+
+A fix to the crane's oracle, found when open-crane v0.3 ran `crane_mj` against the Level 1 board ([#95](https://github.com/Open-Heavy-Machinery/open-crank/pull/95)). Nothing changes for a controller. The embedded control API and the bus interface are as in v1.1.0, `portable/` changes only in `version.h`, and every trace is byte-identical to v1.1.0's.
+
+### Fixed
+
+- **Z6 compares with the last two OC_CRANE_SENSORS** (`lmb_err_pct`, [docs/acceptance.md](docs/acceptance.md), "The crane"). Z6 checks the controller's utilisation against the oracle's; on a real bus the controller may send its valves before it has read the last sensors.
+  - On the board, four `crane_mj` scenarios failed only Z6 against the last sensors alone, up to 20.8 % in `all_four_heavy`, where MuJoCo's utilisation moves 50 % in one 20 ms period.
+  - Offline, the board's value matched the last sensors or the ones before within 0.25 %, OC_CRANE_VALVES' half bit, in every frame.
+  - With the fix, all eight scenarios pass on the board, 101 of 101 criteria ([open-crane's evidence](https://github.com/Open-Heavy-Machinery/open-crane/tree/v0.3.0/docs/measurements/2026-12-08-board-cosim)).
+  - `tests/test_accept.c` checks it, and fails on v1.1.0's oracle. In memory every verdict stays the same.
+
 ## v1.1.0: MuJoCo's crane behind the load port (2026-12-08)
 
 A crane whose mechanics a physics engine not written here computes, in lockstep with the bench (v1.1, [#93](https://github.com/Open-Heavy-Machinery/open-crank/pull/93); phase b, cut 1, of the coupling with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane)). The machine `crane_mj` keeps `crane`'s hydraulics, controller and calibration, and hands its joints to open-crane's MuJoCo crane over open-tick v0.6's co-simulation link. The embedded control API, `portable/` and the bus interface do not change.
