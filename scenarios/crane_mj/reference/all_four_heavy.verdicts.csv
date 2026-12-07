@@ -1,0 +1,12 @@
+id,verdict,status,from_s,until_s,event,event_s,reaction,reaction_ms,fail_s,text
+Z1,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,SR-40: controller: never in FAULT (its DM1's red stop lamp), so no FAULT stall
+Z2,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,490,,SR-40: engine A (its EEC1) stays at or above rpm_min (600 rpm)
+Z3,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,SR-41: controller: no spool command beyond its lever for longer than the release's ease-down (1 s at 100 %/s) plus 100 ms for a lever to reach the controller and its spools to come back (0.1 % is two bits)
+Z4,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,SR-41: controller: every held lever's spool is the same share of it (0.6 % of the lever: a bit at 10 %)
+Z5,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,SR-41: controller: no spool at 0 while its lever is held and the LMB does not cut it
+Z6,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,controller: its utilisation within 1 % of the oracle's, from the same sensors
+Z7,PASS,ok,0.000000,18.000000,,,,,,SR-38: at 100 % hoisting up, luffing down and telescoping out are cut within 100 ms
+Z8,PASS,ok,0.000000,18.000000,,,,,,SR-38: the LMB's state is stop from 100 %
+Z9,PASS,ok,0.000000,18.000000,,,,,,SR-39: the warning between 90 and 100 %
+Z10,PASS,ok,4.500000,18.000000,start=1,0.500000,measured,0,,SR-39: no warning below 90 %
+F1,PASS,ok,9.000000,13.990000,crane.hoist=80,6.000000,measured,20,,SR-41: controller: four movements share the pump and none stops
