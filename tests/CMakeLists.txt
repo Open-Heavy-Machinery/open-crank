@@ -53,7 +53,7 @@ foreach(machine ${OC_MULTI_MACHINES})
     list(APPEND OC_MACHINE_SCENARIO_GLOBS ${OC_SCENARIO_DIR}/${machine}/*.csv)
 endforeach()
 file(GLOB OC_SCENARIO_FILES CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/*.csv ${OC_SCENARIO_DIR}/board/*.csv ${OC_SCENARIO_DIR}/l2/*.csv
-     ${OC_SCENARIO_DIR}/crane_l2/*.csv ${OC_MACHINE_SCENARIO_GLOBS})
+     ${OC_SCENARIO_DIR}/crane_l2/*.csv ${OC_SCENARIO_DIR}/crane_mj/*.csv ${OC_MACHINE_SCENARIO_GLOBS})
 list(FILTER OC_SCENARIO_FILES EXCLUDE REGEX "\\.accept\\.csv$") # acceptance criteria, not scenarios
 if(NOT OC_SCENARIO_FILES)
     message(FATAL_ERROR "no scenario files found in ${OC_SCENARIO_DIR}")

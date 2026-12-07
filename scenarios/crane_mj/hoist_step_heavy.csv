@@ -1,0 +1,20 @@
+# A hoist lever step from 0 to 100 % with a heavy hook (60 t on eight falls: about 240 bar) at 1000 rpm, the
+# crane's version of v0.8's lever steps: the 180 cm3 pump against the turbocharger's lag. The controller's
+# ramp and anti-stall hold engine A above rpm_min with no FAULT (SR-40), and speed with flow raises it to
+# give the flow. Machine: crane_mj; run with --machine crane_mj and its peer (open-crane's ohm_cosim.py). The same file as scenarios/crane/hoist_step_heavy.csv, on MuJoCo's mechanics.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,1000
+0.0,crane.hook_t,60
+0.0,crane.reeving,8
+0.0,crane.pose.luff_deg,70
+0.0,crane.pose.boom_m,12.7
+0.0,crane.pose.rope_m,100
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.hoist,100
+16.0,crane.hoist,0
+20.0,end,0

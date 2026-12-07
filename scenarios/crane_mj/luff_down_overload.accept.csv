@@ -1,0 +1,17 @@
+# Acceptance criteria for scenarios/crane_mj/luff_down_overload.csv (run with --machine crane_mj and its peer, docs/acceptance.md "The crane with MuJoCo"). Format: docs/acceptance.md.
+# Z1-Z10 are common to every crane scenario (docs/acceptance.md, "The crane"); the margins of 0.5 % around
+# 90 and 100 % leave room for the controller's float and the oracle's double on the same sensors.
+id,from,until,tolerance_ms,condition,text
+Z1,start=1+4000ms,end,0,dm1_red_stop == 0,SR-40: controller: never in FAULT (its DM1's red stop lamp), so no FAULT stall
+Z2,start=1+4000ms,end,0,engine_rpm >= 600,SR-40: engine A (its EEC1) stays at or above rpm_min (600 rpm)
+Z3,start=1+4000ms,end,1100,spool_excess <= 0.1,SR-41: controller: no spool command beyond its lever for longer than the release's ease-down (1 s at 100 %/s) plus 100 ms for a lever to reach the controller and its spools to come back (0.1 % is two bits)
+Z4,start=1+4000ms,end,100,share_spread <= 0.6,SR-41: controller: every held lever's spool is the same share of it (0.6 % of the lever: a bit at 10 %)
+Z5,start=1+4000ms,end,100,share_min > 0,SR-41: controller: no spool at 0 while its lever is held and the LMB does not cut it
+Z6,start=1+4000ms,end,0,lmb_err_pct <= 1,controller: its utilisation within 1 % of the oracle's, from the same sensors
+Z7,begin,end,100,sens_util_pct >= 100.5 -> spool_hoist <= 0 && spool_luff >= 0 && spool_tele <= 0,SR-38: at 100 % hoisting up, luffing down and telescoping out are cut within 100 ms
+Z8,begin,end,30,sens_util_pct >= 100.5 -> lmb_state == 2,SR-38: the LMB's state is stop from 100 %
+Z9,begin,end,30,sens_util_pct >= 90.5 && sens_util_pct <= 99.5 -> lmb_state == 1,SR-39: the warning between 90 and 100 %
+Z10,start=1+4000ms,end,30,sens_util_pct <= 89.5 -> lmb_state == 0,SR-39: no warning below 90 %
+L1,crane.luff=-50+11000ms,crane.luff=0-10ms,0,lmb_state == 2 && spool_luff == 0,SR-38: controller: luffing down stopped by the LMB before 54 degrees
+L2,crane.hoist=50+100ms,crane.hoist=0-10ms,0,spool_hoist == 0 && spool_luff == 0 && spool_tele == 0,SR-38: controller: at 110 % hoisting up, luffing down and telescoping out stay cut
+L3,crane.luff=50+100ms,26.0-10ms,0,spool_luff > 0,SR-38: controller: luffing up, which reduces the load moment, stays allowed
