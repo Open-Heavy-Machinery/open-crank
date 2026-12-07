@@ -66,7 +66,7 @@
  * | `pump_cmd_pct`   | OC_PUMP_CMD displacement; 0 if "not available"                    | 0       |
  * | `spool_hoist`, `spool_luff`, `spool_tele`, `spool_slew` | the DUT's spool commands (OC_CRANE_VALVES), signed; 0 if not available | 0 |
  * | `lmb_state`      | its LMB state: 0 normal, 1 warning, 2 stop, 3 not available       | 3       |
- * | `lmb_err_pct`    | its utilisation minus the oracle's, absolute (both clamped to OC_CRANE_VALVES' 125 %); a gap if either is not available | gap |
+ * | `lmb_err_pct`    | its utilisation minus the oracle's, absolute (both clamped to OC_CRANE_VALVES' 125 %), against the last OC_CRANE_SENSORS or the one before, whichever is nearer (v1.1.1: the DUT may send its valves before it has read the last sensors); a gap if the DUT's or both of the oracle's are not available | gap |
  * | `lever_hoist`, `lever_luff`, `lever_tele` | the bench's levers (OC_CRANE_LEVERS), signed | gap |
  * | `sens_util_pct`  | the utilisation from the last OC_CRANE_SENSORS: the load from the luffing cylinder's pressure against the chart at that length and radius | gap |
  * | `spool_excess`   | the most any spool exceeds its lever (|spool| - |lever|, or |spool| + |lever| against it); negative while every spool is within its lever | gap |
@@ -213,6 +213,8 @@ typedef struct {
     float lever[4];                            /**< the last OC_CRANE_LEVERS, -100 .. 100 (0 if not available) */
     bool util_valid;
     double util_pct;                           /**< the oracle's utilisation from the last sensors */
+    bool util_prev_valid;
+    double util_prev_pct;                      /**< from the sensors before the last (v1.1.1) */
 } OcAccept;
 
 /** @brief Sets up @p a for the device under test at @p dut and fills @p table to use it; the engine is 0x00. */

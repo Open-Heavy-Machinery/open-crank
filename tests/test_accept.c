@@ -3,10 +3,12 @@
  * @file test_accept.c
  * @brief open-crank's observables for the acceptance oracle (sim/accept):
  *        decoding of TSC1, OC_PUMP_CMD and the DUT's DM1, defaults, and frames from other
- *        nodes; the power table (v0.7 step 4): the switchboard's frames and the PMS's.
+ *        nodes; the power table (v0.7 step 4): the switchboard's frames and the PMS's; the crane
+ *        table's lmb_err_pct against the last two OC_CRANE_SENSORS (v1.1.1).
  *        The oracle itself is tested in open-tick.
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "check.h"
@@ -14,9 +16,13 @@
 #include <opencrank/can_otk.h>
 #include <opencrank/j1939.h>
 #include <opencrank/j1939_diag.h>
+#include <opencrank/crane.h>
+#include <opencrank/oc_crane_msgs.h>
 #include <opencrank/oc_ep_msgs.h>
 #include <opencrank/oc_me_msgs.h>
 #include <opencrank/oc_msgs.h>
+#include <opencrank/runtime/bench.h>
+#include <opencrank/runtime/crane_bus.h>
 #include <opentick/oracle.h>
 
 /* ------------------------------------------------------------ open-crank's table */
@@ -402,6 +408,65 @@ static void test_power_tsc1(void) { /* SR-28 */
     CHECK(decode_power(&f, up) == 0U); /* not a set */
 }
 
+/* ------------------------------------------------------------ the crane's table (v1.1.1) */
+
+#define BENCH 0xFCU
+
+static size_t decode_crane(const J1939Frame *jf, OtkOracleUpdate *up) {
+    OtkCanFrame f;
+    oc_frame_to_otk(jf, &f);
+    return oc_accept_decode_crane(&accept, &f, up, OTK_ORACLE_MAX_OBSERVABLES);
+}
+
+/* The bench's OC_CRANE_SENSORS with @p load_t on a 30 m boom at 60 deg; returns the oracle's utilisation. */
+static double crane_sensors(const CraneParams *p, double load_t) {
+    const OcCraneSensors m = {
+        .slew_valid = true, .slew_deg = 0.0f, .luff_valid = true, .luff_deg = 60.0f, .boom_valid = true,
+        .boom_m = 30.0f, .rope_valid = true, .rope_m = 40.0f, .cylinder_valid = true,
+        .cylinder_bar = (float)crane_cylinder_bar(p, 60.0 * 3.14159265358979323846 / 180.0, 30.0, load_t),
+    };
+    J1939Frame f;
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    oc_encode_crane_sensors(&m, BENCH, &f);
+    CHECK(decode_crane(&f, up) == 1U && up[0].observable == OC_ACCEPT_C_SENS_UTIL_PCT && !up[0].value.gap);
+    return up[0].value.value;
+}
+
+/* The DUT's OC_CRANE_VALVES with @p util_pct (a gap if negative); returns lmb_err_pct (-1 for a gap). */
+static double crane_valves(double util_pct) {
+    OcCraneValves m;
+    memset(&m, 0, sizeof(m));
+    m.utilisation_valid = (util_pct >= 0.0);
+    m.utilisation_pct = (float)util_pct;
+    m.lmb = OC_CRANE_LMB_NORMAL;
+    J1939Frame f;
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    oc_encode_crane_valves(&m, OC_ACCEPT_DUT_DEFAULT, &f);
+    const size_t n = decode_crane(&f, up);
+    for (size_t i = 0U; i < n; i++) {
+        if (up[i].observable == OC_ACCEPT_C_LMB_ERR_PCT) {
+            return up[i].value.gap ? -1.0 : up[i].value.value;
+        }
+    }
+    CHECK(false);
+    return -2.0;
+}
+
+static void test_accept_crane_lmb_err(void) {
+    const CraneParams *p = oc_bench_machine("crane")->crane;
+    oc_accept_init_crane(&accept, OC_ACCEPT_DUT_DEFAULT, 0x00U, BENCH, p, &accept_table);
+    CHECK(crane_valves(50.0) == -1.0); /* no sensors yet */
+    const double u5 = crane_sensors(p, 5.0);
+    const double u10 = crane_sensors(p, 10.0);
+    const double u15 = crane_sensors(p, 15.0);
+    CHECK(u5 > 0.0 && u15 < 125.0 && (u10 - u5) > 5.0 && (u15 - u10) > 5.0);
+    /* OC_CRANE_VALVES carries 0.5 %/bit: within 0.25 % of the sensors the DUT computed from */
+    CHECK(crane_valves(u15) <= 0.25);                   /* the last sensors */
+    CHECK(crane_valves(u10) <= 0.25);                   /* the one before: not read yet */
+    CHECK(fabs(crane_valves(u5) - (u10 - u5)) <= 0.25); /* two before: the nearer is still u10 */
+    CHECK(crane_valves(-1.0) == -1.0);                  /* the DUT's not available */
+}
+
 int main(void) {
     RUN_TEST(test_accept_table);
     RUN_TEST(test_accept_me_telegraph);
@@ -416,5 +481,6 @@ int main(void) {
     RUN_TEST(test_power_switchboard);
     RUN_TEST(test_power_orders);
     RUN_TEST(test_power_tsc1);
+    RUN_TEST(test_accept_crane_lmb_err);
     return check_report();
 }
