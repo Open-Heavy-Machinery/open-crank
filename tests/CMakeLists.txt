@@ -125,6 +125,9 @@ endif()
 set(OC_CRANE_MJ_PEER "" CACHE STRING "The command of crane_mj's peer (open-crane's ohm_cosim.py); empty: its scenarios are not run")
 if(OC_CRANE_MJ_PEER)
     file(GLOB crane_mj_accept CONFIGURE_DEPENDS ${OC_SCENARIO_DIR}/crane_mj/*.accept.csv)
+    # v1.2: free_operation waits 10 minutes for a cab, a node no in-memory runner has; it runs on vcan
+    # (tools/free_vcan_check.sh), so it has no run, determinism or reference here.
+    list(FILTER crane_mj_accept EXCLUDE REGEX "/free_operation\\.accept\\.csv$")
     foreach(criteria ${crane_mj_accept})
         get_filename_component(criteria_name ${criteria} NAME)
         string(REGEX REPLACE "\\.accept\\.csv$" "" scenario_name ${criteria_name})

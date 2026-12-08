@@ -77,6 +77,25 @@ jobs:
           cmake --build build -j
       - name: crane_mj's scenarios with MuJoCo's crane (accept, deterministic, reference)
         run: ctest --test-dir build -L crane_mj --output-on-failure -j "$(nproc)"
+      - name: Set up vcan0
+        id: vcan
+        run: |
+          if ! sudo modprobe vcan 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe vcan || true
+          fi
+          if sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0; then
+            echo "available=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=no" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Free operation with a scripted cab against MuJoCo's crane on vcan0 (v1.2, --cab)
+        if: steps.vcan.outputs.available == 'yes'
+        run: tools/free_vcan_check.sh build vcan0 crane_mj "$PY $PWD/open-crane/ohm_cosim.py --state-port 0"
+      - name: Report that free operation was not run
+        if: steps.vcan.outputs.available != 'yes'
+        run: echo "::warning::vcan is not available on this runner; free operation against MuJoCo's crane was NOT run"
       - name: Against the reference, every scenario (identical or within tolerance, recorded)
         if: always()
         run: ctest --test-dir build -R '^reference_crane_mj_' -V | grep -A12 'compare_reference ' | grep -v 'Test command'
@@ -394,6 +413,11 @@ jobs:
       - name: Frame log with kernel times on vcan0 (open-crank-accept --frames)
         if: steps.vcan.outputs.available == 'yes' && matrix.shard == 1
         run: tools/frames_vcan_check.sh build vcan0
+      - name: Free operation with a scripted cab on vcan0 (v1.2, --cab; crane, and crane_mj with the kinematic peer)
+        if: steps.vcan.outputs.available == 'yes' && matrix.shard == 3
+        run: |
+          tools/free_vcan_check.sh build vcan0 crane
+          tools/free_vcan_check.sh build vcan0 crane_mj "python3 -I $PWD/tools/cosim/crane_kinematic_peer.py"
       - name: Report that the demo was not run
         if: steps.vcan.outputs.available != 'yes'
         run: echo "::warning::vcan is not available on this runner; the vcan demo and the acceptance suite were NOT run"

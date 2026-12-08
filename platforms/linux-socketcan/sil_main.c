@@ -16,12 +16,17 @@
  * step; a peer that fails stops the run with exit status 6. --lateness <file>
  * writes how late each step woke up (the pacer's measure, one row per step),
  * for a paced run to state its timing.
+ *
+ * v1.2, free operation: on a machine with a crane, --cab <address> leaves
+ * OC_CRANE_LEVERS and OC_OPERATOR to a cab at that address: the bench sends
+ * neither.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <opencrank/runtime/bench.h>
@@ -46,11 +51,12 @@ static void handle_sigint(int sig) {
 
 static void usage(void) {
     fprintf(stderr, "usage: open-crank-sil <can-interface> <scenario.csv> [--machine <name>] [--peer <command>] [--trace <out.csv>] [--frames <out.csv>]\n"
-                    "                     [--lateness <out.csv>] [--stop-at-end]\n"
+                    "                     [--lateness <out.csv>] [--stop-at-end] [--cab <address>]\n"
                     "  --machine  the machine to simulate (default single): %s\n"
                     "  --peer     crane_mj only (v1.1): the command that starts the crane's mechanics (sh -c)\n"
                     "  --lateness writes how late each step woke up: step,late_us\n"
                     "  --stop-at-end  stops at the scenario's end instead of holding the last values\n"
+                    "  --cab      crane and crane_mj (v1.2): a cab at this address sends the levers and OC_OPERATOR, not the bench\n"
                     "  example: open-crank-sil vcan0 scenarios/hoist_step.csv\n",
             oc_bench_machine_names());
 }
@@ -64,6 +70,8 @@ int main(int argc, char **argv) {
     const char *peer = NULL;
     const char *lateness_path = NULL;
     bool stop_at_end = false;
+    bool has_cab = false;
+    unsigned long cab = 0UL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--machine") == 0 && i + 1 < argc) {
             machine = argv[++i];
@@ -71,6 +79,15 @@ int main(int argc, char **argv) {
             peer = argv[++i];
         } else if (strcmp(argv[i], "--lateness") == 0 && i + 1 < argc) {
             lateness_path = argv[++i];
+        } else if (strcmp(argv[i], "--cab") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            const char *arg = argv[++i];
+            cab = strtoul(arg, &end, 0);
+            if (end == arg || *end != '\0' || cab > 0xFDUL) {
+                fprintf(stderr, "open-crank-sil: bad address '%s' (0x00..0xFD)\n", arg);
+                return 2;
+            }
+            has_cab = true;
         } else if (strcmp(argv[i], "--stop-at-end") == 0) {
             stop_at_end = true;
         } else if (strcmp(argv[i], "--trace") == 0 && i + 1 < argc) {
@@ -99,6 +116,11 @@ int main(int argc, char **argv) {
     const char *peer_err = oc_peer_check(machine_cfg, peer);
     if (peer_err != NULL) {
         fprintf(stderr, "open-crank-sil: %s: %s\n", machine, peer_err);
+        return 2;
+    }
+    const char *cab_err = has_cab ? oc_bench_cab_check(machine_cfg, (uint8_t)cab) : NULL;
+    if (cab_err != NULL) {
+        fprintf(stderr, "open-crank-sil: %s: --cab 0x%02lX: %s\n", machine, cab, cab_err);
         return 2;
     }
     FILE *lateness = NULL;
@@ -145,6 +167,9 @@ int main(int argc, char **argv) {
     OcBench bench;
     oc_bench_init(&bench, machine_cfg);
     oc_bench_set_scenario(&bench, &g_scenario);
+    if (has_cab) {
+        oc_bench_set_cab(&bench); /* v1.2: the cab sends the levers and OC_OPERATOR */
+    }
     static OcFramesSock frames; /* large: keep it off the stack */
     const bool log_frames = frames_path != NULL;
     if (log_frames) {

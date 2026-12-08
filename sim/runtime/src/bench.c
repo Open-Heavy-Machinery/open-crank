@@ -84,6 +84,25 @@ void oc_bench_set_scenario(OcBench *b, const OcScenario *s) {
     otk_player_init(&b->player, s, apply_signal, &b->sig);
 }
 
+const char *oc_bench_cab_check(const OcBenchConfig *cfg, uint8_t cab) {
+    if (cfg->crane == NULL) {
+        return "--cab is for a machine with a crane (crane, crane_mj)";
+    }
+    if (cab == OC_ADDR_BENCH) {
+        return "the cab cannot be at the bench's address, 0xFC";
+    }
+    for (size_t i = 0U; i < cfg->n_engines; i++) {
+        if (cab == cfg->engines[i].address) {
+            return "the cab cannot be at an engine's address";
+        }
+    }
+    return NULL;
+}
+
+void oc_bench_set_cab(OcBench *b) {
+    b->cab = true;
+}
+
 void oc_bench_set_frame_log(OcBench *b, OtkFrameLog *log) {
     b->frames = log;
     b->mc_in_flight_n = 0U;
@@ -363,8 +382,8 @@ static size_t transmit(OcBench *b, J1939Frame *tx, OcBenchTxInfo *txi, size_t ca
     }
     const OcBenchTxInfo direct = { otk_ns_from_ms(t), NULL, OTK_FRAME_OK }; /* no link */
 
-    /* The operator panel. */
-    if (due(t, cfg->operator_period_ms)) {
+    /* The operator panel, unless a cab is (v1.2). */
+    if (!b->cab && due(t, cfg->operator_period_ms)) {
         const OcOperator op = {
             .target_speed_valid = b->sig.target_rpm > 0.0,
             .target_speed_rpm = (float)b->sig.target_rpm,
@@ -464,7 +483,7 @@ static size_t crane_transmit(const OcBench *b, J1939Frame *tx, OcBenchTxInfo *tx
     const OcLoadCrane *c = oc_bench_crane(b);
     J1939Frame f;
     size_t k = n;
-    if (due(b->t_ms, cfg->operator_period_ms)) {
+    if (!b->cab && due(b->t_ms, cfg->operator_period_ms)) { /* the levers, unless a cab sends them (v1.2) */
         OcCraneLevers lv;
         for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
             lv.valid[i] = true;

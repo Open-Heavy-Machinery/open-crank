@@ -6,6 +6,7 @@
  */
 
 #include "check.h"
+#include <opencrank/oc_crane_msgs.h>
 #include <opencrank/oc_msgs.h>
 #include <opencrank/runtime/bench.h>
 
@@ -191,12 +192,46 @@ static void test_pump_command_times_out(void) {
     CHECK(b.pump_cmd_applied_pct == 0.0);
 }
 
+/* Free operation (v1.2): with a cab the bench sends neither OC_OPERATOR nor OC_CRANE_LEVERS, and the rest stays. */
+static void test_cab_leaves_levers(void) {
+    const OcBenchConfig *crane = oc_bench_machine("crane");
+    CHECK(oc_bench_cab_check(crane, 0x80U) == NULL);
+    CHECK(oc_bench_cab_check(crane, OC_ADDR_BENCH) != NULL);
+    CHECK(oc_bench_cab_check(crane, crane->engines[0].address) != NULL);
+    CHECK(oc_bench_cab_check(crane, crane->engines[1].address) != NULL);
+    CHECK(oc_bench_cab_check(&OC_BENCH_SINGLE, 0x80U) != NULL); /* no crane */
+    CHECK(oc_bench_cab_check(oc_bench_machine("crane_mj"), 0x80U) == NULL);
+    for (int with_cab = 0; with_cab <= 1; with_cab++) {
+        static OcBench b;
+        oc_bench_init(&b, crane);
+        if (with_cab != 0) {
+            oc_bench_set_cab(&b);
+        }
+        unsigned op = 0U;
+        unsigned levers = 0U;
+        unsigned sensors = 0U;
+        J1939Frame tx[OC_BENCH_TX_MAX];
+        for (uint32_t t = 0; t < 1000U; t += b.cfg->step_ms) {
+            const size_t n = oc_bench_step(&b, tx, OC_BENCH_TX_MAX);
+            for (size_t i = 0; i < n; i++) {
+                const uint32_t pgn = j1939_id_pgn(tx[i].id);
+                op += (pgn == OC_PGN_OPERATOR);
+                levers += (pgn == OC_PGN_CRANE_LEVERS);
+                sensors += (pgn == OC_PGN_CRANE_SENSORS);
+            }
+        }
+        CHECK((with_cab != 0) ? (op == 0U && levers == 0U) : (op == 50U && levers == 50U));
+        CHECK(sensors == 50U);
+    }
+}
+
 int main(void) {
     RUN_TEST(test_message_periods);
     RUN_TEST(test_engine_silent_when_key_off);
     RUN_TEST(test_tsc1_reaches_engine_ecu);
     RUN_TEST(test_mc_frames_lost);
     RUN_TEST(test_pump_command_times_out);
+    RUN_TEST(test_cab_leaves_levers);
     RUN_TEST(test_tsc1_integrity_checked);
     RUN_TEST(test_engine_link_delay);
     RUN_TEST(test_mc_link_delay);

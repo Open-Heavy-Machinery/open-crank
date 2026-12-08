@@ -1,0 +1,25 @@
+# Acceptance criteria for scenarios/crane_mj/free_operation.csv (run with --cab, docs/acceptance.md "Free operation").
+# Format: docs/acceptance.md. Only criteria that hold whatever the operator does, written before building (v1.2):
+# Z1, Z2 and Z6 to Z10 of every crane scenario, unchanged, and C1 to C8 on the cab's silence. Z3 to Z5 are left
+# out: they grade a spool against a lever held still between steps, and a hand moves a lever all the time.
+# C1 to C8: a spool may be away from 0 only while the cab's levers are fresh. A lever older than 200 ms
+# reads as a gap here and as 0 in the controller, which acts on a lost lever at once, without the release's
+# ease-down (docs/safety.md, SR-42). So once the cab falls silent every spool must be back at 0 within 100 ms:
+# the controller's 10 ms loop and the frames' way, with room to spare. 0.05 % is one bit of OC_CRANE_VALVES. One
+# OC_CRANE_LEVERS carries all four levers, so the slew's spool is graded against the hoist lever's freshness.
+id,from,until,tolerance_ms,condition,text
+Z1,start=1+4000ms,end,0,dm1_red_stop == 0,SR-40: controller: never in FAULT (its DM1's red stop lamp), so no FAULT stall
+Z2,start=1+4000ms,end,0,engine_rpm >= 600,SR-40: engine A (its EEC1) stays at or above rpm_min (600 rpm)
+Z6,start=1+4000ms,end,0,lmb_err_pct <= 1,controller: its utilisation within 1 % of the oracle's, from the same sensors
+Z7,begin,end,100,sens_util_pct >= 100.5 -> spool_hoist <= 0 && spool_luff >= 0 && spool_tele <= 0,SR-38: at 100 % hoisting up, luffing down and telescoping out are cut within 100 ms
+Z8,begin,end,30,sens_util_pct >= 100.5 -> lmb_state == 2,SR-38: the LMB's state is stop from 100 %
+Z9,begin,end,30,sens_util_pct >= 90.5 && sens_util_pct <= 99.5 -> lmb_state == 1,SR-39: the warning between 90 and 100 %
+Z10,start=1+4000ms,end,30,sens_util_pct <= 89.5 -> lmb_state == 0,SR-39: no warning below 90 %
+C1,begin,end,100,spool_hoist > 0.05 -> lever_hoist >= -100,SR-42: controller: the hoist's spool up only while the cab's hoist lever is fresh (back at 0 within 100 ms once 200 ms pass without one)
+C2,begin,end,100,spool_hoist < -0.05 -> lever_hoist >= -100,SR-42: controller: the hoist's spool down only while the cab's hoist lever is fresh
+C3,begin,end,100,spool_luff > 0.05 -> lever_luff >= -100,SR-42: controller: the luff's spool up only while the cab's luff lever is fresh
+C4,begin,end,100,spool_luff < -0.05 -> lever_luff >= -100,SR-42: controller: the luff's spool down only while the cab's luff lever is fresh
+C5,begin,end,100,spool_tele > 0.05 -> lever_tele >= -100,SR-42: controller: the telescope's spool out only while the cab's telescope lever is fresh
+C6,begin,end,100,spool_tele < -0.05 -> lever_tele >= -100,SR-42: controller: the telescope's spool in only while the cab's telescope lever is fresh
+C7,begin,end,100,spool_slew > 0.05 -> lever_hoist >= -100,SR-42: controller: the slew's spool only while the cab's levers are fresh (its frame's hoist lever)
+C8,begin,end,100,spool_slew < -0.05 -> lever_hoist >= -100,SR-42: controller: the slew's spool the other way only while the cab's levers are fresh

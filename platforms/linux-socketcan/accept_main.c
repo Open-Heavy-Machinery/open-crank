@@ -20,7 +20,12 @@
  * open-tick's co-simulation link (peer.h), one exchange inside each paced
  * step; --lateness <file> writes how late each step woke up.
  *
- * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O, Ctrl+C, a full link or a failed peer, 3 invalid
+ * v1.2, free operation: on a machine with a crane, --cab <address> leaves
+ * OC_CRANE_LEVERS and OC_OPERATOR to a cab at that address (the bench sends
+ * neither) and the oracle reads the levers from it. Ctrl+C then ends the run
+ * with a verdict: every window is graded up to the last step that ran.
+ *
+ * Exit codes: 0 pass, 1 fail, 2 usage, format, I/O, Ctrl+C (without --cab), a full link or a failed peer, 3 invalid
  * (late steps: the timing of the run cannot be trusted).
  */
 
@@ -63,7 +68,8 @@ static void usage(void) {
     fprintf(stderr,
             "usage: open-crank-accept <can-interface> <scenario.csv> [--machine <name>] [--engine <address>]"
             " [--criteria <file>] [--dut <address>]"
-            " [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>] [--peer <command>] [--lateness <out.csv>]\n"
+            " [--trace <out.csv>] [--verdicts <out.csv>] [--frames <out.csv>] [--peer <command>] [--lateness <out.csv>]"
+            " [--cab <address>]\n"
             "  --criteria  defaults to the scenario's path with .csv replaced by .accept.csv\n"
             "  --verdicts  writes the oracle's verdicts, one row per criterion (open-tick docs/verdict-format.md)\n"
             "  --frames    writes every frame of the bus, with kernel times (open-tick docs/frame-log-format.md)\n"
@@ -72,6 +78,8 @@ static void usage(void) {
             "  --engine    the address of the engine whose TSC1 counts (default 0x00)\n"
             "  --peer      crane_mj only (v1.1): the command that starts the crane's mechanics (sh -c)\n"
             "  --lateness  writes how late each step woke up: step,late_us\n"
+            "  --cab       crane and crane_mj (v1.2): a cab at this address sends the levers and OC_OPERATOR, not the\n"
+            "              bench; Ctrl+C ends the run with its verdicts, graded up to there\n"
             "  example: open-crank-accept vcan0 scenarios/hoist_step.csv\n",
             (unsigned)OC_ACCEPT_DUT_DEFAULT, oc_bench_machine_names());
 }
@@ -98,8 +106,16 @@ int main(int argc, char **argv) {
     const char *machine = "single";
     const char *peer = NULL;
     const char *lateness_path = NULL;
+    bool has_cab = false;
+    uint8_t cab = 0U;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--cab") == 0 && i + 1 < argc) {
+            if (!parse_address(argv[++i], &cab)) {
+                fprintf(stderr, "open-crank-accept: bad address '%s' (0x00..0xFD)\n", argv[i]);
+                return EXIT_ERROR;
+            }
+            has_cab = true;
+        } else if (strcmp(argv[i], "--peer") == 0 && i + 1 < argc) {
             peer = argv[++i];
         } else if (strcmp(argv[i], "--lateness") == 0 && i + 1 < argc) {
             lateness_path = argv[++i];
@@ -169,8 +185,21 @@ int main(int argc, char **argv) {
         fprintf(stderr, "open-crank-accept: %s: %s\n", machine, peer_err);
         return EXIT_ERROR;
     }
+    if (has_cab) {
+        const char *cab_err = oc_bench_cab_check(machine_cfg, cab);
+        if (cab_err == NULL && cab == dut) {
+            cab_err = "the cab cannot be at the device under test's address";
+        }
+        if (cab_err != NULL) {
+            fprintf(stderr, "open-crank-accept: %s: --cab 0x%02X: %s\n", machine, (unsigned)cab, cab_err);
+            return EXIT_ERROR;
+        }
+    }
     oc_bench_init(&bench, machine_cfg);
     oc_bench_set_scenario(&bench, &g_scenario);
+    if (has_cab) {
+        oc_bench_set_cab(&bench); /* v1.2: the cab sends the levers and OC_OPERATOR */
+    }
 
     OcAccept accept;
     OtkOracleTable table;
@@ -186,6 +215,9 @@ int main(int argc, char **argv) {
         oc_accept_init_power(&accept, dut, machine_cfg->switchboard->address, sets, n_sets, &table);
     } else if (crane) { /* v0.9: the crane's own table */
         oc_accept_init_crane(&accept, dut, machine_cfg->engines[0].address, OC_ADDR_BENCH, machine_cfg->crane, &table);
+        if (has_cab) {
+            oc_accept_crane_levers_from(&accept, cab);
+        }
     } else {
         oc_accept_init_engine(&accept, dut, engine, &table);
     }
@@ -237,6 +269,10 @@ int main(int argc, char **argv) {
 
     printf("open-crank-accept: [%s] on %s, scenario %s, criteria %s, device under test 0x%02X\n",
            oc_bench_name(&bench), ifname, scenario_path, criteria_path, (unsigned)dut);
+    if (has_cab) {
+        printf("open-crank-accept: the cab at 0x%02X sends the levers and OC_OPERATOR; Ctrl+C ends the run with its"
+               " verdicts\n", (unsigned)cab);
+    }
     fflush(stdout);
 
     FILE *lateness = NULL;
@@ -260,6 +296,7 @@ int main(int argc, char **argv) {
         oc_frames_sock_anchor(&frames); /* t = 0 */
     }
     uint32_t dut_frames = 0U;
+    OtkNs graded = 0U; /* the last step the oracle evaluated */
     while (g_running) {
         OtkCanFrame in;
         OtkSocketCanRxInfo rx = { false, false, 0U };
@@ -278,6 +315,7 @@ int main(int argc, char **argv) {
             }
         }
         otk_oracle_step(&g_oracle, otk_ns_from_ms(bench.t_ms));
+        graded = otk_ns_from_ms(bench.t_ms);
         if (oc_bench_scenario_done(&bench)) {
             break;
         }
@@ -329,9 +367,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "open-crank-accept: the crane's peer failed at %.2f s; no verdict\n", oc_bench_time_s(&bench));
         return EXIT_ERROR;
     }
-    if (!g_running) {
+    if (!g_running && !has_cab) {
         fprintf(stderr, "open-crank-accept: interrupted at %.2f s; no verdict\n", oc_bench_time_s(&bench));
         return EXIT_ERROR;
+    }
+    if (!g_running) { /* v1.2: free operation ends when the operator stops it */
+        oc_accept_stop(&g_oracle, graded);
+        printf("open-crank-accept: stopped by Ctrl+C at %.2f s; every window graded up to there\n",
+               (double)graded / 1e9);
     }
 
     if (oc_bench_link_overflows(&bench) != 0U) {
