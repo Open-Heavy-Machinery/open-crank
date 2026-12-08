@@ -22,6 +22,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
 | **v1.1** (done, `v1.1.0`) | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) | 1 |
+| **v1.2** (in progress) | Free operation: a cab of your own on the bus drives the crane, with no script, and the oracle grades what it sees | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view, then the physics in v1.1), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
@@ -628,6 +629,32 @@ Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heav
 - [x] 6. Docs: ARCHITECTURE §4.6's five points on what the port does not give an external engine, answered one by one; `docs/parameters.md`; `docs/bus-interface.md` unchanged. *ARCHITECTURE §4.6, "What an external physics engine needed from the port, and what v1.1 gave it"; `docs/parameters.md`, "Machine `crane_mj`" (the hold factor an Estimate); `docs/acceptance.md`, "The crane with MuJoCo".*
 
 **Order.** open-tick v0.6, then this milestone (the hydraulic split first, byte-identical, then the external kind), then open-crane v0.2. Cut 2, the Level 1 board on `can0` against MuJoCo in real time, is open-crane v0.3.
+
+---
+
+## v1.2: Free operation, a cab on the bus
+
+**Status:** in progress; designed on 2026-12-08, with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) v0.4's virtual cab (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md)).
+
+**Goal.** A person operates the crane from a node of their own on the bus, a cab, with no script, while the oracle watches; when they stop, the run gives its verdict. Anyone can drive the crane with any CAN node that sends the documented messages: the controller already reads OC_CRANE_LEVERS and OC_OPERATOR from any source address, so nothing in `portable/` changes.
+
+**In scope**
+
+- **`--cab <address>`** on `open-crank-sil` and `open-crank-accept`, on `crane` and `crane_mj` only: the bench sends neither OC_CRANE_LEVERS nor OC_OPERATOR, and everything else it sends stays (OC_CRANE_SENSORS, the engines' frames). The cab, at that address, sends them. The address must not be the bench's (`0xFC`), the device under test's or an engine's.
+- **The oracle reads the levers from the cab's address**, not from the bench's; the sensors still come from the bench. The crane's table reads no OC_OPERATOR field.
+- **`scenarios/crane_mj/free_operation.csv`**: both engines started, a start pose and a hook (20 t on four falls, as `luff_down_overload` starts), no lever row, and an `end` at 10 minutes (an estimate of a demo's length). It runs on `crane_mj` with its peer and on `crane`.
+- **Its criteria are only those that hold whatever the operator does**, written before building: Z1, Z2 and Z6 to Z10 of every crane scenario, unchanged, and C1 to C8, a spool away from 0 only while the cab's levers are fresh (SR-42: a lost lever acts at once). Z3 to Z5 grade a spool against a lever held still between steps, and are left out.
+- **Ctrl+C ends a run with `--cab` cleanly:** every window is graded up to the last step that ran, and the verdicts are written. Without `--cab`, Ctrl+C still gives no verdict.
+
+**Out of scope.** Any change to `portable/` or to a message on the bus; a key or engine start from the cab (the engines start from the scenario); the cab itself (open-crane v0.4); the in-memory runners, where no other node can be on the bus.
+
+**Exit criteria**
+
+- [ ] 1. On `vcan`, a scripted cab (a test sender) drives the free scenario with the reference controller on `crane` and on `crane_mj` (the kinematic peer in the `vcan` jobs, MuJoCo's in the `crane_mj` job): the controller's spools follow its levers, the bench sends no OC_CRANE_LEVERS and no OC_OPERATOR, and the run, stopped with Ctrl+C, passes every criterion and writes its verdicts.
+- [ ] 2. Without a cab, the controller reads 0: every spool it sends is 0, and the run passes.
+- [ ] 3. C1 to C8 bite: a controller that keeps a lost lever, or eases it down, fails them (a mutant, checked by hand and recorded in the pull request).
+- [ ] 4. Every earlier trace is unchanged (CI's `traces` job); `portable/` is unchanged and `tools/check_api.py` passes against `api/v1.0.0.txt`.
+- [ ] 5. Docs: `docs/acceptance.md` ("Free operation"), `docs/bus-interface.md` (who sends the levers with a cab), the README.
 
 ---
 

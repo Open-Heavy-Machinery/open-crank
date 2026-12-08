@@ -1,0 +1,21 @@
+# Free operation (v1.2): a person operates the crane from a cab, a node of their own on the bus, with no
+# script. The bench starts both engines and sets the crane's start pose and hook, then sends no lever and
+# no operator frame: with --cab <address> the cab sends OC_CRANE_LEVERS and OC_OPERATOR, and the oracle
+# reads the levers from it. 20 t on four falls below a 30 m boom at 60 degrees, as luff_down_overload
+# starts: luffing down or telescoping out reaches the load moment limiter's cut. The end, at 10 minutes, is
+# an estimate of a demo's length; Ctrl+C ends the run sooner, graded up to there (docs/acceptance.md, "Free
+# operation"). Machine: crane_mj with its peer, or crane:
+#   open-crank-accept vcan0 scenarios/crane_mj/free_operation.csv --machine crane_mj --peer "<command>" --cab <address>
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,crane.hook_t,20
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,30
+0.0,crane.pose.rope_m,60
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+600.0,end,0
