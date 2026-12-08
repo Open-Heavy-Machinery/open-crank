@@ -22,7 +22,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v0.9** (done, `v0.9.0`) | The crane's kinematics: a two-engine crane, four movements on one pump, flow sharing and a load moment limiter | 1 and 2 |
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
 | **v1.1** (done, `v1.1.0`) | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) | 1 |
-| **v1.2** (in progress) | Free operation: a cab of your own on the bus drives the crane, with no script, and the oracle grades what it sees | 1 |
+| **v1.2** (done, `v1.2.0`) | Free operation: a cab of your own on the bus drives the crane, with no script, and the oracle grades what it sees | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view, then the physics in v1.1), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
@@ -634,7 +634,13 @@ Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heav
 
 ## v1.2: Free operation, a cab on the bus
 
-**Status:** in progress; designed on 2026-12-08, with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) v0.4's virtual cab (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md)).
+**Status:** done, released as `v1.2.0` (2026-12-08): [#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97); designed on 2026-12-08, with [open-crane](https://github.com/Open-Heavy-Machinery/open-crane) v0.4's virtual cab (its [ROADMAP](https://github.com/Open-Heavy-Machinery/open-crane/blob/main/ROADMAP.md)), which is still *(planned)*. All five exit criteria are met, on `vcan`; the board has not run free operation yet.
+- **Stated limits and deviations from the specification:**
+  - C1 to C8 were first written with 1100 ms, as if a lost lever were eased down; set to 100 ms before any run, because the controller acts on a lost lever at once (SR-42);
+  - C7 and C8 grade the slew's spool against the hoist lever's freshness: the slew lever is not an observable (open-tick's 16 per table);
+  - `oc_accept_stop()` ends the windows by writing into open-tick's oracle state (`until_ns`), a public field;
+  - the cab's hand throttle and fault reset are not graded: the crane's table has no observable of OC_OPERATOR;
+  - `version.h` changed to 1.2.0, its only line in `portable/`, as the API check requires of a release (the maintainer's decision of 2026-12-07).
 
 **Goal.** A person operates the crane from a node of their own on the bus, a cab, with no script, while the oracle watches; when they stop, the run gives its verdict. Anyone can drive the crane with any CAN node that sends the documented messages: the controller already reads OC_CRANE_LEVERS and OC_OPERATOR from any source address, so nothing in `portable/` changes.
 
@@ -650,11 +656,11 @@ Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heav
 
 **Exit criteria**
 
-- [ ] 1. On `vcan`, a scripted cab (a test sender) drives the free scenario with the reference controller on `crane` and on `crane_mj` (the kinematic peer in the `vcan` jobs, MuJoCo's in the `crane_mj` job): the controller's spools follow its levers, the bench sends no OC_CRANE_LEVERS and no OC_OPERATOR, and the run, stopped with Ctrl+C, passes every criterion and writes its verdicts.
-- [ ] 2. Without a cab, the controller reads 0: every spool it sends is 0, and the run passes.
-- [ ] 3. C1 to C8 bite: a controller that keeps a lost lever, or eases it down, fails them (a mutant, checked by hand and recorded in the pull request).
-- [ ] 4. Every earlier trace is unchanged (CI's `traces` job); `portable/` is unchanged and `tools/check_api.py` passes against `api/v1.0.0.txt`.
-- [ ] 5. Docs: `docs/acceptance.md` ("Free operation"), `docs/bus-interface.md` (who sends the levers with a cab), the README.
+- [x] 1. On `vcan`, a scripted cab (a test sender) drives the free scenario with the reference controller on `crane` and on `crane_mj` (the kinematic peer in the `vcan` jobs, MuJoCo's in the `crane_mj` job): the controller's spools follow its levers, the bench sends no OC_CRANE_LEVERS and no OC_OPERATOR, and the run, stopped with Ctrl+C, passes every criterion and writes its verdicts. *`tools/free_vcan_check.sh` with `tools/scripted_cab.py`, on all three: the luff and slew spools at their levers' 50 % and 40 %, in one share; every spool at 0 300 ms after the cab falls silent with the hoist held; 0 levers and 0 OC_OPERATOR from the bench; 15 of 15 criteria after Ctrl+C at about 17 s, the verdict file written ([run 47980250682](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47980250682), jobs `vcan demo (3/6)` and `crane_mj`).*
+- [x] 2. Without a cab, the controller reads 0: every spool it sends is 0, and the run passes. *The same script, with nobody at the cab's address: every spool 0, 15 of 15 ([run 47980250682](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47980250682)).*
+- [x] 3. C1 to C8 bite: a controller that keeps a lost lever, or eases it down, fails them (a mutant, checked by hand and recorded in the pull request). *Both mutants fail C2 at 13.21 s, `spool_hoist = -30, lever_hoist = gap` ([#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97)). They are not in `tools/accept_mutants.sh`, which runs in memory, where no cab can fall silent.*
+- [x] 4. Every earlier trace is unchanged (CI's `traces` job); `portable/` is unchanged and `tools/check_api.py` passes against `api/v1.0.0.txt`. *CI's `traces unchanged versus the base branch` ([run 47980250682](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47980250682)), and 58 runs of every machine but `crane_mj` byte-identical to `v1.1.1`'s build; `crane_mj`'s eight scenarios within their reference. 507 entries, 0 removed, 0 changed, 0 added; the release changes `version.h` only.*
+- [x] 5. Docs: `docs/acceptance.md` ("Free operation"), `docs/bus-interface.md` (who sends the levers with a cab), the README. *[docs/acceptance.md](docs/acceptance.md#free-operation-v12), [docs/bus-interface.md](docs/bus-interface.md) (the cab as a node, in both node tables), README "Running on a virtual CAN bus".*
 
 ---
 

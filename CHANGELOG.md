@@ -2,7 +2,16 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
-## v1.1.1: Z6 on a real bus (2026-12-08)
+## v1.2.0: Free operation, a cab on the bus (2026-12-08)
+
+A person drives the crane from a node of their own on the bus, a cab, with no script, and the oracle grades what it sees (v1.2, [#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97); the demo's cut 1, with open-crane v0.4's virtual cab, *(planned)*). The embedded control API and the bus interface do not change, `portable/` changes only in `version.h`, and every earlier trace is byte-identical to v1.1.1's.
+
+### Added
+
+- **`--cab <address>`** on `open-crank-sil` and `open-crank-accept`, on `crane` and `crane_mj`: the bench sends neither OC_CRANE_LEVERS nor OC_OPERATOR, and a cab at that address does; refused at the bench's, the device under test's or an engine's address. The crane's oracle reads the levers from the cab. With `--cab`, Ctrl+C ends the run with its verdicts, every window graded up to the last step ([docs/acceptance.md](docs/acceptance.md), "Free operation"). Without `--cab`, Ctrl+C still gives no verdict.
+- **`scenarios/crane_mj/free_operation.csv`**: both engines started, `luff_down_overload`'s pose and hook, no lever row, 10 minutes. Its criteria hold whatever the operator does: Z1, Z2, Z6 to Z10, and C1 to C8 (SR-42: a spool away from 0 only while the cab's levers are fresh).
+- **`tools/free_vcan_check.sh` and `tools/scripted_cab.py`**: free operation on `vcan` with a scripted cab of the standard library; in CI on `crane`, and on `crane_mj` with the kinematic peer and with MuJoCo's crane.
+
 
 A fix to the crane's oracle, found when open-crane v0.3 ran `crane_mj` against the Level 1 board ([#95](https://github.com/Open-Heavy-Machinery/open-crank/pull/95)). Nothing changes for a controller. The embedded control API and the bus interface are as in v1.1.0, `portable/` changes only in `version.h`, and every trace is byte-identical to v1.1.0's.
 
