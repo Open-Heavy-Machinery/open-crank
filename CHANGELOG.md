@@ -2,6 +2,12 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
+## Unreleased
+
+### Added
+
+- **The LMB's LEDs on the Level 1 board** (`oc-stm32g4-demo-crane` only): green on PB4 below 90 %, red blinking at 2 Hz from 90 %, red steady from 100 % or with the sensors stale, red steady in FAULT, both off while waiting for the engine ([platforms/stm32g4/README.md](platforms/stm32g4/README.md)). They let a video of the demo show that the board is the controller. `portable/`, the bus interface and every other firmware are unchanged.
+
 ## v1.2.0: Free operation, a cab on the bus (2026-12-08)
 
 A person drives the crane from a node of their own on the bus, a cab, with no script, and the oracle grades what it sees (v1.2, [#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97); the demo's cut 1, with open-crane v0.4's virtual cab, *(planned)*). The embedded control API and the bus interface do not change, `portable/` changes only in `version.h`, and every earlier trace is byte-identical to v1.1.1's.
