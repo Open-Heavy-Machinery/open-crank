@@ -23,6 +23,7 @@ Scope is deliberately narrow. Each milestone is small enough to finish and usefu
 | **v1.0** (done, `v1.0.0`) | The embedded control API, everything together on the board | 1 and 2 |
 | **v1.1** (done, `v1.1.0`) | The external load: MuJoCo's crane behind the load port, in lockstep (open-crane's phase b, cut 1) | 1 |
 | **v1.2** (done, `v1.2.0`) | Free operation: a cab of your own on the bus drives the crane, with no script, and the oracle grades what it sees | 1 |
+| **v1.3** (done, `v1.3.0`) | The LMB's cut held until the lever returns to neutral (SR-43), and its LEDs on the Level 1 board | 1 |
 | **Track R** | Firmware in the loop in Renode (parallel) | 1 |
 | Beyond 1.0 | Co-simulation with 3D engines (MuJoCo first, in open-crane: the view, then the physics in v1.1), reconfigurable bridge signals, 3D machines (separate repos) | — |
 
@@ -661,6 +662,15 @@ Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heav
 - [x] 3. C1 to C8 bite: a controller that keeps a lost lever, or eases it down, fails them (a mutant, checked by hand and recorded in the pull request). *Both mutants fail C2 at 13.21 s, `spool_hoist = -30, lever_hoist = gap` ([#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97)). They are not in `tools/accept_mutants.sh`, which runs in memory, where no cab can fall silent.*
 - [x] 4. Every earlier trace is unchanged (CI's `traces` job); `portable/` is unchanged and `tools/check_api.py` passes against `api/v1.0.0.txt`. *CI's `traces unchanged versus the base branch` ([run 47980250682](https://github.com/Open-Heavy-Machinery/open-crank/actions/runs/47980250682)), and 58 runs of every machine but `crane_mj` byte-identical to `v1.1.1`'s build; `crane_mj`'s eight scenarios within their reference. 507 entries, 0 removed, 0 changed, 0 added; the release changes `version.h` only.*
 - [x] 5. Docs: `docs/acceptance.md` ("Free operation"), `docs/bus-interface.md` (who sends the levers with a cab), the README. *[docs/acceptance.md](docs/acceptance.md#free-operation-v12), [docs/bus-interface.md](docs/bus-interface.md) (the cab as a node, in both node tables), README "Running on a virtual CAN bus".*
+
+---
+
+## v1.3: The LMB's cut held, and its LEDs on the board
+
+**Status: done** (2026-12-08), released as `v1.3.0`. Not planned ahead: both came out of the demo's cut 1 on the board, with open-crane's virtual cab ([open-crane #14](https://github.com/Open-Heavy-Machinery/open-crane/pull/14)).
+- **The cut held** (SR-43, [#101](https://github.com/Open-Heavy-Machinery/open-crank/pull/101)), in the form the maintainer chose on 2026-12-08: per movement, until its lever returns to the dead band; no hysteresis; the LMB's state left as the sensors say. H1 in `luff_down_held` fails the controller without it, in memory and on the board.
+- **The LEDs** on the Level 1 board ([#100](https://github.com/Open-Heavy-Machinery/open-crank/pull/100)), so that a video shows the board is the controller.
+- **Stated limits:** the oracle takes the reference controller's dead band (1 %) as the release threshold; `tools/accept_mutants.sh` has no hold mutant on MuJoCo, only `tools/mutation_check.sh`'s unit-test mutants; `version.h` changed to 1.3.0, as the API check requires of a release.
 
 ---
 

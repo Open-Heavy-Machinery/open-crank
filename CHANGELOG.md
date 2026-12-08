@@ -2,6 +2,22 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
+## v1.3.0: The LMB's cut held, and its LEDs on the board (2026-12-08)
+
+Found on the board in the demo's cut 1, a person operating the crane with open-crane's virtual cab against MuJoCo's crane: with a lever held, the load moment limiter's cut came and went (F-144). The embedded control API does not change (`tools/check_api.py`: 507 entries, 0 changed; a context's fields are not contract), and `portable/` changes in `machine_ctrl` and `version.h`.
+
+### Changed
+
+- **The LMB's cut is held until the lever returns to neutral** (SR-43, [#101](https://github.com/Open-Heavy-Machinery/open-crank/pull/101)). A movement the stop cut (hoisting up, luffing down, telescoping out) stays cut while its lever is held that way, even once the utilisation falls back under 100 %; a fresh, valid lever in the dead band or the other way releases it, and a stale one neither holds nor releases. The STOP cut (SR-38) and the state and utilisation in OC_CRANE_VALVES (SR-39) do not change. This is open-crank's design, not a quoted rule: no standard consulted fixes how a cut is released ([docs/safety.md](docs/safety.md), SR-43).
+  - The oracle keeps the same memory, so Z3 to Z5 do not count a held movement as held and not cut.
+  - `crane_mj`'s references for `luff_down_overload`, `hoist_over_chart` and `tele_out_overload` were recorded again, with the same verdicts. Every other trace is byte-identical to v1.2.0's (CI's `traces` jobs on #101).
+  - On the board, the nine `crane_mj` scenarios pass 113 of 113, and `luff_down_held` fails H1 on v1.2.0's firmware. With a person operating, a cut spool reopened 10 to 15 times per run without the hold and 0 times with it.
+
+### Added
+
+- **`luff_down_held`** (`crane`, `crane_mj`): luffing down held into the cut for 24 s. H1 (SR-43) fails the controller without the hold on `crane_mj`.
+- **The LMB's LEDs on the Level 1 board** ([#100](https://github.com/Open-Heavy-Machinery/open-crank/pull/100), `oc-stm32g4-demo-crane` only): green on PB4 below 90 %, red blinking at 2 Hz from 90 %, red steady from 100 % or with the sensors stale, red steady in FAULT, both off while waiting for the engine ([platforms/stm32g4/README.md](platforms/stm32g4/README.md)). They let a video of the demo show that the board is the controller. #100 left every other firmware byte-identical; #101's controller change reaches every firmware that runs `machine_ctrl`.
+
 ## v1.2.0: Free operation, a cab on the bus (2026-12-08)
 
 A person drives the crane from a node of their own on the bus, a cab, with no script, and the oracle grades what it sees (v1.2, [#97](https://github.com/Open-Heavy-Machinery/open-crank/pull/97); the demo's cut 1, with open-crane v0.4's virtual cab, *(planned)*). The embedded control API and the bus interface do not change, `portable/` changes only in `version.h`, and every earlier trace is byte-identical to v1.1.1's.
