@@ -284,6 +284,69 @@ static void test_lmb_cut(void) {
     CHECK(h.mc.lmb == OC_CRANE_LMB_WARNING && h.valves.lmb == OC_CRANE_LMB_WARNING);
 }
 
+/* SR-43 (F-144): a movement the stop cut stays cut while its lever is held that way, even once the
+ * utilisation falls back under 100 %; the state still says what the utilisation is (SR-39). Its lever back
+ * in the dead band releases it; a lever the other way is never held; stale levers neither hold nor release. */
+static void test_lmb_cut_held(void) {
+    Harness h;
+    CraneState s;
+    memset(&s, 0, sizeof(s));
+    s.luff_rad = 60.0 * 3.14159265358979 / 180.0;
+    s.boom_m = 30.0;
+    s.hook_load_t = 1.0;
+    const double one_t = crane_utilisation_pct(boom60(), &s); /* % per tonne at this pose */
+    const OcCraneSensors over = sensors_of(60.0, 30.0, 110.0 / one_t);
+    const OcCraneSensors warn = sensors_of(60.0, 30.0, 95.0 / one_t);
+    const OcCraneSensors fine = sensors_of(60.0, 30.0, 50.0 / one_t);
+    const float cut[4] = { 50.0f, -50.0f, 50.0f, 30.0f }; /* hoist up, luff down, telescope out; and slew */
+    h_init(&h);
+    h.sensors = over;
+    h_to_run(&h);
+    memcpy(h.lever, cut, sizeof(cut));
+    h_run(&h, 500U);
+    CHECK(h.mc.lmb == OC_CRANE_LMB_STOP);
+    CHECK(h.mc.spool_pct[0] == 0.0f && h.mc.spool_pct[1] == 0.0f && h.mc.spool_pct[2] == 0.0f);
+    CHECK(h.mc.spool_pct[3] > 0.0f);
+    h.sensors = warn; /* the utilisation falls back under 100 % with the levers still held */
+    h_run(&h, 1000U);
+    CHECK(h.mc.lmb == OC_CRANE_LMB_WARNING && h.valves.lmb == OC_CRANE_LMB_WARNING);
+    CHECK(h.mc.spool_pct[0] == 0.0f && h.mc.spool_pct[1] == 0.0f && h.mc.spool_pct[2] == 0.0f);
+    CHECK(h.valves.spool_pct[0] == 0.0f && h.valves.spool_pct[1] == 0.0f && h.valves.spool_pct[2] == 0.0f);
+    CHECK(h.mc.spool_pct[3] > 0.0f); /* slewing was never cut */
+    h.sensors = fine; /* far under the chart: still held */
+    h_run(&h, 500U);
+    CHECK(h.mc.lmb == OC_CRANE_LMB_NORMAL && h.mc.spool_pct[1] == 0.0f);
+    /* stale levers neither hold nor release */
+    h.levers_send = false;
+    h_run(&h, 500U);
+    h.levers_send = true;
+    h_run(&h, 100U);
+    CHECK(h.mc.spool_pct[0] == 0.0f && h.mc.spool_pct[1] == 0.0f && h.mc.spool_pct[2] == 0.0f);
+    /* the luff lever inside the dead band releases the luff alone */
+    h.lever[1] = -0.5f;
+    h_run(&h, 50U);
+    h.lever[1] = -50.0f;
+    h_run(&h, 500U);
+    CHECK(h.mc.spool_pct[1] < 0.0f);
+    CHECK(h.mc.spool_pct[0] == 0.0f && h.mc.spool_pct[2] == 0.0f);
+    /* the other way releases too, and is allowed at once: hoist down, telescope in */
+    h.lever[0] = -50.0f;
+    h.lever[2] = -50.0f;
+    h_run(&h, 500U);
+    CHECK(h.mc.spool_pct[0] < 0.0f && h.mc.spool_pct[2] < 0.0f);
+    h.lever[0] = 50.0f;
+    h.lever[2] = 50.0f;
+    h_run(&h, 1000U); /* a reversed lever is eased through 0 first (SR-42) */
+    CHECK(h.mc.spool_pct[0] > 0.0f && h.mc.spool_pct[2] > 0.0f);
+    /* without a stop, nothing is ever held */
+    h_init(&h);
+    h.sensors = warn;
+    h_to_run(&h);
+    memcpy(h.lever, cut, sizeof(cut));
+    h_run(&h, 500U);
+    CHECK(h.mc.lmb == OC_CRANE_LMB_WARNING && h.mc.spool_pct[1] < 0.0f);
+}
+
 /* Lost or invalid sensors stop the LMB, as a limiter that cannot see the load must; lost levers stop the
  * movements. */
 static void test_lost_inputs(void) {
@@ -312,6 +375,11 @@ static void test_lost_inputs(void) {
     h_run(&h, 500U);
     CHECK(h.mc.lmb == OC_CRANE_LMB_STOP && h.mc.spool_pct[0] == 0.0f);
     h.sensors.cylinder_valid = true;
+    h_run(&h, 1000U);
+    CHECK(h.mc.lmb == OC_CRANE_LMB_NORMAL && h.mc.spool_pct[0] == 0.0f); /* the stop's cut is held (SR-43) */
+    h.lever[0] = 0.0f; /* until the lever returns to neutral */
+    h_run(&h, 50U);
+    h.lever[0] = 50.0f;
     h_run(&h, 1000U);
     CHECK(h.mc.lmb == OC_CRANE_LMB_NORMAL && h.mc.spool_pct[0] > 0.0f);
     /* lost levers */
@@ -527,6 +595,7 @@ int main(void) {
     RUN_TEST(test_speed_with_flow);
     RUN_TEST(test_flow_sharing);
     RUN_TEST(test_lmb_cut);
+    RUN_TEST(test_lmb_cut_held);
     RUN_TEST(test_lost_inputs);
     RUN_TEST(test_frames_and_states);
     RUN_TEST(test_release_eases);

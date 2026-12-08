@@ -295,7 +295,7 @@ The F1 windows start at 2 s: on a real bus the PMS may start before the switchbo
 
 The machine `crane` is a mobile crane's two engines on one segment: engine A (`d936la6`) turns one 180 cm³ load-sensing pump for the four movements of the crane `boom60`, and engine B (`d9508a7`) idles beside it ([parameters.md](parameters.md)). Its device under test is the machine controller, which reads the levers (OC_CRANE_LEVERS) and the crane's sensors (OC_CRANE_SENSORS) and sends the spools (OC_CRANE_VALVES) besides TSC1 and OC_PUMP_CMD ([bus-interface.md](bus-interface.md#the-cranes-interface-v09); [safety.md](safety.md) SR-38 to SR-41). Its scenarios are in `scenarios/crane/`. Every runner takes `--machine crane`; `open-crank-mc --claim --crane` plays the device under test on `vcan`.
 
-**Its own observables.** Sixteen, open-tick's limit for one table (`oc_accept_init_crane()`, listed in `sim/accept/include/opencrank/accept.h`): the pump command, the four spools, the LMB's state and how far its utilisation is from the oracle's (`lmb_err_pct`), three levers, the utilisation the oracle computes itself from the sensors and the crane's data (`sens_util_pct`), three derived from the spools and the last levers (`spool_excess`, `share_spread`, `share_min`), the DUT's red stop lamp and engine A's speed. The oracle reads the frames the DUT receives (the bench's levers and sensors, engine A's EEC1) as well as those it sends; the runners feed it both, in memory and on `vcan`. The slew lever is not an observable: slewing is never cut, and its share is in `share_spread` and `share_min`.
+**Its own observables.** Sixteen, open-tick's limit for one table (`oc_accept_init_crane()`, listed in `sim/accept/include/opencrank/accept.h`): the pump command, the four spools, the LMB's state and how far its utilisation is from the oracle's (`lmb_err_pct`), three levers, the utilisation the oracle computes itself from the sensors and the crane's data (`sens_util_pct`), three derived from the spools and the last levers (`spool_excess`, `share_spread`, `share_min`), the DUT's red stop lamp and engine A's speed. The oracle reads the frames the DUT receives (the bench's levers and sensors, engine A's EEC1) as well as those it sends; the runners feed it both, in memory and on `vcan`. The slew lever is not an observable: slewing is never cut, and its share is in `share_spread` and `share_min`. A movement the DUT's stop cut counts as cut in `spool_excess`'s shares, `share_spread` and `share_min` until its lever is back inside the reference controller's dead band (1 %) or the other way (SR-43); an invalid lever neither holds nor releases it.
 
 Every scenario starts both engines (engine A claims `0x00`, engine B `0x01`) and has Z1 to Z10:
 
@@ -321,6 +321,7 @@ The margins of 0.5 % around 90 and 100 % leave room for the controller's float a
 | `all_four_heavy` | all four movements with 30 t, from 1000 rpm: 587 L/min asked for | F1 (SR-41): the four share the pump, none stops |
 | `hoist_step_heavy` | a hoist lever step to 100 % with 60 t at 1000 rpm, released at 16 s | P1: the lever's full flow within 8 s; Z1, Z2 (SR-40): the ramp and the anti-stall hold engine A through the turbocharger's lag; RS1 (SR-42, v1.0): engine A at or below 2200 rpm after the release, 100 rpm under the controller's overspeed fault; RS2: the released spool at 0 within the ease-down plus 100 ms |
 | `luff_down_overload` | luffing down with 20 t into overload, then 2 t more | L1 (SR-38): luffing down stopped at 100 %; L2: hoisting up, luffing down, telescoping out stay cut at 110 %; L3: luffing up stays allowed |
+| `luff_down_held` | luffing down with 20 t into overload, the lever held for 24 s, then released and luffed down again | H1 (SR-43): from 18 s, after the cut, luffing down stays cut while the lever is held; H2 (SR-38): luffing down cut whenever the LMB reads stop |
 | `tele_out_overload` | telescoping out with 18 t into overload, then 2 t more | E1, E2 (SR-38): telescoping out stopped, and stays cut; E3: telescoping in stays allowed |
 | `hoist_over_chart` | 30 t on the ground below a 30 m boom that allows 23.6 t, hoisted | O1 (SR-38): at 127 % hoisting up, luffing down and telescoping out are cut; O2: hoisting down stays allowed |
 
@@ -357,7 +358,7 @@ cmake -S . -B build -DOC_CRANE_MJ_PEER="$PY <open-crane>/ohm_cosim.py --state-po
 
 `--peer` is a command (`sh -c`); every runner takes it (`open-crank-run`, `-sil`, `-accept`, `-accept-loop`), `crane_mj` needs it and every other machine refuses it. CI's job `crane_mj` runs open-crane at a pinned commit.
 
-**The scenarios** (`scenarios/crane_mj/`) are `scenarios/crane/`'s seven with the same bodies and Z1 to Z10, written and committed before the code, and one more:
+**The scenarios** (`scenarios/crane_mj/`) are `scenarios/crane/`'s seven (eight since `luff_down_held`, SR-43) with the same bodies and Z1 to Z10, written and committed before the code, and one more:
 
 | Scenario | What happens | What it checks |
 |---|---|---|

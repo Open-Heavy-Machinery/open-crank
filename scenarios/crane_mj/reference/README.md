@@ -15,3 +15,9 @@ To record them again (a new open-crane commit, a change of the crane's behaviour
 `-DOC_CRANE_MJ_PEER=...` at the new commit, run `ctest -L crane_mj`, then copy each
 `build/tests/crane_mj_<scenario>_a.trace.csv` (gzip -9 -n) and `crane_mj_<scenario>.verdicts.csv` here, in
 a commit of its own that says why.
+
+**Recorded again on 2026-12-08** (SR-43, the LMB's cut held until the lever returns to neutral, F-144), on the
+same machine and set-up, with open-crane at the same pinned commit: `luff_down_overload`, `hoist_over_chart`
+and `tele_out_overload`, whose held levers no longer resume after the utilisation falls back under 100 %
+(the speed request and the pump command change after the cut; their verdicts do not), and the new
+`luff_down_held`.
