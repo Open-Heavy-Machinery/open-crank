@@ -107,7 +107,14 @@ static size_t valves(OcAccept *a, const OcCraneValves *v, OtkOracleUpdate *out) 
         const bool against = ((s > 0.0) && (l < 0.0)) || ((s < 0.0) && (l > 0.0));
         const double e = against ? (fabs(s) + fabs(l)) : (fabs(s) - fabs(l));
         excess = (e > excess) ? e : excess;
-        const bool cut = (v->lmb == OC_CRANE_LMB_STOP) && cut_by_stop(i, a->lever[i]);
+        /* SR-43: a movement the stop cut stays cut until its lever is back in the dead band or the other way */
+        const bool that_way = cut_by_stop(i, a->lever[i]) && (fabsf(a->lever[i]) >= OC_ACCEPT_CRANE_DEADBAND_PCT);
+        if ((v->lmb == OC_CRANE_LMB_STOP) && that_way) {
+            a->cut_held[i] = true;
+        } else if (a->lever_valid[i] && !that_way) {
+            a->cut_held[i] = false;  /* an invalid lever neither holds nor releases, as in the controller */
+        }
+        const bool cut = ((v->lmb == OC_CRANE_LMB_STOP) && cut_by_stop(i, a->lever[i])) || a->cut_held[i];
         if ((fabsf(a->lever[i]) >= OC_ACCEPT_CRANE_HELD_PCT) && !cut) {
             const double share = 100.0 * s / l;
             lo = ((held == 0U) || (share < lo)) ? share : lo;
@@ -153,6 +160,7 @@ static size_t levers_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *o
     if (oc_decode_crane_levers(jf, &lv) && (cap >= 3U)) {
         for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
             a->lever[i] = lv.valid[i] ? lv.lever_pct[i] : 0.0f;
+            a->lever_valid[i] = lv.valid[i];
         }
         a->levers_seen = true;
         out[0] = upd(OC_ACCEPT_C_LEVER_HOIST, !lv.valid[0], (double)a->lever[0]);

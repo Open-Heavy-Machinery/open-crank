@@ -1,0 +1,23 @@
+# The LMB's cut held while the lever is (SR-43, F-144): 20 t on a 30 m boom from 60 degrees, luffing down
+# with the lever held for 24 s. The LMB stops luffing down at 100 %, near 53 degrees, and the boom must
+# stay stopped for as long as the lever is held, even if the utilisation falls back under 100 %. Then the
+# lever returns to neutral and luffs down again: the next cut comes at once.
+# Machine: crane; run with --machine crane.
+time_s,signal,value
+0.0,key_on,1
+0.0,engine2.key_on,1
+0.0,target_rpm,800
+0.0,crane.hook_t,20
+0.0,crane.reeving,4
+0.0,crane.pose.luff_deg,60
+0.0,crane.pose.boom_m,30
+0.0,crane.pose.rope_m,60
+0.5,start,1
+0.5,engine2.start,1
+3.0,start,0
+3.0,engine2.start,0
+6.0,crane.luff,-50
+30.0,crane.luff,0
+31.0,crane.luff,-50
+33.0,crane.luff,0
+35.0,end,0

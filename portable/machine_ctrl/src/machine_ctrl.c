@@ -354,6 +354,11 @@ static void lmb_cut(float *lever) {
     }
 }
 
+/* True if the LMB's stop cuts @p lever on @p axis: hoisting up, luffing down, telescoping out (SR-38). */
+static bool lmb_cuts(uint32_t axis, float lever) {
+    return ((axis == 0U) && (lever > 0.0f)) || ((axis == 1U) && (lever < 0.0f)) || ((axis == 2U) && (lever > 0.0f));
+}
+
 /* The levers the crane acts on (v0.9): fresh, past the dead band, eased down at a release (v1.0), with the
  * LMB's cut, and the flow they ask for. A lost or invalid lever and the LMB's cut are not eased: they act at
  * once. Returns the speed at which the pump gives the flow the levers themselves ask for (not eased: the
@@ -376,6 +381,29 @@ static float crane_demand(McCtx *c, uint32_t now_ms, float dt_s) {
     if (c->lmb == OC_CRANE_LMB_STOP) { /* cut what increases the load moment (SR-38), at once */
         lmb_cut(asked);
         lmb_cut(c->crane_lever_pct);
+    }
+    /* The cut held until the lever returns to the dead band (SR-43, F-144): a movement the stop cut stays cut
+     * while its lever is held that way, even once the utilisation falls back under 100 %. Only a fresh, valid
+     * lever in the dead band or the other way releases it. */
+    for (uint32_t i = 0U; i < OC_CRANE_AXES; i++) {
+        const bool fresh = levers_fresh && c->levers.valid[i];
+        const float lever = fresh ? c->levers.lever_pct[i] : 0.0f;
+        const bool that_way = lmb_cuts(i, lever) && (absf(lever) >= MC_CRANE.deadband_pct);
+        if ((c->lmb == OC_CRANE_LMB_STOP) && that_way) {
+            c->lmb_held[i] = true;
+        } else if (fresh && !that_way) {
+            c->lmb_held[i] = false;
+        } else {
+            /* kept: a stale lever neither holds nor releases */
+        }
+        if (c->lmb_held[i] && (c->lmb != OC_CRANE_LMB_STOP)) { /* under the stop, lmb_cut() above cuts */
+            if (lmb_cuts(i, asked[i])) {
+                asked[i] = 0.0f;
+            }
+            if (lmb_cuts(i, c->crane_lever_pct[i])) {
+                c->crane_lever_pct[i] = 0.0f;
+            }
+        }
     }
     float demand = 0.0f;
     float asked_lpm = 0.0f;

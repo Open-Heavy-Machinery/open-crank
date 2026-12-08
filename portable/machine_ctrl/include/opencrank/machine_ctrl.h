@@ -55,7 +55,9 @@
  *     radius. From 90 % it warns; from 100 %, or with its sensors stale, it
  *     cuts the movements that increase the load moment: hoisting up, luffing
  *     down and telescoping out. Slewing, lowering the hook, luffing up and
- *     telescoping in stay allowed (BAL 4.01, 4.02 §1.1);
+ *     telescoping in stay allowed (BAL 4.01, 4.02 §1.1). A movement it cut
+ *     stays cut until its lever returns to the dead band, even once the
+ *     utilisation falls back under 100 % (SR-43, F-144);
  *   - speed with flow: the speed request is at least the speed at which the
  *     pump gives the flow the levers ask for, up to flow_rpm_max (LICCON's
  *     "additional speed control when adjusting the diesel engine rpm");
@@ -230,6 +232,7 @@ typedef struct {
     bool lmb_valid;                     /**< the LMB's utilisation is known (sensors fresh and valid) */
     float lmb_pct;                      /**< its utilisation */
     OcCraneLmbState lmb;                /**< its state */
+    bool lmb_held[OC_CRANE_AXES];       /**< a movement its stop cut, held until its lever returns to the dead band (SR-43) */
 } McCtx;
 
 void mc_init(McCtx *c, const McParams *p);

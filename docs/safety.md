@@ -389,6 +389,14 @@ When a lever moves towards 0, the controller follows it down at most at 100 % pe
 
 Checked by: criteria RS1 and RS2 in `crane/hoist_step_heavy` and `crane/hoist_and_slew_heavy`, CR1 and CR2 in their `crane_l2` copies; unit test `test_release_eases`; mutations "a release falls at once" and "a release never falls" in both `tools/mutation_check.sh` and `tools/accept_mutants.sh`.
 
+### SR-43: The LMB's cut is held until the lever returns to neutral (F-144)
+
+Once the LMB's stop (SR-38) has cut a movement that increases the load moment (hoisting up, luffing down, telescoping out), that movement's spool command stays at 0 while its lever is held that way, even after the utilisation falls back under 100 %. Each movement is released alone, when a fresh and valid lever is back inside the dead band (1 %) or held the other way; a stale or invalid lever neither holds nor releases it. The LMB's state and utilisation in OC_CRANE_VALVES stay what the sensors say (SR-39). Movements the stop does not cut are never held.
+
+**Why.** With MuJoCo's crane, stopping the boom makes the luffing cylinder's pressure overshoot (to about 117 %) and fall back under 100 %; with the lever still held, the boom luffed down again to the next cut, and the cut came and went every few seconds (F-144). Asking the operator to return the lever to neutral makes the cut final and gives no figure to tune. Makers' manuals use the neutral position as an interlock to reset or bypass the limiter (for example Fassi's "levers in neutral position" for the XP device, and Penny's LME04 lever check at power-up); no standard consulted fixes how a cut is released, so this is open-crank's design, not a quoted rule (the maintainer's decision of 2026-12-08).
+
+Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held` (on `crane_mj` the controller without the hold fails it); unit tests `test_lmb_cut_held` and `test_lost_inputs`; mutation "the LMB's cut not held" in `tools/mutation_check.sh`.
+
 ## What is not specified yet
 
 - **Stall beyond a lever step:** SR-36 covers a hoist lever step at up to 300 bar. A stall from other causes (an external torque, a faulty engine) is still caught only by FAULT stall (`stall_rpm`, unit test `test_overspeed_and_stall`).

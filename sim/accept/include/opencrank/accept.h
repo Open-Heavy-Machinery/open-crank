@@ -183,7 +183,8 @@ extern const OtkOracleObservable OC_ACCEPT_CRANE_OBSERVABLES[OC_ACCEPT_CRANE_COU
 
 /** @brief A lever at or beyond this counts as held for the shares [%]. */
 #define OC_ACCEPT_CRANE_HELD_PCT 5.0f
-
+/** @brief The reference controller's dead band [%]: a movement the LMB's stop cut stays cut until its lever is back inside it (SR-43). */
+#define OC_ACCEPT_CRANE_DEADBAND_PCT 1.0f
 
 /** @brief Decoder state: whose frames count, and the DUT's last TSC1 counter. */
 typedef struct {
@@ -217,6 +218,8 @@ typedef struct {
     const void *crane;                         /**< its CraneParams (opencrank/crane.h) */
     bool levers_seen;
     float lever[4];                            /**< the last OC_CRANE_LEVERS, -100 .. 100 (0 if not available) */
+    bool lever_valid[4];                       /**< each lever of the last OC_CRANE_LEVERS was valid */
+    bool cut_held[4];                          /**< a movement the DUT's stop cut, held until its lever is back in the dead band (SR-43) */
     bool util_valid;
     double util_pct;                           /**< the oracle's utilisation from the last sensors */
     bool util_prev_valid;

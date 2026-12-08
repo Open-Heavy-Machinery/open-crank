@@ -637,6 +637,11 @@ mutate "crane: a lost lever eased instead of at once" $MC \
     "c->crane_lever_pct[i] = ease_down(c->crane_lever_pct[i], lever, release_step); (void)held;"
 mutate "crane: the LMB's cut eased instead of at once" $MC \
     "        lmb_cut(c->crane_lever_pct);" "        /* mutated */"
+# SR-43, F-144: the cut held until the lever returns to neutral, caught by tests/test_crane_ctrl.c.
+mutate "crane: the LMB's cut not held" $MC \
+    "            c->lmb_held[i] = true;" "            /* mutated */"
+mutate "crane: a stale lever releases the held cut" $MC \
+    "        } else if (fresh && !that_way) {" "        } else if (!that_way) {"
 mutate "crane: speed with flow from the eased levers" $MC \
     "return minf(((asked_lpm * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);" \
     "return minf(((demand * 1000.0f) / MC_CRANE.pump_cc_rev) * MC_CRANE.flow_rpm_margin, MC_CRANE.flow_rpm_max);"
