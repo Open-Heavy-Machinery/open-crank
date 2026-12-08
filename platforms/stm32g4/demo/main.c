@@ -32,6 +32,16 @@
  * - one line a second on the ST-LINK's virtual COM port (USART2, 115200 8N1):
  *   the frames sent, the queue's high-water mark, the frames dropped and the
  *   worst mc_step in cycles, so the bench reads them without a debugger.
+ *
+ * After v1.2.0 (oc-stm32g4-demo-crane only, CMake build only): two LEDs show
+ * the load moment limiter, the state the board sends in OC_CRANE_VALVES, so a
+ * viewer can see that the board is the controller. Green on PB4, red on PB6,
+ * each through 1 kOhm to an LED to GND (active high). In RUN: green steady
+ * below 90 % (OC_CRANE_LMB_NORMAL); red blinking at 2 Hz from 90 %
+ * (OC_CRANE_LMB_WARNING); red steady from 100 % or with the sensors stale
+ * (OC_CRANE_LMB_STOP, the cut). In FAULT, red steady (the safe state, pump at
+ * 0). While waiting for the engine, both off. A board that is reset or hangs
+ * leaves them off.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -212,6 +222,46 @@ static void uart_pump(void) {
     }
 }
 
+#ifdef OC_MC_CRANE
+/* ---- The LMB's LEDs: green PB4, red PB6, active high ---- */
+
+#define LED_GREEN GPIO_PIN_4
+#define LED_RED GPIO_PIN_6
+#define LED_BLINK_MS 250U /* half a period: 2 Hz for the warning */
+
+static void leds_init(void) {
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    HAL_GPIO_WritePin(GPIOB, LED_GREEN | LED_RED, GPIO_PIN_RESET);
+    GPIO_InitTypeDef pin = { 0 };
+    pin.Pin = LED_GREEN | LED_RED;
+    pin.Mode = GPIO_MODE_OUTPUT_PP;
+    pin.Pull = GPIO_NOPULL;
+    pin.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOB, &pin);
+}
+
+/* The LEDs from the controller's state and its LMB, after each mc_step. */
+static void leds_update(uint32_t now_ms) {
+    bool green = false;
+    bool red = false;
+    if (mc.state == MC_STATE_RUN) {
+        if (mc.lmb == OC_CRANE_LMB_NORMAL) {
+            green = true;
+        } else if (mc.lmb == OC_CRANE_LMB_WARNING) {
+            red = ((now_ms / LED_BLINK_MS) % 2U) == 0U;
+        } else {
+            red = true; /* OC_CRANE_LMB_STOP: the cut */
+        }
+    } else if (mc.state == MC_STATE_FAULT) {
+        red = true;
+    } else {
+        /* MC_STATE_WAIT_ENGINE: both off */
+    }
+    HAL_GPIO_WritePin(GPIOB, LED_GREEN, green ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOB, LED_RED, red ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+#endif
+
 static void report_row(uint32_t now_ms) {
     const uint32_t v[] = { now_ms, (uint32_t)mc.state, (uint32_t)mc.fault, rx_frames, tx_sent, txq_max, tx_dropped,
                            mc_step_cycles_max };
@@ -254,6 +304,7 @@ int main(void) {
 #endif
 #ifdef OC_MC_CRANE
     mc_params.crane = true; /* the crane's levers, spools and LMB (v1.0's Level 1 board) */
+    leds_init();
 #endif
     if (started_after_watchdog) {
         mc_init_after_watchdog(&mc, &mc_params); /* FAULT until the operator's fault reset */
@@ -286,6 +337,9 @@ int main(void) {
                 can_send(&out[k]);
             }
             can_drain();
+#ifdef OC_MC_CRANE
+            leds_update(now);
+#endif
             oc_wdg_kick(); /* once per control period: a stuck loop stops kicking */
         }
         if ((int32_t)(now - next_report) >= 0) {
