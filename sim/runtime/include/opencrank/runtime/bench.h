@@ -39,6 +39,11 @@
  * OC_CRANE_VALVES from the mc link; a stale spool command counts as zero
  * after pump_cmd_timeout_ms, as the pump's does.
  *
+ * Free operation (v1.2): after oc_bench_set_cab(), the bench sends neither
+ * OC_OPERATOR nor OC_CRANE_LEVERS; another node on the bus, a cab, does. Only
+ * the runners on a real or virtual bus offer it (--cab), on a machine with a
+ * crane; everything else the bench sends stays.
+ *
  * The machine crane_mj (v1.1): the machine crane with crane_external set, so
  * its crane is OC_LOAD_EXTERNAL: the hydraulics here, the mechanics a peer's
  * over open-tick's co-simulation link. The runner attaches the exchange
@@ -166,6 +171,8 @@ typedef struct {
     bool crane_valves_seen;
     uint32_t crane_valves_ms;
 
+    bool cab;                    /**< v1.2: a cab sends OC_OPERATOR and OC_CRANE_LEVERS, not the bench (oc_bench_set_cab()) */
+
     uint32_t rx_frames;          /**< frames accepted from the device under test */
     uint32_t rx_dropped;         /**< frames dropped by fault.mc_tx_lost */
 
@@ -193,6 +200,19 @@ void oc_bench_init(OcBench *b, const OcBenchConfig *cfg);
 
 /** @brief Lets a scenario drive the signals. Events apply at the start of the step they fall in. */
 void oc_bench_set_scenario(OcBench *b, const OcScenario *s);
+
+/**
+ * @brief Checks a cab's address against the machine (v1.2): the machine must have a crane, and the address must
+ *        not be the bench's (OC_ADDR_BENCH) or one of its engines'.
+ * @return NULL when the cab may be there, else the sentence to print.
+ */
+const char *oc_bench_cab_check(const OcBenchConfig *cfg, uint8_t cab);
+
+/**
+ * @brief Free operation (v1.2): from now on the bench sends neither OC_OPERATOR nor OC_CRANE_LEVERS; a cab on
+ *        the bus does. Call before the first step, after oc_bench_cab_check() agreed.
+ */
+void oc_bench_set_cab(OcBench *b);
 
 /** @brief True once the scenario's `end` time is reached (never true without a scenario or `end`). */
 bool oc_bench_scenario_done(const OcBench *b);

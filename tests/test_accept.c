@@ -4,7 +4,8 @@
  * @brief open-crank's observables for the acceptance oracle (sim/accept):
  *        decoding of TSC1, OC_PUMP_CMD and the DUT's DM1, defaults, and frames from other
  *        nodes; the power table (v0.7 step 4): the switchboard's frames and the PMS's; the crane
- *        table's lmb_err_pct against the last two OC_CRANE_SENSORS (v1.1.1).
+ *        table's lmb_err_pct against the last two OC_CRANE_SENSORS (v1.1.1); free operation (v1.2):
+ *        the levers from a cab's address, and a run graded up to where it was stopped.
  *        The oracle itself is tested in open-tick.
  */
 
@@ -23,6 +24,8 @@
 #include <opencrank/oc_msgs.h>
 #include <opencrank/runtime/bench.h>
 #include <opencrank/runtime/crane_bus.h>
+#include <opencrank/runtime/scenario.h>
+#include <opencrank/runtime/signals.h>
 #include <opentick/oracle.h>
 
 /* ------------------------------------------------------------ open-crank's table */
@@ -467,6 +470,72 @@ static void test_accept_crane_lmb_err(void) {
     CHECK(crane_valves(-1.0) == -1.0);                  /* the DUT's not available */
 }
 
+/* ------------------------------------------------------------ free operation (v1.2) */
+
+#define CAB 0x80U
+
+/* OC_CRANE_LEVERS from @p src with every lever at @p pct: how many updates the crane's table makes of it. */
+static size_t crane_levers_from(uint8_t src, float pct, OtkOracleUpdate *up) {
+    OcCraneLevers m;
+    for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+        m.valid[i] = true;
+        m.lever_pct[i] = pct;
+    }
+    J1939Frame f;
+    oc_encode_crane_levers(&m, src, &f);
+    return decode_crane(&f, up);
+}
+
+static void test_accept_crane_cab(void) {
+    const CraneParams *p = oc_bench_machine("crane")->crane;
+    OtkOracleUpdate up[OTK_ORACLE_MAX_OBSERVABLES];
+    oc_accept_init_crane(&accept, OC_ACCEPT_DUT_DEFAULT, 0x00U, BENCH, p, &accept_table);
+    CHECK(crane_levers_from(BENCH, 40.0f, up) == 3U && up[0].observable == OC_ACCEPT_C_LEVER_HOIST &&
+          fabs(up[0].value.value - 40.0) < 0.01); /* without a cab, the bench's levers */
+    CHECK(crane_levers_from(CAB, 60.0f, up) == 0U);
+
+    oc_accept_init_crane(&accept, OC_ACCEPT_DUT_DEFAULT, 0x00U, BENCH, p, &accept_table);
+    oc_accept_crane_levers_from(&accept, CAB);
+    CHECK(crane_levers_from(BENCH, 40.0f, up) == 0U); /* the bench's no longer count */
+    CHECK(!accept.levers_seen);
+    CHECK(crane_levers_from(CAB, -25.0f, up) == 3U && up[1].observable == OC_ACCEPT_C_LEVER_LUFF &&
+          !up[1].value.gap && fabs(up[1].value.value + 25.0) < 0.01);
+    CHECK(accept.levers_seen && fabs((double)accept.lever[3] + 25.0) < 0.01);
+    (void)crane_sensors(p, 10.0); /* the sensors still come from the bench */
+    const OcCraneSensors m = { .luff_valid = true, .luff_deg = 60.0f, .boom_valid = true, .boom_m = 30.0f,
+                               .cylinder_valid = true, .cylinder_bar = 100.0f };
+    J1939Frame f;
+    oc_encode_crane_sensors(&m, CAB, &f);
+    CHECK(decode_crane(&f, up) == 0U); /* and only from it */
+}
+
+static OtkOracle stop_oracle; /* large: keep it off the stack */
+static OcScenario stop_scenario;
+
+static void test_accept_stop(void) {
+    char err[200] = "";
+    CHECK(oc_scenario_parse("time_s,signal,value\n0.0,key_on,1\n10.0,end,0\n", &stop_scenario, err, sizeof(err)));
+    oc_accept_init_crane(&accept, OC_ACCEPT_DUT_DEFAULT, 0x00U, BENCH, oc_bench_machine("crane")->crane,
+                         &accept_table);
+    CHECK(otk_oracle_parse(&stop_oracle,
+                           "id,from,until,tolerance_ms,condition,text\n"
+                           "A,begin,end,0,dm1_red_stop == 0,the whole run\n"
+                           "B,1.0,2.0,0,dm1_red_stop == 0,a window inside the run\n"
+                           "C,5.0,end,0,dm1_red_stop == 0,a window that opens after the stop\n",
+                           &accept_table, &stop_scenario, &OC_SIGNAL_TABLE, 10U * OTK_NS_PER_MS, err, sizeof(err)));
+    OtkNs t = 0U;
+    for (; t <= 3000U * OTK_NS_PER_MS; t += 10U * OTK_NS_PER_MS) {
+        otk_oracle_step(&stop_oracle, t);
+    }
+    const OtkNs last = t - (10U * OTK_NS_PER_MS);
+    CHECK(otk_oracle_failures(&stop_oracle) == 2U && otk_oracle_failed(&stop_oracle, "A")); /* not to its end */
+    oc_accept_stop(&stop_oracle, last);
+    CHECK(otk_oracle_failures(&stop_oracle) == 1U);
+    CHECK(!otk_oracle_failed(&stop_oracle, "A") && !otk_oracle_failed(&stop_oracle, "B"));
+    CHECK(otk_oracle_failed(&stop_oracle, "C")); /* never evaluated: it fails */
+    CHECK(stop_oracle.criteria[0].until_ns == (int64_t)last && stop_oracle.criteria[1].until_ns == 2000000000LL);
+}
+
 int main(void) {
     RUN_TEST(test_accept_table);
     RUN_TEST(test_accept_me_telegraph);
@@ -482,5 +551,7 @@ int main(void) {
     RUN_TEST(test_power_orders);
     RUN_TEST(test_power_tsc1);
     RUN_TEST(test_accept_crane_lmb_err);
+    RUN_TEST(test_accept_crane_cab);
+    RUN_TEST(test_accept_stop);
     return check_report();
 }

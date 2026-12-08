@@ -111,3 +111,12 @@ size_t oc_accept_decode(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, s
     }
     return 0U;
 }
+
+void oc_accept_stop(OtkOracle *o, OtkNs last) {
+    const int64_t last_ns = (int64_t)last;
+    for (size_t i = 0U; i < o->n; i++) {
+        if (o->criteria[i].until_ns > last_ns) {
+            o->criteria[i].until_ns = last_ns; /* graded up to here: the run was stopped (v1.2) */
+        }
+    }
+}

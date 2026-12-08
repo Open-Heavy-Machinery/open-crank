@@ -24,7 +24,8 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 |---|---|---|---|
 | Engine (simulated engine ECU) | `0x00` | EEC1, ET1, EFL/P1 | Engine #1. Silent while the key is off. |
 | Machine controller (device under test) | `0x27` | TSC1 (to `0x00`), OC_PUMP_CMD, DM1; on the two-engine machines also Request and Address Claimed | Default of the reference controller; the engine accepts TSC1 from any address. |
-| Bench (operator panel, environment) | `0xFC` | OC_OPERATOR; on the machine `crane` also OC_CRANE_LEVERS and OC_CRANE_SENSORS (v0.9) | Always on. |
+| Bench (operator panel, environment) | `0xFC` | OC_OPERATOR; on the machine `crane` also OC_CRANE_LEVERS and OC_CRANE_SENSORS (v0.9) | Always on. With `--cab` (v1.2, `crane` and `crane_mj`) it sends neither OC_OPERATOR nor OC_CRANE_LEVERS: a cab does. |
+| A cab (free operation, v1.2) | any other, given with `--cab` | OC_OPERATOR, OC_CRANE_LEVERS | Your own node; open-crank does not simulate it. |
 | Engine B (simulated engine ECU, two-engine machines, v0.5) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed | Machines `twin` and `mixed` (`--machine`). Runs on its own low-idle governor; the device under test does not command it. |
 
 **Two-engine machines (v0.5).** On `twin`, `mixed`, `twin_conflict_a_wins` and `twin_conflict_b_wins`, both engines claim their addresses with J1939-81 at key-on and send nothing else for 250 ms (see "Address claiming" below). Engine A is at `0x00` and engine B at `0x01`. The reference controller claims `0x27` there too, and follows its engine by NAME. The machine `single`, every scenario's before v0.5, claims nothing: its engine transmits from key-on and the controller commands `0x00`, as before.
@@ -376,9 +377,10 @@ This leaves out the PMS's own DM1 and OC_EP_BREAKER, which goes out only on an o
 | Machine controller (device under test) | `0x27` | TSC1 to engine A, OC_PUMP_CMD, OC_CRANE_VALVES, DM1, Request and Address Claimed |
 | Engine A, superstructure (simulated, or the board at Level 2) | `0x00` | EEC1, ET1, EFL/P1, DM1, Address Claimed |
 | Engine B, chassis (simulated) | `0x01` | EEC1, ET1, EFL/P1, DM1, Address Claimed |
-| Bench (operator panel, the crane's sensors) | `0xFC` | OC_OPERATOR, OC_CRANE_LEVERS, OC_CRANE_SENSORS |
+| Bench (operator panel, the crane's sensors) | `0xFC` | OC_OPERATOR, OC_CRANE_LEVERS, OC_CRANE_SENSORS; with `--cab` (v1.2) only OC_CRANE_SENSORS |
+| A cab (free operation, v1.2) | given with `--cab` | OC_OPERATOR, OC_CRANE_LEVERS |
 
-On `crane` the hoist is read from OC_CRANE_LEVERS. OC_OPERATOR keeps the hand throttle and the fault-reset button; its hoist lever is ignored there. The axes are in the same order in all three messages: **hoist, luff, telescope, slew**. Their signs: positive raises the hook (master switch 1 pulled back), raises the boom (master switch 1 to the left), extends the boom (master switch 2 forward), and slews anticlockwise seen from above. A field of 12 bits is packed least significant bit first, across bytes; a raw value above `0xFAF` reads as not available, as all ones do.
+The reference controller takes OC_OPERATOR and OC_CRANE_LEVERS from any source address, so a cab of your own drives it unchanged; the frames are the same whoever sends them, and the identifiers below carry the bench's address only as the nominal one. On `crane` the hoist is read from OC_CRANE_LEVERS. OC_OPERATOR keeps the hand throttle and the fault-reset button; its hoist lever is ignored there. The axes are in the same order in all three messages: **hoist, luff, telescope, slew**. Their signs: positive raises the hook (master switch 1 pulled back), raises the boom (master switch 1 to the left), extends the boom (master switch 2 forward), and slews anticlockwise seen from above. A field of 12 bits is packed least significant bit first, across bytes; a raw value above `0xFAF` reads as not available, as all ones do.
 
 ### OC_CRANE_LEVERS, the operator's levers (open-crank, PGN 65360 / `0xFF50`, `0x18FF50FC`, from the bench), every 20 ms
 

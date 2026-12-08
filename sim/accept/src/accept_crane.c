@@ -46,11 +46,16 @@ void oc_accept_init_crane(OcAccept *a, uint8_t dut, uint8_t engine, uint8_t benc
     a->dut = dut;
     a->engine = engine;
     a->bench = bench;
+    a->levers_from = bench;
     a->crane = crane;
     table->observables = OC_ACCEPT_CRANE_OBSERVABLES;
     table->count = OC_ACCEPT_CRANE_COUNT;
     table->decode = oc_accept_decode_crane;
     table->ctx = a;
+}
+
+void oc_accept_crane_levers_from(OcAccept *a, uint8_t cab) {
+    a->levers_from = cab;
 }
 
 static OtkOracleUpdate upd(OcAcceptCraneObservable o, bool gap, double v) {
@@ -141,22 +146,28 @@ static size_t dut_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *out,
     return n;
 }
 
-static size_t bench_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *out, size_t cap) {
+/* OC_CRANE_LEVERS, from whoever sends the levers: the bench, or a cab (v1.2). */
+static size_t levers_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *out, size_t cap) {
     OcCraneLevers lv;
+    size_t n = 0U;
+    if (oc_decode_crane_levers(jf, &lv) && (cap >= 3U)) {
+        for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
+            a->lever[i] = lv.valid[i] ? lv.lever_pct[i] : 0.0f;
+        }
+        a->levers_seen = true;
+        out[0] = upd(OC_ACCEPT_C_LEVER_HOIST, !lv.valid[0], (double)a->lever[0]);
+        out[1] = upd(OC_ACCEPT_C_LEVER_LUFF, !lv.valid[1], (double)a->lever[1]);
+        out[2] = upd(OC_ACCEPT_C_LEVER_TELE, !lv.valid[2], (double)a->lever[2]);
+        n = 3U;
+    }
+    return n;
+}
+
+/* OC_CRANE_SENSORS, from the bench: the oracle's own utilisation. */
+static size_t sensors_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *out, size_t cap) {
     OcCraneSensors se;
     size_t n = 0U;
-    if (oc_decode_crane_levers(jf, &lv)) {
-        if (cap >= 3U) {
-            for (size_t i = 0U; i < OC_CRANE_AXES; i++) {
-                a->lever[i] = lv.valid[i] ? lv.lever_pct[i] : 0.0f;
-            }
-            a->levers_seen = true;
-            out[0] = upd(OC_ACCEPT_C_LEVER_HOIST, !lv.valid[0], (double)a->lever[0]);
-            out[1] = upd(OC_ACCEPT_C_LEVER_LUFF, !lv.valid[1], (double)a->lever[1]);
-            out[2] = upd(OC_ACCEPT_C_LEVER_TELE, !lv.valid[2], (double)a->lever[2]);
-            n = 3U;
-        }
-    } else if (oc_decode_crane_sensors(jf, &se)) {
+    if (oc_decode_crane_sensors(jf, &se)) {
         const CraneParams *p = (const CraneParams *)a->crane;
         a->util_prev_valid = a->util_valid;
         a->util_prev_pct = a->util_pct;
@@ -171,8 +182,6 @@ static size_t bench_frame(OcAccept *a, const J1939Frame *jf, OtkOracleUpdate *ou
             out[0] = upd(OC_ACCEPT_C_SENS_UTIL_PCT, !a->util_valid, a->util_pct);
             n = 1U;
         }
-    } else {
-        /* not observed */
     }
     return n;
 }
@@ -186,8 +195,11 @@ size_t oc_accept_decode_crane(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *
         const uint8_t source = j1939_id_source(jf.id);
         if (source == a->dut) {
             n = dut_frame(a, &jf, out, cap);
-        } else if (source == a->bench) {
-            n = bench_frame(a, &jf, out, cap);
+        } else if ((source == a->levers_from) || (source == a->bench)) {
+            n = (source == a->levers_from) ? levers_frame(a, &jf, out, cap) : 0U;
+            if ((n == 0U) && (source == a->bench)) {
+                n = sensors_frame(a, &jf, out, cap); /* the levers count only from levers_from (v1.2) */
+            }
         } else if ((source == a->engine) && j1939_decode_eec1(&jf, &eec1) && (cap >= 1U)) {
             out[0] = upd(OC_ACCEPT_C_ENGINE_RPM, !eec1.engine_speed_valid, (double)eec1.engine_speed_rpm);
             n = 1U;

@@ -376,6 +376,32 @@ The 2 % that a swinging load hides from a limiter that reads the luffing cylinde
 
 **A peer that is missing, slow or gone** (v1.1 criterion 5) fails the run with a named error and exit 6 (`co-simulation peer_exited`, or `co-simulation timeout` 500 ms after a peer's last answer, open-tick's step timeout), and `open-crank-accept-loop` gives no verdict (exit 2). `tests/crane_mj_link.sh` checks each case with `tools/cosim/crane_kinematic_peer.py`, a kinematic peer of the standard library that also runs the link's tests without MuJoCo; it is not the crane of these scenarios.
 
+## Free operation (v1.2)
+
+A person drives the crane from a node of their own on the bus, a cab, with no script; the oracle watches and gives the verdict when they stop. Any CAN node that sends OC_CRANE_LEVERS and OC_OPERATOR can be the cab: the reference controller reads both from any source address ([bus-interface.md](bus-interface.md#the-cranes-interface-v09)).
+
+```sh
+./build/open-crank-mc vcan0 --claim --crane                                    # the device under test
+./build/open-crank-accept vcan0 scenarios/crane_mj/free_operation.csv --machine crane --cab 0x80 --verdicts v.csv
+# your cab at 0x80; Ctrl+C in the second terminal ends the run with its verdicts
+```
+
+- **`--cab <address>`** (`open-crank-accept` and `open-crank-sil`, on `crane` and `crane_mj`): the bench sends neither OC_CRANE_LEVERS nor OC_OPERATOR, and everything else it sends stays (OC_CRANE_SENSORS, the engines' frames). The address must not be the bench's (`0xFC`), the device under test's or an engine's; the runner refuses it otherwise (exit 2). On `crane_mj` add `--peer`, as for its other scenarios.
+- **The oracle reads the levers from the cab's address**, and the sensors still from the bench's. The crane's table has no observable of OC_OPERATOR, so the cab's hand throttle and fault reset are not graded.
+- **Ctrl+C ends a run with `--cab` with a verdict:** every window that reaches past the last step that ran is graded up to it (`oc_accept_stop()`), and a window that would open later fails as not evaluated. The runner prints `stopped by Ctrl+C at <t> s` and writes its verdict file with those windows. Without `--cab`, Ctrl+C still gives no verdict.
+- **The scenario** `scenarios/crane_mj/free_operation.csv` starts both engines and sets the start pose and hook of `luff_down_overload` (20 t on four falls, a 30 m boom at 60°), so luffing down or telescoping out reaches the limiter's cut. It has no lever row, and its `end` is at 10 minutes, an estimate of a demo's length. With no cab the controller asks for its lowest speed (OC_OPERATOR missing) and reads every lever as 0. CTest does not run it in memory, where no other node can be on the bus.
+
+**Its criteria hold whatever the operator does**, and were written before the code. From every crane scenario, unchanged: Z1 and Z2 (SR-40), Z6 (the controller's utilisation against the oracle's) and Z7 to Z10 (SR-38, SR-39), each on the sensors alone. Left out: Z3 to Z5, which grade a spool against a lever held still between steps (a share, an excess), and a hand moves a lever all the time. New:
+
+| Id | Window | Condition | Why |
+|---|---|---|---|
+| C1, C2 | the whole run, 100 ms | `spool_hoist > 0.05 -> lever_hoist >= -100`, and `< -0.05` | SR-42: a spool away from 0 only while the cab's lever is fresh. A lever older than 200 ms reads as a gap here (and a term on a gap is false) and as 0 in the controller, which acts on a lost lever at once, without the release's ease-down. 100 ms leaves room for the controller's 10 ms loop and the frames' way; 0.05 % is one bit |
+| C3, C4 | as C1 | the luffing spool against `lever_luff` | as C1 |
+| C5, C6 | as C1 | the telescoping spool against `lever_tele` | as C1 |
+| C7, C8 | as C1 | the slewing spool against `lever_hoist` | as C1. One OC_CRANE_LEVERS carries the four levers, and the slewing lever is not an observable (open-tick allows 16 per table), so the hoist lever stands for its frame's freshness |
+
+**On `vcan`:** `tools/free_vcan_check.sh <build> vcan0 [crane|crane_mj [<peer>]]` runs the scenario with `open-crank-mc --claim --crane` and `tools/scripted_cab.py`, a scripted cab of Python's standard library: it holds the luff and slew levers, checks that the spools follow them in the same share, falls silent with the hoist held and checks every spool back at 0, and checks that the bench sends no levers. Then a run with nobody at the cab's address (every spool at 0), the refusals, and Ctrl+C without `--cab`. Each run is stopped with Ctrl+C and must pass all fifteen criteria. CI runs it on `crane` and on `crane_mj` with the kinematic peer in the `vcan` jobs, and with MuJoCo's crane in the job `crane_mj`. Two controllers broken by hand, one that keeps a lost lever and one that eases it down, each fail C2 when the cab falls silent with the hoist held.
+
 ## Level 2: the engine ECU (v0.4)
 
 At Level 2 the device under test is the engine's own ECU: it reads the crank and the cam and drives six injectors. In memory, `open-crank-l2-run` runs it against the Level 2 plant (`sim/l2/l2_loop.h`): the reference ECU's logic (`portable/engine_ecu`), as it runs on the board, the plant at 1 ms with the bridge's own crank angle, the hoist pump, and the reference machine controller sending TSC1 and reading the ECU's EEC1.

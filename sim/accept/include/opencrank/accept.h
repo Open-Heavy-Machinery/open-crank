@@ -67,7 +67,7 @@
  * | `spool_hoist`, `spool_luff`, `spool_tele`, `spool_slew` | the DUT's spool commands (OC_CRANE_VALVES), signed; 0 if not available | 0 |
  * | `lmb_state`      | its LMB state: 0 normal, 1 warning, 2 stop, 3 not available       | 3       |
  * | `lmb_err_pct`    | its utilisation minus the oracle's, absolute (both clamped to OC_CRANE_VALVES' 125 %), against the last OC_CRANE_SENSORS or the one before, whichever is nearer (v1.1.1: the DUT may send its valves before it has read the last sensors); a gap if the DUT's or both of the oracle's are not available | gap |
- * | `lever_hoist`, `lever_luff`, `lever_tele` | the bench's levers (OC_CRANE_LEVERS), signed | gap |
+ * | `lever_hoist`, `lever_luff`, `lever_tele` | the bench's levers (OC_CRANE_LEVERS), signed; the cab's with oc_accept_crane_levers_from() (v1.2) | gap |
  * | `sens_util_pct`  | the utilisation from the last OC_CRANE_SENSORS: the load from the luffing cylinder's pressure against the chart at that length and radius | gap |
  * | `spool_excess`   | the most any spool exceeds its lever (|spool| - |lever|, or |spool| + |lever| against it); negative while every spool is within its lever | gap |
  * | `share_spread`   | among the movements whose lever is held (|lever| >= 5 %) and that the DUT's LMB state does not cut, the largest minus the smallest spool/lever, in % of the lever; 0 with fewer than two | gap |
@@ -77,6 +77,11 @@
  *
  * The shares and the excess are computed at each OC_CRANE_VALVES with the
  * last levers, so a lever step shows for up to two lever periods.
+ *
+ * Free operation (v1.2): with oc_accept_crane_levers_from() the levers count
+ * only from a cab's address, and the bench's address gives only the sensors.
+ * oc_accept_stop() ends a run before its scenario's end (Ctrl+C): every
+ * window is graded up to the last step that ran.
  *
  * The OC_ME_TELEGRAPH observables hold for OC_ACCEPT_ME_STALE_MS, as the
  * engine control system holds an order for its order_timeout_ms.
@@ -207,7 +212,8 @@ typedef struct {
     bool closed[OC_ACCEPT_MAX_SETS];           /**< the last OC_EP_STATUS's breakers */
 
     /* The machine crane (oc_accept_init_crane()). */
-    uint8_t bench;                             /**< the bench's address: levers and sensors */
+    uint8_t bench;                             /**< the bench's address: the sensors, and the levers unless a cab's */
+    uint8_t levers_from;                       /**< whose OC_CRANE_LEVERS count: the bench's, or a cab's (v1.2) */
     const void *crane;                         /**< its CraneParams (opencrank/crane.h) */
     bool levers_seen;
     float lever[4];                            /**< the last OC_CRANE_LEVERS, -100 .. 100 (0 if not available) */
@@ -237,6 +243,16 @@ void oc_accept_init_power(OcAccept *a, uint8_t dut, uint8_t switchboard, const u
  */
 void oc_accept_init_crane(OcAccept *a, uint8_t dut, uint8_t engine, uint8_t bench, const void *crane,
                           OtkOracleTable *table);
+
+/** @brief Free operation (v1.2): the levers count only from @p cab, after oc_accept_init_crane(). */
+void oc_accept_crane_levers_from(OcAccept *a, uint8_t cab);
+
+/**
+ * @brief Ends the grading at @p last, the last step otk_oracle_step() was given, before the scenario's end
+ *        (v1.2: a free run stopped with Ctrl+C). Every window that reaches past @p last ends there, so it counts
+ *        as covered; a window that opens after it stays not evaluated, and fails.
+ */
+void oc_accept_stop(OtkOracle *o, OtkNs last);
 
 /** @brief The crane table's decoder (OtkOracleDecodeFn); @p ctx is an OcAccept. */
 size_t oc_accept_decode_crane(void *ctx, const OtkCanFrame *f, OtkOracleUpdate *out, size_t cap);

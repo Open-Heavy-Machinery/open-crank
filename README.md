@@ -177,6 +177,8 @@ candump vcan0                                             # terminal 3: watch th
 
 On a two-engine machine (v0.5) the controller claims its address: `./build/open-crank-mc vcan0 --claim` and `./build/open-crank-sil vcan0 scenarios/twin/hoist_step.csv --machine twin`. On the vessel (v0.6) the device under test is the bridge's remote control: `./build/open-crank-mc vcan0 --propulsion` and `./build/open-crank-sil vcan0 scenarios/vessel/start_ahead.csv --machine vessel`. On the machine `power` (v0.7) it is the power management system: `./build/open-crank-mc vcan0 --pms` and `./build/open-crank-sil vcan0 scenarios/power/blackout_recovery.csv --machine power`.
 
+**Free operation (v1.2):** on `crane` and `crane_mj`, drive the crane yourself from a node of your own on the bus, a cab, with no script. `./build/open-crank-accept vcan0 scenarios/crane_mj/free_operation.csv --machine crane --cab <address>` starts both engines and leaves OC_CRANE_LEVERS and OC_OPERATOR to the cab at `<address>`; the oracle reads the levers from it and grades only what holds whatever you do, and Ctrl+C ends the run with its verdicts. Any CAN node that sends those two messages can be the cab ([docs/acceptance.md](docs/acceptance.md#free-operation-v12); `tools/scripted_cab.py` is the one the tests use). open-crane v0.4's virtual cab is one for people *(planned)*.
+
 To test your own controller instead of `open-crank-mc`, follow [docs/bus-interface.md](docs/bus-interface.md).
 
 ## Run the demo on a real board
