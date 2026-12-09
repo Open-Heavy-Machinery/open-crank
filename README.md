@@ -255,7 +255,7 @@ On the reference bench (2026-12-05), every scenario passed every criterion with 
 - `tools/compare_traces.sh` runs every scenario with two builds and compares the traces byte for byte. CI runs it on every pull request against its base branch, so a refactor that changes behaviour fails. A pull request that changes behaviour on purpose carries the `behaviour-change` label.
 - `tools/vcan_demo_check.sh` runs the `vcan` demo above as two processes and checks that the controller takes control and holds speed through the hoist load.
 - `tools/accept_vcan.sh` runs the acceptance suite ([docs/acceptance.md](docs/acceptance.md)) against the reference controller on `vcan`, with a fresh controller for each scenario.
-- `tools/accept_mutants.sh` builds each deliberately broken controller and checks that the acceptance suite fails it by the expected criteria, in memory (no `vcan` needed).
+- `tools/accept_mutants.sh` builds each deliberately broken controller and checks that the acceptance suite fails it by the expected criteria, in memory (no `vcan` needed); with `OC_CRANE_MJ_PEER` set to open-crane's `ohm_cosim.py`, the controller without the held cut (SR-43) is graded on MuJoCo's crane too ([docs/acceptance.md](docs/acceptance.md#deliberately-broken-controllers)).
 
 CI runs every check above except the `tools/board/` scripts, which need a board (the `vcan` demo and the acceptance suite on `vcan` run when the runner provides `vcan`). It also builds the STM32G4 firmware with the pinned toolchain (job `firmware`), gcc and clang in Debug and Release with warnings as errors, and a sanitizer build.
 
