@@ -78,6 +78,7 @@ void j1939_encode_cannot_claim(uint64_t name, J1939Frame *f);
 
 /**
  * @brief Decodes Address Claimed or Cannot Claim.
+ * @param f    the frame
  * @param name the NAME
  * @param src  the address claimed, or J1939_ADDR_NULL for Cannot Claim
  * @return false (outputs untouched) unless the frame is PGN 60928 with 8 bytes

@@ -40,23 +40,29 @@
  *        (00 released, 01 pressed, 11 not available).
  */
 typedef struct {
-    bool target_speed_valid;
-    float target_speed_rpm;
-    bool hoist_demand_valid;
-    float hoist_demand_pct;
-    bool fault_reset_pressed;
+    bool target_speed_valid;  /**< false: not available */
+    float target_speed_rpm;   /**< the hand throttle's target engine speed */
+    bool hoist_demand_valid;  /**< false: not available */
+    float hoist_demand_pct;   /**< the hoist lever, 0 .. 100 % */
+    bool fault_reset_pressed; /**< the fault-reset button is pressed (01); released or not available: false */
 } OcOperator;
 
 /** @brief Pump displacement command. Byte 0: 0.4 %/bit. */
 typedef struct {
-    bool displacement_valid;
-    float displacement_pct;
+    bool displacement_valid; /**< false: not available */
+    float displacement_pct;  /**< the pump's displacement, 0 .. 100 % */
 } OcPumpCmd;
 
-void oc_encode_operator(const OcOperator *m, uint8_t src, J1939Frame *f);
-bool oc_decode_operator(const J1939Frame *f, OcOperator *m);
+/** @name Encoders and decoders
+ * As in j1939.h: an encoder fills @p f, broadcast from @p src; a decoder
+ * returns false, and leaves @p m untouched, unless @p f has 8 bytes and the
+ * message's PGN.
+ * @{ */
+void oc_encode_operator(const OcOperator *m, uint8_t src, J1939Frame *f); /**< OC_OPERATOR */
+bool oc_decode_operator(const J1939Frame *f, OcOperator *m);              /**< OC_OPERATOR */
 
-void oc_encode_pump_cmd(const OcPumpCmd *m, uint8_t src, J1939Frame *f);
-bool oc_decode_pump_cmd(const J1939Frame *f, OcPumpCmd *m);
+void oc_encode_pump_cmd(const OcPumpCmd *m, uint8_t src, J1939Frame *f); /**< OC_PUMP_CMD */
+bool oc_decode_pump_cmd(const J1939Frame *f, OcPumpCmd *m);              /**< OC_PUMP_CMD */
+/** @} */
 
 #endif /* OPEN_CRANK_OC_MSGS_H */

@@ -67,43 +67,48 @@
 
 /** @brief The load moment limiter's state, two bits in OC_CRANE_VALVES. */
 typedef enum {
-    OC_CRANE_LMB_NORMAL = 0,
+    OC_CRANE_LMB_NORMAL = 0,  /**< below the warning */
     OC_CRANE_LMB_WARNING = 1, /**< 90 % or more: the yellow light (BAL 4.01) */
     OC_CRANE_LMB_STOP = 2,    /**< 100 % or more: the movements that increase the load moment are cut */
-    OC_CRANE_LMB_NA = 3
+    OC_CRANE_LMB_NA = 3       /**< not available */
 } OcCraneLmbState;
 
 /** @brief The operator's levers [%], each -100 .. 100. */
 typedef struct {
-    bool valid[OC_CRANE_AXES];
-    float lever_pct[OC_CRANE_AXES];
+    bool valid[OC_CRANE_AXES];      /**< per axis; false: not available */
+    float lever_pct[OC_CRANE_AXES]; /**< per axis, in OC_CRANE_AXES order */
 } OcCraneLevers;
 
 /** @brief The controller's spool commands [%] and its load moment limiter. */
 typedef struct {
-    bool valid[OC_CRANE_AXES];
-    float spool_pct[OC_CRANE_AXES];
-    bool utilisation_valid;
-    float utilisation_pct;
-    OcCraneLmbState lmb;
+    bool valid[OC_CRANE_AXES];      /**< per axis; false: sent as not available */
+    float spool_pct[OC_CRANE_AXES]; /**< per axis, -100 .. 100 %, in OC_CRANE_AXES order */
+    bool utilisation_valid;         /**< false: sent as not available */
+    float utilisation_pct;          /**< the load moment limiter's utilisation, 0 .. 125 % */
+    OcCraneLmbState lmb;            /**< the limiter's state */
 } OcCraneValves;
 
 /** @brief The crane's sensors. */
 typedef struct {
-    bool slew_valid;
-    float slew_deg;
-    bool luff_valid;
-    float luff_deg;
-    bool boom_valid;
-    float boom_m;
-    bool rope_valid;
-    float rope_m;
-    bool cylinder_valid;
-    float cylinder_bar;
+    bool slew_valid;     /**< false: not available */
+    float slew_deg;      /**< slewing angle, 0 .. 360 degrees */
+    bool luff_valid;     /**< false: not available */
+    float luff_deg;      /**< luffing angle, degrees */
+    bool boom_valid;     /**< false: not available */
+    float boom_m;        /**< the boom's length, m */
+    bool rope_valid;     /**< false: not available */
+    float rope_m;        /**< rope paid out, m */
+    bool cylinder_valid; /**< false: not available */
+    float cylinder_bar;  /**< the luffing cylinder's pressure, bar */
 } OcCraneSensors;
 
-bool oc_decode_crane_levers(const J1939Frame *f, OcCraneLevers *m);
-void oc_encode_crane_valves(const OcCraneValves *m, uint8_t src, J1939Frame *f);
-bool oc_decode_crane_sensors(const J1939Frame *f, OcCraneSensors *m);
+/** @name The controller's half of the codec
+ * A decoder returns false, and leaves @p m untouched, unless @p f has 8 bytes
+ * and the message's PGN. The encoder fills @p f, broadcast from @p src.
+ * @{ */
+bool oc_decode_crane_levers(const J1939Frame *f, OcCraneLevers *m);              /**< OC_CRANE_LEVERS */
+void oc_encode_crane_valves(const OcCraneValves *m, uint8_t src, J1939Frame *f); /**< OC_CRANE_VALVES */
+bool oc_decode_crane_sensors(const J1939Frame *f, OcCraneSensors *m);            /**< OC_CRANE_SENSORS */
+/** @} */
 
 #endif /* OPEN_CRANK_OC_CRANE_MSGS_H */

@@ -2,7 +2,7 @@
 
 From 1.0.0, open-crank declares a public API and keeps it under [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html): software that uses it "MUST declare a public API", and "Version 1.0.0 defines the public API". This page is that declaration. Your firmware uses it to run open-crank's reference units, or to talk to them over the bus, without depending on the rest of the repository.
 
-How to put one unit on a board, step by step, is in [porting.md](porting.md). This page says what is promised and what is not.
+How to put one unit on a board, step by step, is in [porting.md](porting.md). This page says what is promised and what is not. What each function, type, field and constant means is in the headers' own comments, and in the reference Doxygen generates from them (`tools/api_docs.sh`; [below](#the-reference)): this page does not repeat it.
 
 ## What the contract is
 
@@ -28,7 +28,7 @@ How to put one unit on a board, step by step, is in [porting.md](porting.md). Th
 | power management system | `pms_ctrl.h` | `pms_init`, `pms_handle_frame`, `pms_step` | `PMS_MAX_FRAMES` (4) | `PmsParams`, `PMS_DEFAULT_PARAMS` |
 | propulsion controller | `propulsion_ctrl.h` | `pc_init`, `pc_handle_frame`, `pc_step` | `PC_STEP_MAX_FRAMES` (2) | `PcParams`, `PC_DEFAULT_PARAMS` |
 
-That covers each function's signature and meaning, the constants and enumerations in those headers, the fields of each `*Params` struct, and the **context rules** of [porting.md](porting.md): one context for each controller, two for the ECU (its wheel in the capture interrupt, its governor in the main loop), as written there.
+That covers each function's signature and meaning (in [the reference](#the-reference)), the constants and enumerations in those headers, the fields of each `*Params` struct, and the **context rules** of [porting.md](porting.md): one context for each controller, two for the ECU (its wheel in the capture interrupt, its governor in the main loop), as written there.
 
 **What each unit sends and reads on the bus** is in [bus-interface.md](bus-interface.md), and what it guarantees in [safety.md](safety.md). Changing the meaning of a frame, a signal or a requirement is changing the API.
 
@@ -83,10 +83,18 @@ cmake --install build-m4f --prefix /opt/opencrank
 
 Then compile against `<prefix>/include` and link `<prefix>/lib/libopencrank_portable.a`. [`examples/api_consumer`](../examples/api_consumer) does exactly that, and nothing more. The controller governs the reference ECU in memory, with a toy engine in place of the plant, and the PMS, the propulsion controller and the crane mode run beside them. CI builds it for the Cortex-M4F and runs it on the host.
 
+## The reference
+
+`tools/api_docs.sh` generates an HTML reference of the contract's headers with Doxygen ([docs/api-reference/Doxyfile](api-reference/Doxyfile)): every function, type, field, constant and enumeration, from the comments in the headers. The contexts' fields are left out, since they are not contract. Doxygen comes pinned by SHA-256 from `tools/doxygen.sh`, into `~/.cache`, never from the system.
+
+- **CI fails on an undocumented symbol or a malformed comment** (job `api`), and uploads the reference as the artifact `api-reference`.
+- **A published reference, one per release tag,** *(planned)*: until then, the artifact of a CI run or `tools/api_docs.sh` locally.
+
 ## How the contract is checked
 
 - **`tools/check_api.py`** extracts the contract from the headers: the prototypes (types only), the constants and enumerations with their values, the public structs' fields, the opaque structs' names, the default parameters. It compares them with the snapshot of the current major version, [`api/v1.0.0.txt`](../api/v1.0.0.txt). Anything removed or changed fails; anything added passes and is listed. It also checks `version.h` against the CHANGELOG. It runs in CI (`portable/ on Cortex-M4F`) and in CTest (`api_snapshot`), on the source tree and on the installed headers.
 - **`examples/api_consumer`**, as above.
 - **`tools/check_portable.sh`**, unchanged since v0.4: the promises above, on a Cortex-M4F build.
+- **`tools/api_docs.sh`**: every declaration in the contract's headers is documented ([The reference](#the-reference)).
 
 A release that adds to the API writes the next snapshot (`tools/check_api.py --write`), so the next minor version is checked against it.

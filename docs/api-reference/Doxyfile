@@ -1,0 +1,55 @@
+# Doxygen configuration for open-crank's API reference: the headers that
+# docs/api.md declares as the contract, and nothing else. Only the settings
+# that differ from Doxygen's defaults are here. Run it with tools/api_docs.sh.
+
+PROJECT_NAME           = open-crank
+PROJECT_NUMBER         = $(OC_API_VERSION)
+PROJECT_BRIEF          = "The embedded control API"
+OUTPUT_DIRECTORY       = $(OC_API_OUT)
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = portable/j1939/include \
+                         portable/machine_ctrl/include \
+                         portable/engine_ecu/include \
+                         portable/pms_ctrl/include \
+                         portable/propulsion_ctrl/include
+
+# The contract's headers (docs/api.md, tools/check_api.py's HEADERS).
+INPUT                  = docs/api-reference/mainpage.md \
+                         portable/j1939/include/opencrank/j1939.h \
+                         portable/j1939/include/opencrank/j1939_81.h \
+                         portable/j1939/include/opencrank/j1939_diag.h \
+                         portable/j1939/include/opencrank/oc_msgs.h \
+                         portable/j1939/include/opencrank/oc_crane_msgs.h \
+                         portable/j1939/include/opencrank/oc_ep_msgs.h \
+                         portable/j1939/include/opencrank/oc_me_msgs.h \
+                         portable/j1939/include/opencrank/version.h \
+                         portable/machine_ctrl/include/opencrank/machine_ctrl.h \
+                         portable/engine_ecu/include/opencrank/ecu.h \
+                         portable/pms_ctrl/include/opencrank/pms_ctrl.h \
+                         portable/propulsion_ctrl/include/opencrank/propulsion_ctrl.h
+USE_MDFILE_AS_MAINPAGE = docs/api-reference/mainpage.md
+
+# The contexts' fields are storage, not contract (docs/api.md): the structs
+# are documented, their fields are left out.
+EXCLUDE_SYMBOLS        = McCtx::* EcuCtx::* EcuWheel::* PmsCtx::* PcCtx::* EcuArmPoint::* PmsSet::*
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = YES
+SORT_MEMBER_DOCS       = NO
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+WARN_LOGFILE           = $(OC_API_OUT)/warnings.log
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+SOURCE_BROWSER         = NO
+HAVE_DOT               = NO

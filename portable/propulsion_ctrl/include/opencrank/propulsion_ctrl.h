@@ -52,14 +52,16 @@
 #define PC_DM1_SPN_BASE 520224U     /**< 0x7F020, in J1939's proprietary SPN range, after the machine controller's; SPN = this + PcFault */
 #define PC_DM1_FMI 31U              /**< FMI 31: condition exists */
 
+/** @brief The propulsion controller's state. */
 typedef enum {
-    PC_STATE_STANDBY = 0,
-    PC_STATE_CONTROL,
-    PC_STATE_FAULT
+    PC_STATE_STANDBY = 0, /**< not yet in control: waiting for the engine's status and the lever at stop */
+    PC_STATE_CONTROL,     /**< the lever's order goes to the engine */
+    PC_STATE_FAULT        /**< a fault, until the operator's reset. A lost status or lever does not cut propulsion: the last lever's order is held. After a shutdown the order is 0 */
 } PcState;
 
+/** @brief Why the controller is in FAULT. */
 typedef enum {
-    PC_FAULT_NONE = 0,
+    PC_FAULT_NONE = 0,           /**< no fault */
     PC_FAULT_ENGINE_STATUS_LOST, /**< no OC_ME_STATUS within status_timeout_ms */
     PC_FAULT_ENGINE_SHUTDOWN,    /**< the engine reports a safety shutdown */
     PC_FAULT_LEVER_LOST          /**< no OC_ME_BRIDGE within lever_timeout_ms */
@@ -67,10 +69,10 @@ typedef enum {
 
 /** @brief Controller configuration. Provenance: docs/parameters.md. */
 typedef struct {
-    uint8_t source_address;
-    uint8_t engine_address;
-    uint32_t status_timeout_ms;
-    uint32_t lever_timeout_ms;
+    uint8_t source_address;     /**< the controller's address */
+    uint8_t engine_address;     /**< the engine control system's address */
+    uint32_t status_timeout_ms; /**< no OC_ME_STATUS for this long: PC_FAULT_ENGINE_STATUS_LOST */
+    uint32_t lever_timeout_ms;  /**< no OC_ME_BRIDGE for this long: PC_FAULT_LEVER_LOST */
     float max_ahead_rpm;   /**< the order never above this */
     float max_astern_rpm;  /**< nor below minus this */
     float stop_band_rpm;   /**< a lever within this of 0 is at stop, and orders 0 */
@@ -79,8 +81,12 @@ typedef struct {
 /** @brief The reference configuration (the machine `vessel`, the engine `s50me`). */
 extern const PcParams PC_DEFAULT_PARAMS;
 
-/** @brief Controller state. Read-only for callers. */
+/**
+ * @brief Controller state. Read-only for callers. Its fields are storage,
+ *        not part of the API (docs/api.md), and are left out of this reference.
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     const PcParams *p;
     PcState state;
     PcFault fault;
@@ -103,8 +109,14 @@ typedef struct {
 
     float order_rpm;        /**< the order sent */
     bool order_reset;       /**< the telegraph's reset */
+    /** @endcond */
 } PcCtx;
 
+/**
+ * @brief Starts the controller in STANDBY, with no fault.
+ * @param c the context, cleared
+ * @param p its configuration; kept by pointer, so it must outlive @p c
+ */
 void pc_init(PcCtx *c, const PcParams *p);
 
 /** @brief Feeds one received frame. Frames the controller does not use are ignored. */
