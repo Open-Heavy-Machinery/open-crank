@@ -325,7 +325,7 @@ The margins of 0.5 % around 90 and 100 % leave room for the controller's float a
 | `tele_out_overload` | telescoping out with 18 t into overload, then 2 t more | E1, E2 (SR-38): telescoping out stopped, and stays cut; E3: telescoping in stays allowed |
 | `hoist_over_chart` | 30 t on the ground below a 30 m boom that allows 23.6 t, hoisted | O1 (SR-38): at 127 % hoisting up, luffing down and telescoping out are cut; O2: hoisting down stays allowed |
 
-CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades seven broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), no speed with flow (M1–M3), and since v1.0 a release that falls at once (CR1, at Level 2) and one that never falls (Z3, RS2, CR2).
+CTest runs each scenario in memory (`accept_crane_<name>`) and twice with `open-crank-run` (`deterministic_crane_<name>`); `tools/accept_vcan.sh` runs them on `vcan`. `tools/accept_mutants.sh` grades seven broken controllers on them: no flow sharing (T1, F1), no LMB cut, the LMB cutting luffing up instead of down, the warning from 95 % (Z9), no speed with flow (M1–M3), and since v1.0 a release that falls at once (CR1, at Level 2) and one that never falls (Z3, RS2, CR2). An eighth, the controller without the held cut (SR-43), is graded on `crane_mj/luff_down_held` with MuJoCo's crane, since it passes every kinematic scenario ("Deliberately broken controllers").
 
 ### The crane at Level 2
 
@@ -575,11 +575,11 @@ What this does not show: one run per scenario on the board, on a two-node bench,
 
 Exit criterion 2 of v0.2.1 is that a deliberately broken controller fails. A suite that always passes says nothing: an oracle that sees no frame at all would pass the reference too. So each mutation of the reference controller that `tools/mutation_check.sh` applies is also built and graded by the suite, and it must fail the criteria that belong to it.
 
-`tools/accept_mutants.sh` copies the tree to a scratch directory, grades the unmutated reference on every scenario with `open-crank-accept-loop` (and stops if it already fails), then applies each mutation, rebuilds, and grades the mutant on **all** scenarios, Level 2's with `open-crank-l2-run` since v0.8 (their LV criteria grade the controller), without stopping at the first failure: the full list shows which criteria have teeth. It prints one line per mutation (`killed`, `accepted`, or a problem: `SURVIVED`, `WRONG`, `UNEXPECTED`, `ERROR`, `STALE`, `NO BUILD`) and exits with 0 only if there is no problem. CI runs it in the `mutation` job.
+`tools/accept_mutants.sh` copies the tree to a scratch directory, grades the unmutated reference on every scenario with `open-crank-accept-loop` (and stops if it already fails), then applies each mutation, rebuilds, and grades the mutant on **all** scenarios, Level 2's with `open-crank-l2-run` since v0.8 (their LV criteria grade the controller), without stopping at the first failure: the full list shows which criteria have teeth. It prints one line per mutation (`killed`, `accepted`, `SKIPPED` for a mutant graded on MuJoCo's crane when no peer is given, or a problem: `SURVIVED`, `WRONG`, `UNEXPECTED`, `ERROR`, `STALE`, `NO BUILD`) and exits with 0 only if there is no problem. CI runs it in the `mutation` job.
 
 It runs in memory, not on `vcan`, on purpose: the loop is deterministic, so no timing jitter can kill a mutant for the wrong reason; it takes a few seconds instead of about 13 minutes; and it does not depend on the CI runner providing `vcan`. The path over the bus is covered by the reference's runs on `vcan` and on a board.
 
-All mutations are in `portable/machine_ctrl/src/machine_ctrl.c`:
+All mutations but two are in `portable/machine_ctrl/src/machine_ctrl.c`. The two others are in the J1939 codec the controller uses (below):
 
 | Mutation | Must fail |
 |---|---|
@@ -607,8 +607,16 @@ All mutations are in `portable/machine_ctrl/src/machine_ctrl.c`:
 | controller: no work speed (SR-36) | LV2 and LV5 of the 750 rpm steps |
 | controller: the pump command above the lever (SR-37) | LV3 |
 | controller: the limit does not win over the lever (SR-37) | LV4 (and A1) |
+| crane: no flow sharing, every spool its lever (SR-41) | T1 of `crane/hoist_and_slew_heavy`, F1 of `crane/all_four_heavy` |
+| crane: no LMB cut (SR-38) | Z7, L1, L2, E1, E2, O1 of the overload scenarios (`crane/luff_down_overload`, `tele_out_overload`, `hoist_over_chart`) |
+| crane: the LMB cuts luffing up instead of down (SR-38) | Z7, L1, L3 |
+| crane: the LMB warns from 95 % (SR-39) | Z9 |
+| crane: a release falls at once (F-102, SR-42) | CR1 of the `crane_l2` scenarios (Level 2) |
+| crane: a release never falls (F-102, SR-42) | Z3, RS2, and CR2 at Level 2 |
+| crane: no speed with flow | M1, M2, M3 of `crane/movements_light` |
+| crane: the LMB's cut not held (SR-43) | H1 of `crane_mj/luff_down_held`, with MuJoCo's crane only |
 
-Four are one per link-fault scenario (v0.3); the last two check the TSC1 counter and checksum (v0.3.1). The checksum mutant is in `portable/j1939/src/j1939.c`, the codec the controller uses. The last three check the engine's DM1 (v0.3.1, step 3d); the BAM mutant is in `portable/j1939/src/j1939_diag.c`. The next three check the controller's own DM1 (SR-14), and the last five v0.8's anti-stall on the lever steps (SR-36, SR-37). In total: 24 mutants killed, no accepted survivor.
+Four are one per link-fault scenario (v0.3); the last two check the TSC1 counter and checksum (v0.3.1). The checksum mutant is in `portable/j1939/src/j1939.c`, the codec the controller uses. The last three check the engine's DM1 (v0.3.1, step 3d); the BAM mutant is in `portable/j1939/src/j1939_diag.c`. The next three check the controller's own DM1 (SR-14), and the next five v0.8's anti-stall on the lever steps (SR-36, SR-37). The last eight are the crane's (v0.9 to v1.3): its flow sharing, its load moment limiter, the release of a lever at Level 2 (F-102, v1.0) and the held cut (SR-43). The release mutants are killed only at Level 2, in `crane_l2`. The held cut's is killed only with MuJoCo's crane, as the next paragraph explains. In total: 32 mutants killed, no accepted survivor. Without crane_mj's peer, 31 are killed and one is `SKIPPED`.
 
 **The held cut, on MuJoCo's crane (v1.3, SR-43).** The controller without the hold (`c->lmb_held[i] = true;` removed, as `tools/mutation_check.sh`'s unit-level mutant) must fail **H1 of `crane_mj/luff_down_held`**. On the kinematic crane the limiter's stop does not let go while the lever is held, so this mutant passes `crane/luff_down_held`. Only a crane with dynamics falls back under 100 % and tests the hold. `tools/accept_mutants.sh` therefore takes crane_mj's peer from `OC_CRANE_MJ_PEER`, the same command as CTest's `-DOC_CRANE_MJ_PEER` (open-crane's `ohm_cosim.py` at the commit CI's job `crane_mj` pins, with open-crane's Python and MuJoCo 3.17.0). It grades the reference and this mutant on `crane_mj/luff_down_held`, not every mutant, since each run is seconds of MuJoCo. A criterion written `<scenario>:<id>` must fail in that scenario: H1 also names criteria of `hoist_step` and `l2/hold_2100`. Without the peer the mutant is reported as `SKIPPED` and is not a problem. CI's `mutation` job sets the peer, and the mutant is killed by `crane_mj/luff_down_held: H1` alone.
 

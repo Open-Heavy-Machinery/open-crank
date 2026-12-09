@@ -670,7 +670,7 @@ Phase (b), cut 1, of the coupling with [open-crane](https://github.com/Open-Heav
 **Status: done** (2026-12-08), released as `v1.3.0`. Not planned ahead: both came out of the demo's cut 1 on the board, with open-crane's virtual cab ([open-crane #14](https://github.com/Open-Heavy-Machinery/open-crane/pull/14)).
 - **The cut held** (SR-43, [#101](https://github.com/Open-Heavy-Machinery/open-crank/pull/101)), in the form the maintainer chose on 2026-12-08: per movement, until its lever returns to the dead band; no hysteresis; the LMB's state left as the sensors say. H1 in `luff_down_held` fails the controller without it, in memory and on the board.
 - **The LEDs** on the Level 1 board ([#100](https://github.com/Open-Heavy-Machinery/open-crank/pull/100)), so that a video shows the board is the controller.
-- **Stated limits:** the oracle takes the reference controller's dead band (1 %) as the release threshold; `tools/accept_mutants.sh` has no hold mutant on MuJoCo, only `tools/mutation_check.sh`'s unit-test mutants; `version.h` changed to 1.3.0, as the API check requires of a release.
+- **Stated limits:** the oracle takes the reference controller's dead band (1 %) as the release threshold; at v1.3.0, `tools/accept_mutants.sh` had no hold mutant on MuJoCo, only `tools/mutation_check.sh`'s unit-test mutants (added after the release by [#104](https://github.com/Open-Heavy-Machinery/open-crank/pull/104): it fails H1 of `crane_mj/luff_down_held`); `version.h` changed to 1.3.0, as the API check requires of a release.
 
 ---
 
