@@ -293,8 +293,18 @@ jobs:
           repository: Open-Heavy-Machinery/open-crane
           ref: ${{ env.OPEN_CRANE_COMMIT }}
           path: open-crane
+      # ubuntu-latest's python3 can be newer than open-crane's lock (CPython 3.10 to 3.12; 3.14 on Ubuntu
+      # 26.04): a 3.12 for its installer only, leaving this job's python3 as it is.
+      - uses: actions/setup-python@v5
+        if: matrix.shard == 1
+        id: crane_py
+        with:
+          python-version: '3.12'
+          update-environment: false
       - name: open-crane's Python, MuJoCo 3.17.0 (open-crane tools/install.sh), for crane_mj's peer
         if: matrix.shard == 1
+        env:
+          OPEN_CRANE_PYTHON: ${{ steps.crane_py.outputs.python-path }}
         run: |
           PY=$(open-crane/tools/install.sh)
           echo "OC_CRANE_MJ_PEER=$PY $PWD/open-crane/ohm_cosim.py --state-port 0" >> "$GITHUB_ENV"
