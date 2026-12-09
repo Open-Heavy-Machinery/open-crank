@@ -6,7 +6,7 @@
  * DWT cycle counter keeps the worst observed mc_step in mc_step_cycles_max.
  * Keep the two in step when either changes.
  *
- * Since v0.3.1 (CMake build only, not yet in main_user_code.c): the IWDG
+ * Since v0.3.1 (CMake build only, not in main_user_code.c): the IWDG
  * (board/watchdog.h, 100 ms) is kicked every control period, and after a
  * watchdog reset the controller starts in FAULT (mc_init_after_watchdog,
  * docs/safety.md SR-11). Built with OC_WDG_HANG_TEST (the separate target
@@ -20,7 +20,7 @@
  * (twin, mixed, ...) expect. The reference firmware oc-stm32g4-demo does not
  * claim, as the machine single expects.
  *
- * Since v1.0 (CMake build only, not in main_user_code.c):
+ * Since v1.0 (in main_user_code.c too after v1.3.0):
  * - built with OC_MC_CRANE as well (the target oc-stm32g4-demo-crane), the
  *   controller runs the machine crane (McParams.crane): the Level 1 board of
  *   the two-board bench (docs/porting.md, "The two-board bench");
@@ -33,7 +33,8 @@
  *   the frames sent, the queue's high-water mark, the frames dropped and the
  *   worst mc_step in cycles, so the bench reads them without a debugger.
  *
- * After v1.2.0 (oc-stm32g4-demo-crane only, CMake build only): two LEDs show
+ * After v1.2.0 (oc-stm32g4-demo-crane only; in main_user_code.c too after
+ * v1.3.0): two LEDs show
  * the load moment limiter, the state the board sends in OC_CRANE_VALVES, so a
  * viewer can see that the board is the controller. Green on PB4, red on PB6,
  * each through 1 kOhm to an LED to GND (active high). In RUN: green steady
@@ -42,6 +43,13 @@
  * (OC_CRANE_LMB_STOP, the cut). In FAULT, red steady (the safe state, pump at
  * 0). While waiting for the engine, both off. A board that is reset or hangs
  * leaves them off.
+ *
+ * After v1.3.0 (oc-stm32g4-demo-crane only): a third LED, on PB3 (D13), is the
+ * bus heartbeat. It is on while frames come in, and off once 200 ms pass
+ * without one (BUS_QUIET_MS), so a bus that stops (the cable pulled, the
+ * adapter gone) shows on camera. It counts every extended frame the board
+ * receives, whoever sent it. PB3 leaves its reset function, the debug probe's
+ * SWO (SB4), which nothing here uses; SWD is on PA13 and PA14.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -223,17 +231,23 @@ static void uart_pump(void) {
 }
 
 #ifdef OC_MC_CRANE
-/* ---- The LMB's LEDs: green PB4, red PB6, active high ---- */
+/* ---- The LEDs: the LMB's green PB4 and red PB6, the bus heartbeat PB3; active high ---- */
 
 #define LED_GREEN GPIO_PIN_4
 #define LED_RED GPIO_PIN_6
+#define LED_BUS GPIO_PIN_3
 #define LED_BLINK_MS 250U /* half a period: 2 Hz for the warning */
+#define BUS_QUIET_MS 200U /* the heartbeat goes off after this long without a frame */
+
+static uint32_t bus_rx_frames; /* rx_frames when the heartbeat last looked */
+static uint32_t bus_last_ms;   /* when it last saw rx_frames grow */
+static bool bus_heard;         /* a frame came in less than BUS_QUIET_MS ago */
 
 static void leds_init(void) {
     __HAL_RCC_GPIOB_CLK_ENABLE();
-    HAL_GPIO_WritePin(GPIOB, LED_GREEN | LED_RED, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOB, LED_GREEN | LED_RED | LED_BUS, GPIO_PIN_RESET);
     GPIO_InitTypeDef pin = { 0 };
-    pin.Pin = LED_GREEN | LED_RED;
+    pin.Pin = LED_GREEN | LED_RED | LED_BUS;
     pin.Mode = GPIO_MODE_OUTPUT_PP;
     pin.Pull = GPIO_NOPULL;
     pin.Speed = GPIO_SPEED_FREQ_LOW;
@@ -259,6 +273,18 @@ static void leds_update(uint32_t now_ms) {
     }
     HAL_GPIO_WritePin(GPIOB, LED_GREEN, green ? GPIO_PIN_SET : GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOB, LED_RED, red ? GPIO_PIN_SET : GPIO_PIN_RESET);
+
+    /* The heartbeat: on while rx_frames keeps growing. */
+    if (rx_frames != bus_rx_frames) {
+        bus_rx_frames = rx_frames;
+        bus_last_ms = now_ms;
+        bus_heard = true;
+    } else if (bus_heard && ((now_ms - bus_last_ms) >= BUS_QUIET_MS)) { /* wrap-safe */
+        bus_heard = false;
+    } else {
+        /* no change */
+    }
+    HAL_GPIO_WritePin(GPIOB, LED_BUS, bus_heard ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 #endif
 

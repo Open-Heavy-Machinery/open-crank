@@ -56,6 +56,7 @@ tools/board/reset.sh          # resets the board, as the reset button does
 - `flash.sh demo-claim` (v0.5) programs `oc-stm32g4-demo-claim`, the reference controller built with `OC_MC_ADDRESS_CLAIMING`. It claims `0x27` and follows its engine by NAME (J1939-81), as the two-engine machines (`twin`, `mixed`, …) expect. `oc-stm32g4-demo` does not claim, as the machine `single` expects.
 - `flash.sh demo-crane` (v1.0) programs `oc-stm32g4-demo-crane`, the claiming controller in crane mode (`McParams.crane`): the Level 1 board of [the two-board bench](#two-boards-on-one-bench-v10).
   - Since v1.3.0, `demo-crane` also drives two optional LEDs that show the load moment limiter, so that a viewer can see the board is the controller: green on PB4, red on PB6, each pin through 1 kΩ to the LED's anode, its cathode to GND. In RUN: green steady below 90 % (normal), red blinking at 2 Hz from 90 % (warning), red steady from 100 % or with the sensors stale (the cut). In FAULT, red steady. While the controller waits for its engine, or when the board is reset or stops, both are off. They show the state the board sends in OC_CRANE_VALVES. Without the LEDs fitted, nothing changes.
+  - After v1.3.0, a third optional LED on PB3 (D13), wired the same way, is the **bus heartbeat**: on while the board receives frames, off once 200 ms pass without one, so a bus that stops (the cable pulled, the adapter stopped) shows on camera. It also shows the board's own bus-off, for instance after a cable is pulled and plugged in while frames flow: the FDCAN then stays off the bus, and only a reset brings it back. It counts every extended frame, whoever sent it: with a Level 2 board running on the same bus, it stays on. PB3 is otherwise the ST-LINK's SWO through SB4, which nothing here uses.
   - **The LEDs belong on the Level 1 board only.** On a board wired for Level 2, PB4 and PB6 are injectors 4 and 6, wired to the Tang ([WIRING-L2.md](WIRING-L2.md)). `demo-crane` flashed onto that board would drive the limiter's state onto those two lines, and the Tang would capture its edges as injections. On the two-board bench, name each board by its serial ([Two boards on one bench](#two-boards-on-one-bench-v10)), so that each gets its own firmware.
 - `--serial <ST-LINK serial>` (or `OC_STLINK_SERIAL`) names the board, for `flash.sh`, `reset.sh` and every other tool here. With one ST-LINK connected it may be left out; with two, the tools refuse to run without it (F-105).
 - `flash.sh propulsion` (v0.6) programs `oc-stm32g4-propulsion`, the reference propulsion controller (`portable/propulsion_ctrl`) for the machine `vessel`: it follows the bridge lever (OC_ME_BRIDGE) and sends OC_ME_TELEGRAPH to the two-stroke engine.
@@ -198,16 +199,19 @@ Only the *Nominal* fields count in Classic mode; leave the *Data* fields as Cube
 |---|---|---|
 | PA11 | FDCAN1_RX | yes |
 | PA12 | FDCAN1_TX | yes |
-| PA2 | USART2_TX | no: board default, can stay or go |
+| PA2 | USART2_TX, the serial lines (after v1.3.0) | `main_user_code.c` sets it up itself, by register; it need not be in the `.ioc` |
 | PA3 | USART2_RX | no: board default, can stay or go |
 | PB8 | GPIO output, `LED_USER` | no: board default, can stay or go |
 | PB4 | GPIO output, the LMB's green LED (since v1.3.0) | `demo-crane` only, optional; injector 4 on a Level 2 board |
 | PB6 | GPIO output, the LMB's red LED (since v1.3.0) | `demo-crane` only, optional; injector 6 on a Level 2 board |
+| PB3 | GPIO output, the bus heartbeat LED (after v1.3.0) | `demo-crane` only, optional; SWO through SB4, unused |
+
+In `main_user_code.c` the LEDs are set up by the pasted code, not in the `.ioc`, and only with `OC_MC_CRANE` defined.
 
 ## Bringing in the code without copying files
 
 1. **Link `portable/`** into the project as a linked folder: *New > Folder > Advanced > Link to alternate location*, pointing at this repository's `portable/`.
-2. **Add `portable` as a source location** (*Project > Properties > C/C++ General > Paths and Symbols > Source Location > Add Folder…*, then select `portable`). A generated project compiles only `Core` and `Drivers`; without this step the link fails with undefined references to `mc_init` and the other controller functions.
+2. **Add `portable/j1939` and `portable/machine_ctrl` as source locations** (*Project > Properties > C/C++ General > Paths and Symbols > Source Location > Add Folder…*, then select each, under `portable`). A generated project compiles only `Core` and `Drivers`; without this step the link fails with undefined references to `mc_init` and the other controller functions. Do not add all of `portable`: since v0.7 it also holds `engine_ecu`, `pms_ctrl` and `propulsion_ctrl`, whose headers are not on the include paths below, and the build fails with `opencrank/pms_ctrl.h: No such file or directory`.
 3. **Add include paths** (*Project > Properties > C/C++ Build > Settings > MCU GCC Compiler > Include paths*), as **absolute paths**:
    - `<path to open-crank>/portable/j1939/include`
    - `<path to open-crank>/portable/machine_ctrl/include`
@@ -239,7 +243,7 @@ ms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max
 1005,0,0,101,228,4,0,11859
 ```
 
-`state` and `fault` are `McState` and `McFault`, `rx_frames` the frames received, `tx_sent` the frames handed to the FDCAN, `txq_max` the software transmit queue's deepest point, `tx_dropped` the frames that found it full, and `mc_step_cycles_max` the worst `mc_step()` in CPU cycles at 170 MHz. The queue (16 frames) sits in front of the FDCAN's three transmit buffers, because a crane step returns up to five frames (`MC_STEP_MAX_FRAMES`); it is drained every pass of the main loop and never blocks. `demo/main_user_code.c` (CubeIDE) has neither the queue nor these lines yet, as it has no watchdog. It builds the controller for `single` only, whose steps fit in the three buffers.
+`state` and `fault` are `McState` and `McFault`, `rx_frames` the frames received, `tx_sent` the frames handed to the FDCAN, `txq_max` the software transmit queue's deepest point, `tx_dropped` the frames that found it full, and `mc_step_cycles_max` the worst `mc_step()` in CPU cycles at 170 MHz. The queue (16 frames) sits in front of the FDCAN's three transmit buffers, because a crane step returns up to five frames (`MC_STEP_MAX_FRAMES`); it is drained every pass of the main loop and never blocks. After v1.3.0, `demo/main_user_code.c` (CubeIDE) has the same queue and lines, with `cubeide` in place of `reset=` in the header, as it has no watchdog. It builds `single`, or `crane` with `OC_MC_CRANE` defined (the line at the top of its `PV` zone), with the three LEDs.
 
 ## Running the demo
 
