@@ -40,7 +40,7 @@
 
 /** Speeds: two bytes, 0.01 rpm/bit, offset -320 rpm (-320 .. +322.55 rpm). */
 #define OC_ME_SPEED_RES_RPM 0.01f
-#define OC_ME_SPEED_OFFSET_RPM (-320.0f)
+#define OC_ME_SPEED_OFFSET_RPM (-320.0f) /**< rpm */
 
 /** @brief Engine control system states, as OC_ME_STATUS reports them (byte 4, bits 0-3). */
 typedef enum {
@@ -73,9 +73,9 @@ typedef enum {
  *        of TSC1's SPN 4207, over bytes 0-6, the counter and the identifier).
  */
 typedef struct {
-    bool order_valid;
+    bool order_valid;      /**< false: not available */
     float speed_order_rpm; /**< signed: > 0 ahead, < 0 astern, 0 stop */
-    bool reset;
+    bool reset;            /**< fault reset */
     uint8_t counter;       /**< 0..15 */
 } OcMeTelegraph;
 
@@ -87,40 +87,46 @@ typedef struct {
  *        (6-7). Byte 6: shutdown cause (bits 0-3), slowdown cause (bits 4-7).
  */
 typedef struct {
-    bool speed_valid;
-    float speed_rpm;
-    bool fuel_valid;
-    float fuel_index_pct;
-    bool receiver_valid;
-    float receiver_bar;
-    OcMeState state;
-    bool local_control;
-    bool blowers;
-    bool shutdown;
-    bool slowdown;
-    bool remote_lost;
-    bool start_blocked;
-    OcMeShutdownCause shutdown_cause;
-    OcMeSlowdownCause slowdown_cause;
+    bool speed_valid;     /**< false: not available */
+    float speed_rpm;      /**< signed: > 0 ahead, < 0 astern */
+    bool fuel_valid;      /**< false: not available */
+    float fuel_index_pct; /**< fuel index, % */
+    bool receiver_valid;  /**< false: not available */
+    float receiver_bar;   /**< starting-air pressure, bar */
+    OcMeState state;      /**< the control system's state */
+    bool local_control;   /**< the engine room has taken control */
+    bool blowers;         /**< the auxiliary blowers run */
+    bool shutdown;        /**< a safety shutdown is active */
+    bool slowdown;        /**< a slowdown is active */
+    bool remote_lost;     /**< no valid order for 500 ms */
+    bool start_blocked;   /**< a start failed or had no air; cleared by a stop order */
+    OcMeShutdownCause shutdown_cause; /**< why, when @c shutdown */
+    OcMeSlowdownCause slowdown_cause; /**< why, when @c slowdown */
 } OcMeStatus;
 
 /** @brief The bridge lever. Bytes 0-1: the lever's speed order. Byte 2 bits 0-1: fault-reset button. */
 typedef struct {
-    bool lever_valid;
-    float lever_rpm;
-    bool reset_pressed;
+    bool lever_valid;   /**< false: not available */
+    float lever_rpm;    /**< the lever's signed speed order */
+    bool reset_pressed; /**< the fault-reset button is pressed */
 } OcMeBridge;
 
+/** @brief Encodes OC_ME_TELEGRAPH, with @c counter and the checksum in byte 7. */
 void oc_encode_me_telegraph(const OcMeTelegraph *m, uint8_t src, J1939Frame *f);
 /** @brief Decodes the fields; @return false if the frame is not OC_ME_TELEGRAPH. Says nothing about the checksum. */
 bool oc_decode_me_telegraph(const J1939Frame *f, OcMeTelegraph *m);
 /** @brief True when byte 7's checksum matches the frame's bytes, counter and identifier. */
 bool oc_me_telegraph_checksum_ok(const J1939Frame *f);
 
-void oc_encode_me_status(const OcMeStatus *m, uint8_t src, J1939Frame *f);
-bool oc_decode_me_status(const J1939Frame *f, OcMeStatus *m);
+/** @name Status and bridge lever
+ * An encoder fills @p f, broadcast from @p src; a decoder returns false, and
+ * leaves @p m untouched, unless @p f has 8 bytes and the message's PGN.
+ * @{ */
+void oc_encode_me_status(const OcMeStatus *m, uint8_t src, J1939Frame *f); /**< OC_ME_STATUS */
+bool oc_decode_me_status(const J1939Frame *f, OcMeStatus *m);              /**< OC_ME_STATUS */
 
-void oc_encode_me_bridge(const OcMeBridge *m, uint8_t src, J1939Frame *f);
-bool oc_decode_me_bridge(const J1939Frame *f, OcMeBridge *m);
+void oc_encode_me_bridge(const OcMeBridge *m, uint8_t src, J1939Frame *f); /**< OC_ME_BRIDGE */
+bool oc_decode_me_bridge(const J1939Frame *f, OcMeBridge *m);              /**< OC_ME_BRIDGE */
+/** @} */
 
 #endif /* OPEN_CRANK_OC_ME_MSGS_H */

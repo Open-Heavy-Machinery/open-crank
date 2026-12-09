@@ -248,6 +248,7 @@ On the reference bench (2026-12-05), every scenario passed every criterion with 
 ## Checks
 
 - `tools/check_portable.sh` builds `portable/` for Cortex-M4F and checks that it needs nothing from outside but `memcpy`/`memmove`/`memset`/`memcmp`, and includes nothing outside itself. Needs `arm-none-eabi-gcc` (the pinned version: `tools/board/arm_toolchain.sh`).
+- `tools/api_docs.sh` generates the reference of the embedded API ([docs/api.md](docs/api.md#the-reference)) with Doxygen, pinned by SHA-256 from `tools/doxygen.sh`, and fails if a declaration in the contract's headers is undocumented.
 - `tools/board/setup.sh`, `tools/board/flash.sh` and `tools/board/reset.sh` get a Linux PC ready, build and program the reference board's firmware, and reset the board, all through the Nucleo's ST-LINK (see [platforms/stm32g4/README.md](platforms/stm32g4/README.md#build-and-program-without-cubeide)).
 - `tools/board/bench.sh` is the standard bench check on a real board (see [Run the demo on a real board](#run-the-demo-on-a-real-board)).
 - `tools/check_misra.sh` runs cppcheck's MISRA addon over `portable/` and fails on any finding beyond its baseline, `tools/misra-baseline.txt` (MISRA-oriented: it does not imply compliance). Every finding kept in the baseline is documented as a deviation in [`docs/misra_deviations.md`](docs/misra_deviations.md). `tools/check_misra_docker.sh` runs it, `--update` included, inside `ubuntu:26.04` with the same cppcheck as CI; needs Docker.

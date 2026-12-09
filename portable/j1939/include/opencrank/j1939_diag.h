@@ -70,7 +70,7 @@ typedef struct {
     uint8_t amber_warning; /**< amber warning lamp: run on, but take care */
     uint8_t protect;       /**< engine protect lamp */
     uint8_t n_dtc;         /**< active DTCs kept, 0..J1939_DM1_MAX_DTC */
-    J1939Dtc dtc[J1939_DM1_MAX_DTC];
+    J1939Dtc dtc[J1939_DM1_MAX_DTC]; /**< the first @c n_dtc are used */
 } J1939Dm1;
 
 /**
@@ -96,7 +96,7 @@ typedef struct {
     uint8_t packets;   /**< packets announced */
     uint8_t next_seq;  /**< sequence number expected next */
     uint32_t last_ms;  /**< time of the last frame of this BAM */
-    uint8_t buf[J1939_TP_MAX_PACKETS * 7U];
+    uint8_t buf[J1939_TP_MAX_PACKETS * 7U]; /**< the data reassembled so far, 7 bytes per packet */
 } J1939BamRx;
 
 /** @brief Ready to receive; nothing in progress. */

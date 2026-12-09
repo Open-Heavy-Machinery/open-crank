@@ -98,18 +98,18 @@ typedef struct {
     float tdc_deg[ECU_CYLINDERS]; /**< compression TDC of cylinders 1-6 */
     float soi_btdc_deg;        /**< start of injection, degrees before TDC */
     float injector_dead_us;    /**< injector model: width = dead + full * fuel / 100 */
-    float injector_full_us;
+    float injector_full_us;    /**< the injector model's width at 100 % fuel, above the dead time */
     uint32_t no_tooth_ms;      /**< no tooth for this long is a stop */
 
-    float low_idle_rpm;
-    float high_idle_rpm;
+    float low_idle_rpm;        /**< the setpoint without a TSC1, and the lowest one accepted */
+    float high_idle_rpm;       /**< the highest speed setpoint accepted */
     float overspeed_trip_rpm;  /**< fuel cut, latched until the engine stops */
     float running_rpm;         /**< start fuel ends and the governor takes over */
-    float start_fuel_pct;
-    float kp_pct_per_rpm;
-    float ki_pct_per_rpm_s;
+    float start_fuel_pct;      /**< fuel while cranking */
+    float kp_pct_per_rpm;      /**< the governor's proportional gain */
+    float ki_pct_per_rpm_s;    /**< the governor's integral gain */
     uint32_t request_timeout_ms; /**< a TSC1 older than this is ignored: back to low idle */
-    uint8_t source_address;
+    uint8_t source_address;    /**< this ECU's address */
     bool address_claiming;     /**< J1939-81 (v0.9): claim source_address with name; off by default */
     uint64_t name;             /**< its NAME, packed (j1939_name_pack()), when it claims */
     /* v1.0 (F-99): EEC1's torque as J1939 defines it, from the engine's own data. */
@@ -117,12 +117,13 @@ typedef struct {
     float full_load_rpm[ECU_FULL_LOAD_POINTS]; /**< the full-load brake torque curve: speeds, rising */
     float full_load_nm[ECU_FULL_LOAD_POINTS];  /**< brake torque at each speed; flat beyond the ends */
     float friction_c0_nm;      /**< friction and pumping, c0 + c1 * rpm: brake + friction = indicated */
-    float friction_c1_nm_per_rpm;
+    float friction_c1_nm_per_rpm; /**< c1 of the friction above */
 } EcuParams;
 
 /** @brief The d936la6 engine on the 60-2 wheel of the Level 2 plant, with the reference board's timer. */
 extern const EcuParams ECU_DEFAULT_PARAMS;
 
+/** @brief How much of the engine's cycle the wheel knows. */
 typedef enum {
     ECU_SYNC_NONE = 0, /**< no edge, or stopped */
     ECU_SYNC_SEEKING,  /**< edges arrive; no gap confirmed twice 58 teeth apart yet */
@@ -130,36 +131,46 @@ typedef enum {
     ECU_SYNC_FULL      /**< 720 degrees known: injection allowed */
 } EcuSync;
 
-/** @brief Where each cylinder's injection is armed, computed by ecu_wheel_init(). */
+/**
+ * @brief Where each cylinder's injection is armed, computed by ecu_wheel_init().
+ *        Storage inside EcuWheel: its fields are not part of the API (docs/api.md).
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     uint8_t arm_rev;    /**< revolution (0: the cam's) of the edge that arms it */
     uint8_t arm_tooth;  /**< tooth whose edge arms it: the one before the reference tooth */
     float delay_deg;    /**< from the reference tooth's edge to the start of injection */
+    /** @endcond */
 } EcuArmPoint;
 
 /** @brief What to arm: the timer of @p injector starts on the next tooth's edge. */
 typedef struct {
     uint8_t injector;     /**< 1-6 */
     uint32_t delay_ticks; /**< from the next tooth's edge to the start of injection */
-    uint32_t width_ticks;
+    uint32_t width_ticks; /**< the injection's width */
 } EcuArm;
 
 /** @brief The wheel's state, for the governor and for reports. */
 typedef struct {
-    EcuSync sync;
+    EcuSync sync;         /**< how much of the cycle is known */
     float rpm;            /**< 0 until two edges */
     uint8_t tooth;        /**< index of the last edge, 0-57, when synchronised */
     uint8_t rev;          /**< 0 or 1, in FULL */
     uint32_t teeth;       /**< crank edges seen */
-    uint32_t cam_edges;
+    uint32_t cam_edges;   /**< cam edges seen */
     uint32_t gaps;        /**< gaps confirmed */
-    uint32_t sync_losses;
-    uint32_t stops;
+    uint32_t sync_losses; /**< synchronisation lost, from CRANK or FULL */
+    uint32_t stops;       /**< stops detected (no tooth for no_tooth_ms) */
     uint32_t arms;        /**< injections armed */
 } EcuWheelStatus;
 
-/** @brief Wheel context. Owned by the capture interrupt; read through ecu_wheel_status(). */
+/**
+ * @brief Wheel context. Owned by the capture interrupt; read through ecu_wheel_status().
+ *        Its fields are storage, not part of the API (docs/api.md), and are
+ *        left out of this reference.
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     const EcuParams *p;
     EcuArmPoint arm[ECU_CYLINDERS];
     EcuWheelStatus st;
@@ -183,8 +194,14 @@ typedef struct {
     uint32_t pos;         /**< tooth positions since the first edge; the gap counts 3 */
 
     uint32_t width_ticks; /**< commanded by the governor */
+    /** @endcond */
 } EcuWheel;
 
+/**
+ * @brief Clears the wheel and computes where each cylinder's injection is armed.
+ * @param w the wheel's context
+ * @param p the configuration; kept by pointer, so it must outlive @p w
+ */
 void ecu_wheel_init(EcuWheel *w, const EcuParams *p);
 
 /**
@@ -206,14 +223,19 @@ void ecu_wheel_set_width(EcuWheel *w, uint32_t width_ticks);
 /** @brief Copies the status; the platform masks the capture interrupt around it. */
 void ecu_wheel_status(const EcuWheel *w, EcuWheelStatus *out);
 
+/** @brief The governor's state. */
 typedef enum {
     ECU_GOV_STOPPED = 0, /**< not in FULL sync: no fuel */
     ECU_GOV_CRANKING,    /**< FULL sync below running speed: start fuel */
     ECU_GOV_RUNNING      /**< the governor in control */
 } EcuGovState;
 
-/** @brief Governor context. Owned by the main loop. */
+/**
+ * @brief Governor context. Owned by the main loop. Its fields are storage,
+ *        not part of the API (docs/api.md), and are left out of this reference.
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     const EcuParams *p;
     EcuGovState state;
     bool overspeed_tripped;
@@ -243,8 +265,14 @@ typedef struct {
     bool claim_due;            /**< an Address Claimed to send (a Request, or a conflict it wins) */
     bool cannot_claim_due;     /**< a Cannot Claim to send (a conflict it loses) */
     bool address_lost;         /**< it lost its address: silent until it restarts */
+    /** @endcond */
 } EcuCtx;
 
+/**
+ * @brief Starts the governor STOPPED, with low idle as its setpoint.
+ * @param e the governor's context, cleared
+ * @param p the configuration; kept by pointer, so it must outlive @p e
+ */
 void ecu_init(EcuCtx *e, const EcuParams *p);
 
 /** @brief Feeds one received frame: a TSC1 to this ECU or global; with address_claiming, also Address Claimed

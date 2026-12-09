@@ -10,12 +10,12 @@
 #ifndef OPEN_CRANK_VERSION_H
 #define OPEN_CRANK_VERSION_H
 
-#define OC_VERSION_MAJOR 1U
-#define OC_VERSION_MINOR 3U
-#define OC_VERSION_PATCH 0U
-#define OC_VERSION_STRING "1.3.0"
+#define OC_VERSION_MAJOR 1U        /**< major version */
+#define OC_VERSION_MINOR 3U        /**< minor version */
+#define OC_VERSION_PATCH 0U        /**< patch version */
+#define OC_VERSION_STRING "1.3.0" /**< the version as text */
 
-/** @brief The version as one number, major * 10000 + minor * 100 + patch, for #if comparisons. */
+/** @brief The version as one number, major * 10000 + minor * 100 + patch, for \#if comparisons. */
 #define OC_VERSION_NUMBER ((OC_VERSION_MAJOR * 10000U) + (OC_VERSION_MINOR * 100U) + OC_VERSION_PATCH)
 
 #endif /* OPEN_CRANK_VERSION_H */

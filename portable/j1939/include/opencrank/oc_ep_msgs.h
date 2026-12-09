@@ -76,8 +76,8 @@ typedef enum {
  *        (bits 4-7), as OC_ME_TELEGRAPH's.
  */
 typedef struct {
-    OcEpOrder breaker[OC_EP_MAX_GENERATORS];
-    OcEpOrder shed;
+    OcEpOrder breaker[OC_EP_MAX_GENERATORS]; /**< close (ON) or open (OFF) each generator's breaker */
+    OcEpOrder shed;                          /**< shed (ON) or restore (OFF) the non-essential load */
     OcEpOrder set[OC_EP_MAX_GENERATORS]; /**< start (ON) or stop (OFF) each generator set */
     uint8_t counter; /**< 0..15 */
 } OcEpBreaker;
@@ -91,15 +91,15 @@ typedef struct {
  *        bits 4-7 generator 4).
  */
 typedef struct {
-    bool bus_hz_valid;
+    bool bus_hz_valid;  /**< false: not available */
     float bus_hz; /**< 0 in a blackout */
-    OcEpBreakerState breaker[OC_EP_MAX_GENERATORS];
-    bool blackout;
-    bool shed;
-    bool overload;
-    bool load_valid;
-    float load_kw;
-    OcEpEvent event[OC_EP_MAX_GENERATORS];
+    OcEpBreakerState breaker[OC_EP_MAX_GENERATORS]; /**< each generator's breaker */
+    bool blackout;      /**< the bus is dead */
+    bool shed;          /**< the non-essential load is shed */
+    bool overload;      /**< the switchboard reports an overload */
+    bool load_valid;    /**< false: not available */
+    float load_kw;      /**< the load on the bus, kW */
+    OcEpEvent event[OC_EP_MAX_GENERATORS]; /**< each breaker's last event */
 } OcEpStatus;
 
 /**
@@ -113,25 +113,31 @@ typedef struct {
  */
 typedef struct {
     uint8_t generator; /**< 1..OC_EP_MAX_GENERATORS */
-    bool kw_valid;
-    float kw;
-    bool slip_valid;
-    float slip_hz;
-    bool angle_valid;
-    float angle_deg;
-    bool close_permitted;
+    bool kw_valid;        /**< false: not available */
+    float kw;             /**< active power, kW; < 0: driven as a motor */
+    bool slip_valid;      /**< false: not available (a dead bus) */
+    float slip_hz;        /**< the set's frequency minus the bus's */
+    bool angle_valid;     /**< false: not available (a dead bus) */
+    float angle_deg;      /**< the set's phase angle minus the bus's */
+    bool close_permitted; /**< the switchboard would accept a close order now */
 } OcEpGen;
 
+/** @brief Encodes OC_EP_BREAKER, with @c counter and the checksum in byte 7. */
 void oc_encode_ep_breaker(const OcEpBreaker *m, uint8_t src, J1939Frame *f);
 /** @brief Decodes the fields; @return false if the frame is not OC_EP_BREAKER. Says nothing about the checksum. */
 bool oc_decode_ep_breaker(const J1939Frame *f, OcEpBreaker *m);
 /** @brief True when byte 7's checksum matches the frame's bytes, counter and identifier. */
 bool oc_ep_breaker_checksum_ok(const J1939Frame *f);
 
-void oc_encode_ep_status(const OcEpStatus *m, uint8_t src, J1939Frame *f);
-bool oc_decode_ep_status(const J1939Frame *f, OcEpStatus *m);
+/** @name The switchboard's messages
+ * An encoder fills @p f, broadcast from @p src; a decoder returns false, and
+ * leaves @p m untouched, unless @p f has 8 bytes and the message's PGN.
+ * @{ */
+void oc_encode_ep_status(const OcEpStatus *m, uint8_t src, J1939Frame *f); /**< OC_EP_STATUS */
+bool oc_decode_ep_status(const J1939Frame *f, OcEpStatus *m);              /**< OC_EP_STATUS */
 
-void oc_encode_ep_gen(const OcEpGen *m, uint8_t src, J1939Frame *f);
-bool oc_decode_ep_gen(const J1939Frame *f, OcEpGen *m);
+void oc_encode_ep_gen(const OcEpGen *m, uint8_t src, J1939Frame *f); /**< OC_EP_GEN */
+bool oc_decode_ep_gen(const J1939Frame *f, OcEpGen *m);              /**< OC_EP_GEN */
+/** @} */
 
 #endif /* OPEN_CRANK_OC_EP_MSGS_H */

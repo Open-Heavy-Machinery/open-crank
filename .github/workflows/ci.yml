@@ -193,6 +193,25 @@ jobs:
           cmake --build build-example-m4f
           arm-none-eabi-size build-example-m4f/api_consumer
 
+  api:
+    name: API reference (Doxygen; every declaration of docs/api.md's headers documented)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Doxygen, pinned (tools/doxygen.sh), cached by its pin
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/open-crank/doxygen
+          key: doxygen-${{ hashFiles('tools/doxygen.sh') }}
+      - name: Generate the reference; any warning fails
+        run: tools/api_docs.sh build/api
+      - name: Upload the reference
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-reference
+          path: build/api/html
+          if-no-files-found: error
+
   firmware:
     name: STM32G4 firmware (CMake, no CubeIDE)
     runs-on: ubuntu-latest

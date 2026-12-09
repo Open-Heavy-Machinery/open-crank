@@ -89,6 +89,7 @@
 #define PMS_DM1_FMI 31U          /**< FMI 31: condition exists */
 #define PMS_MAX_FRAMES 4U        /**< pms_step() writes at most this many frames */
 
+/** @brief A generator set's state, as the PMS runs it. */
 typedef enum {
     PMS_SET_OFF = 0,  /**< stopped, available */
     PMS_SET_STARTING, /**< start order given; waiting for the engine to come up to speed */
@@ -99,27 +100,28 @@ typedef enum {
     PMS_SET_FAILED    /**< out of service until the PMS restarts */
 } PmsSetState;
 
+/** @brief The PMS's alarms, reported in its DM1 (SPN PMS_DM1_SPN_BASE + the alarm). */
 typedef enum {
-    PMS_ALARM_NONE = 0,
+    PMS_ALARM_NONE = 0,         /**< no alarm */
     PMS_ALARM_SWITCHBOARD_LOST, /**< no OC_EP_STATUS within status_timeout_ms */
     PMS_ALARM_SET_NOT_CONTROLLED, /**< a running set's engine ignores the PMS's TSC1 */
     PMS_ALARM_SET_STATUS_LOST,  /**< a connected set's engine status (EEC1) is lost */
     PMS_ALARM_SET_FAILED,       /**< a set is FAILED */
-    PMS_ALARM_COUNT
+    PMS_ALARM_COUNT             /**< the number of values above, not an alarm */
 } PmsAlarm;
 
 /** @brief PMS configuration. Provenance: docs/parameters.md. */
 typedef struct {
-    uint8_t source_address;
-    uint8_t switchboard_address;
+    uint8_t source_address;                /**< the PMS's address */
+    uint8_t switchboard_address;           /**< the switchboard's address */
     uint8_t n_sets;                        /**< 1..PMS_MAX_SETS */
     uint8_t set_address[PMS_MAX_SETS];     /**< each set's engine; generator N is set N's */
     uint32_t status_timeout_ms;            /**< OC_EP_STATUS older than this: the switchboard is lost */
     uint32_t gen_timeout_ms;               /**< a set's OC_EP_GEN older than this is not used */
     uint32_t eec1_timeout_ms;              /**< a set's EEC1 older than this: its engine is taken as stopped */
     float rated_kw;                        /**< each set's rated active power */
-    float rated_hz;
-    float rated_rpm;
+    float rated_hz;                        /**< the bus's rated frequency */
+    float rated_rpm;                       /**< the sets' speed at rated_hz */
     float min_rpm;                         /**< no request below this */
     float max_rpm;                         /**< nor above this (the sets' high idle) */
     float ready_band_pct;                  /**< a set is up to speed within this of rated_rpm */
@@ -141,20 +143,24 @@ typedef struct {
     float sync_angle_min_deg;              /**< close order only with the phase angle in this window, */
     float sync_angle_max_deg;              /**< whose middle the synchroniser aims at */
     float sync_angle_span_deg;             /**< an angle this far from the middle aims at the largest slip */
-    float sync_kp_rpm_per_hz;
-    float sync_ki_rpm_per_hz_s;
+    float sync_kp_rpm_per_hz;              /**< the slip loop's proportional gain */
+    float sync_ki_rpm_per_hz_s;            /**< the slip loop's integral gain */
     float freq_ki_rpm_per_hz_s;            /**< the common trim */
     float share_ki_rpm_per_pu_s;           /**< each online set's share */
     float unload_rpm_per_s;                /**< an unloading set's request falls this fast */
     float unload_pct;                      /**< it is opened below this power, percent of rated */
-    uint32_t unload_timeout_ms;
+    uint32_t unload_timeout_ms;            /**< or after this long unloading, if the others carry the load */
 } PmsParams;
 
 /** @brief The reference configuration (the machine `power`, the switchboard `msb`, four aux4s sets). */
 extern const PmsParams PMS_DEFAULT_PARAMS;
 
-/** @brief One set, as the PMS sees and commands it. Read-only for callers. */
+/**
+ * @brief One set, as the PMS sees and commands it. Read-only for callers.
+ *        Storage inside PmsCtx: its fields are not part of the API (docs/api.md).
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     PmsSetState state;
     uint32_t state_ms;     /**< when it entered the state */
     uint8_t close_tries;   /**< closes refused or late since it became READY from STARTING */
@@ -176,10 +182,15 @@ typedef struct {
     float sync_i_rpm;      /**< READY: the slip loop's integrator */
     float sync_base_rpm;   /**< READY: the request it started synchronising from */
     uint8_t tsc1_counter;
+    /** @endcond */
 } PmsSet;
 
-/** @brief PMS state. Read-only for callers. */
+/**
+ * @brief PMS state. Read-only for callers. Its fields are storage, not part
+ *        of the API (docs/api.md), and are left out of this reference.
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     const PmsParams *p;
     PmsSet set[PMS_MAX_SETS];
 
@@ -212,8 +223,14 @@ typedef struct {
     uint32_t breaker_frames;   /**< OC_EP_BREAKER frames sent */
 
     PmsAlarm alarm;            /**< the lowest-numbered alarm active, PMS_ALARM_NONE if none */
+    /** @endcond */
 } PmsCtx;
 
+/**
+ * @brief Starts the PMS with every set OFF and no order pending.
+ * @param c the context, cleared
+ * @param p the configuration; kept by pointer, so it must outlive @p c
+ */
 void pms_init(PmsCtx *c, const PmsParams *p);
 
 /** @brief Feeds one received frame. Frames the PMS does not use are ignored. */

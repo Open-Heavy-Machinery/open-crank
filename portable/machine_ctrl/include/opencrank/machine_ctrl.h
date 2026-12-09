@@ -109,14 +109,16 @@ enum { MC_STEP_MAX_FRAMES = 5 };
 /** @brief Its engine's NAME: engine A of the two-engine machines (profiles/machines/twin.yml). */
 #define MC_ENGINE_NAME_DEFAULT 0x30000000FFE00001ULL
 
+/** @brief The controller's state. */
 typedef enum {
-    MC_STATE_WAIT_ENGINE = 0,
-    MC_STATE_RUN,
-    MC_STATE_FAULT
+    MC_STATE_WAIT_ENGINE = 0, /**< waiting for the engine to run (running_rpm for run_confirm_ms) */
+    MC_STATE_RUN,             /**< the engine runs: the controller commands it and the pump */
+    MC_STATE_FAULT            /**< a fault: the safe state is sent until the operator's fault reset (MC_FAULT_OWN_ADDRESS_LOST: until restarted) */
 } McState;
 
+/** @brief Why the controller is in FAULT. */
 typedef enum {
-    MC_FAULT_NONE = 0,
+    MC_FAULT_NONE = 0,            /**< no fault */
     MC_FAULT_ENGINE_STATUS_LOST,  /**< no valid EEC1 within eec1_timeout_ms */
     MC_FAULT_OVERSPEED,           /**< engine speed above overspeed_rpm */
     MC_FAULT_STALL,               /**< engine speed fell below stall_rpm while in RUN */
@@ -127,23 +129,23 @@ typedef enum {
     MC_FAULT_OWN_ADDRESS_LOST     /**< J1939-81: another NAME won source_address; never on the bus, the controller is silent (v0.5) */
 } McFault;
 
-/** @brief Controller configuration. Provenance: docs/parameters.md. */
 /** @brief Points of the engine's full-load curve in McParams (the power cap). */
 #define MC_FULL_LOAD_POINTS 6U
 
+/** @brief Controller configuration. Provenance: docs/parameters.md. */
 typedef struct {
-    uint8_t source_address;
-    uint8_t engine_address;
-    uint32_t eec1_timeout_ms;
-    uint32_t operator_timeout_ms;
-    uint32_t run_confirm_ms;
-    uint32_t override_confirm_ms;
-    float running_rpm;
-    float stall_rpm;
-    float overspeed_rpm;
-    float request_min_rpm;
-    float request_max_rpm;
-    float slew_rpm_per_s;
+    uint8_t source_address;         /**< this controller's address */
+    uint8_t engine_address;         /**< its engine's address (without address_claiming) */
+    uint32_t eec1_timeout_ms;       /**< in RUN, no valid EEC1 for this long: MC_FAULT_ENGINE_STATUS_LOST */
+    uint32_t operator_timeout_ms;   /**< no OC_OPERATOR for this long: the target falls to idle and the hoist command to 0 */
+    uint32_t run_confirm_ms;        /**< the engine speed stays above running_rpm this long before RUN */
+    uint32_t override_confirm_ms;   /**< time allowed for EEC1's SPN 1483 to show this controller in control */
+    float running_rpm;              /**< the engine counts as running above this speed */
+    float stall_rpm;                /**< in RUN, a speed below this is MC_FAULT_STALL */
+    float overspeed_rpm;            /**< in RUN, a speed above this is MC_FAULT_OVERSPEED */
+    float request_min_rpm;          /**< the lowest speed requested in TSC1 */
+    float request_max_rpm;          /**< the highest speed requested in TSC1 */
+    float slew_rpm_per_s;           /**< the requested speed moves at most this fast */
     float limp_rpm;                 /**< limp-home: requested speed at most this while the engine's amber lamp is on */
     float limp_pump_pct;            /**< limp-home: pump command at most this */
     float limp_pump_rate_pct_per_s; /**< how fast the pump limit moves in and out of limp-home */
@@ -168,8 +170,12 @@ typedef struct {
 /** @brief The reference configuration; address_claiming off (the machine `single`, Level 2). */
 extern const McParams MC_DEFAULT_PARAMS;
 
-/** @brief Controller state. Read-only for callers. */
+/**
+ * @brief Controller state. Read-only for callers. Its fields are storage,
+ *        not part of the API (docs/api.md), and are left out of this reference.
+ */
 typedef struct {
+    /** @cond OC_CONTEXT_FIELDS */
     const McParams *p;
     McState state;
     McFault fault;
@@ -233,8 +239,14 @@ typedef struct {
     float lmb_pct;                      /**< its utilisation */
     OcCraneLmbState lmb;                /**< its state */
     bool lmb_held[OC_CRANE_AXES];       /**< a movement its stop cut, held until its lever returns to the dead band (SR-43) */
+    /** @endcond */
 } McCtx;
 
+/**
+ * @brief Starts the controller in WAIT_ENGINE, with no fault.
+ * @param c the context, cleared
+ * @param p its configuration; kept by pointer, so it must outlive @p c
+ */
 void mc_init(McCtx *c, const McParams *p);
 
 /**
@@ -264,7 +276,9 @@ size_t mc_step(McCtx *c, uint32_t now_ms, J1939Frame *out, size_t cap);
 /** @brief Explicit fault clear (same effect as the operator's fault-reset button). */
 void mc_clear_fault(McCtx *c);
 
+/** @brief The state's name, such as "RUN"; "?" outside the enumeration. For logs and reports. */
 const char *mc_state_name(McState s);
+/** @brief The fault's name, such as "engine status lost"; "?" outside the enumeration. For logs and reports. */
 const char *mc_fault_name(McFault f);
 
 #endif /* OPEN_CRANK_MACHINE_CTRL_H */
