@@ -120,12 +120,17 @@ jobs:
           submodules: true
       - name: The profile compiler's Python (open-tick tools/profile/install.sh)
         run: external/open-tick/tools/profile/install.sh
-      - name: Build and test as the README says
+      - name: Try it, as the README says (the clone is the checkout above)
+        run: |
+          cmake -S . -B build && cmake --build build
+          ./build/open-crank-accept-loop scenarios/hoist_step.csv --verdicts hoist.verdicts.csv
+          ./build/open-crank-run scenarios/hoist_step.csv --trace hoist.csv --frames hoist.frames.csv
+      - name: Build and test as docs/guide.md says
         run: |
           cmake -S . -B build
           cmake --build build
           ctest --test-dir build --output-on-failure
-      - name: Headless run as the README says
+      - name: Headless run as docs/guide.md says
         run: |
           ./build/open-crank-run scenarios/hoist_step.csv
           ./build/open-crank-run scenarios/overspeed.csv --trace overspeed.csv
@@ -411,7 +416,7 @@ jobs:
         run: tools/wireviz.sh --check
 
   vcan-demo:
-    name: vcan demo, as the README describes (${{ matrix.shard }}/6)
+    name: vcan demo, as docs/guide.md describes (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     # Six jobs, each with its own vcan0, share the acceptance suite, which
     # runs in real time (tools/accept_vcan.sh, OC_ACCEPT_SHARD); the first

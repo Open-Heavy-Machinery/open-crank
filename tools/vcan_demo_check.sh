@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# The README's vcan demo, automated: the reference controller and the
+# The vcan demo of docs/guide.md, automated: the reference controller and the
 # simulated machine as two processes on a virtual CAN bus, paced by the wall
 # clock. Checks what a person watching candump would check:
 #
@@ -10,7 +10,7 @@
 #     and reports the controller (0x27) in control of its speed;
 #   - under the load (11.0-12.0 s) it is back within 1 % of 1500 rpm.
 #
-# Needs a CAN interface; set one up as the README says.
+# Needs a CAN interface; set one up as docs/guide.md says.
 #
 # Usage: tools/vcan_demo_check.sh <build dir> [interface]
 set -euo pipefail

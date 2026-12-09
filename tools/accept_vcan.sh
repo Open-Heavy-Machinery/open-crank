@@ -26,7 +26,7 @@
 # and <scenario>.attempt1.mc.log, and both are printed. A FAIL is never run
 # again: a failure is a verdict.
 #
-# Needs a CAN interface; set one up as the README says.
+# Needs a CAN interface; set one up as docs/guide.md says.
 #
 # OC_ACCEPT_SHARD=<i>/<n> runs only shard i of n (counted from 1), so that n
 # jobs, each with its own bus, can share the suite (CI runs four). The
