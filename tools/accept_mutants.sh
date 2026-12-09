@@ -15,6 +15,14 @@
 # Every mutant runs all the scenarios, without stopping at the first failure:
 # the full list says which criteria have teeth.
 #
+# MuJoCo's crane (v1.3, SR-43): with OC_CRANE_MJ_PEER set to the peer's command
+# (open-crane's ohm_cosim.py, as for CTest's crane_mj scenarios), a mutant can
+# also be graded on named scenarios of scenarios/crane_mj, which only a crane
+# with dynamics can fail. They run for the reference and for the mutants that
+# name them, not for every mutant: each takes seconds of MuJoCo. Without the
+# peer those mutants are SKIPPED. A criterion written <scenario>:<id> must
+# fail in that scenario, as crane_mj/luff_down_held:H1.
+#
 #   killed      every expected criterion failed (other failures are listed too)
 #   accepted    an accepted survivor survived, as documented
 #   SURVIVED    no criterion failed
@@ -23,15 +31,17 @@
 #   ERROR       the runner did not finish a scenario (exit code other than 0 or 1)
 #   STALE       the mutation's code pattern no longer exists: update it
 #   NO BUILD    the mutation does not compile
+#   SKIPPED     it needs MuJoCo's crane and OC_CRANE_MJ_PEER is not set
 #
-# Usage: tools/accept_mutants.sh   (needs cmake, a C compiler, python3)
+# Usage: [OC_CRANE_MJ_PEER="<python> <open-crane>/ohm_cosim.py --state-port 0"] tools/accept_mutants.sh
+#        (needs cmake, a C compiler, python3; the peer, open-crane's Python with MuJoCo)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-tar -C "$ROOT" --exclude=./build --exclude='./build-*' --exclude=./.git --exclude=./.cache -cf - . | tar -C "$WORK" -xf -
+tar -C "$ROOT" --exclude=./build --exclude='./build-*' --exclude=./.git --exclude=./.cache --exclude=./open-crane -cf - . | tar -C "$WORK" -xf -
 cmake -S "$WORK" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Debug >/dev/null
 cmake --build "$WORK/build" -j >/dev/null
 
@@ -56,22 +66,30 @@ L2_SCENARIOS=()
 for criteria in "$WORK"/scenarios/l2/*.accept.csv; do
     L2_SCENARIOS+=("$(basename "$criteria" .accept.csv)")
 done
+# crane_mj's scenarios a mutant names (mutate's sixth argument), with --machine crane_mj --peer. In a
+# failure list they read crane_mj/<scenario>.
+PEER=${OC_CRANE_MJ_PEER:-}
+MJ_SCENARIOS=(luff_down_held)
 if [[ ${#SCENARIOS[@]} -eq 0 ]]; then
     echo "no scenarios/*.accept.csv found" >&2
     exit 2
 fi
 
-# grade: runs every scenario. Sets $failed_ids (space-separated, all
-# scenarios), $failed_list ("<scenario>: <ids>; ...") and $errors (scenarios
-# the runner did not finish).
+# grade [crane_mj scenario...]: runs every scenario, and the crane_mj ones
+# named. Sets $failed_ids (space-separated, all scenarios), $failed_pairs
+# (" <scenario>:<id> ..."), $failed_list ("<scenario>: <ids>; ...") and
+# $errors (scenarios the runner did not finish).
 grade() {
     failed_ids=""
+    failed_pairs=" "
     failed_list=""
     errors=""
-    local name code ids
-    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}" "${CRANE_SCENARIOS[@]/#/crane/}" "${CRANE_L2_SCENARIOS[@]/#/crane_l2/}"; do
+    local name code ids id
+    for name in "${SCENARIOS[@]}" "${L2_SCENARIOS[@]/#/l2/}" "${CRANE_SCENARIOS[@]/#/crane/}" "${CRANE_L2_SCENARIOS[@]/#/crane_l2/}" "${@/#/crane_mj/}"; do
         code=0
-        if [[ $name == crane_l2/* ]]; then
+        if [[ $name == crane_mj/* ]]; then
+            "$RUNNER" "$WORK/scenarios/$name.csv" --machine crane_mj --peer "$PEER" >"$WORK/${name//\//_}.out" 2>&1 || code=$?
+        elif [[ $name == crane_l2/* ]]; then
             "$L2_RUNNER" "$WORK/scenarios/$name.csv" --machine crane --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
         elif [[ $name == l2/* ]]; then
             "$L2_RUNNER" "$WORK/scenarios/$name.csv" --quiet >"$WORK/${name//\//_}.out" 2>&1 || code=$?
@@ -88,26 +106,45 @@ grade() {
         ids=${ids% }
         if [[ -n $ids ]]; then
             failed_ids="$failed_ids $ids"
+            for id in $ids; do
+                failed_pairs="$failed_pairs$name:$id "
+            done
             failed_list="$failed_list${failed_list:+; }$name: ${ids// /, }"
         fi
     done
     errors=${errors# }
 }
 
-grade
+if [[ -n $PEER ]]; then
+    echo "MuJoCo's crane: $PEER (crane_mj: ${MJ_SCENARIOS[*]})"
+    grade "${MJ_SCENARIOS[@]}"
+else
+    echo "MuJoCo's crane: OC_CRANE_MJ_PEER not set; the mutants graded on crane_mj are skipped"
+    grade
+fi
 if [[ -n $failed_ids || -n $errors ]]; then
     echo "The reference controller already fails the acceptance suite; fix that first."
+    [[ -n $failed_list ]] && echo "  failed: $failed_list"
+    [[ -n $errors ]] && echo "  not finished: $errors"
     exit 1
 fi
 
 killed=0
 accepted=0
 problems=0
+skipped=0
 
-# mutate <description> <file> <exact text> <replacement> <criteria that must fail | accepted>
+# mutate <description> <file> <exact text> <replacement> <criteria that must fail | accepted> [crane_mj scenario...]
 mutate() {
     local what=$1 file=$2 from=$3 to=$4 expected=$5
+    shift 5
+    local mj=("$@")
     local path="$WORK/$file"
+    if [[ ${#mj[@]} -gt 0 && -z $PEER ]]; then
+        echo "SKIPPED   $what  (needs MuJoCo's crane: set OC_CRANE_MJ_PEER)"
+        skipped=$((skipped + 1))
+        return
+    fi
     cp "$path" "$path.orig"
     if ! python3 - "$path" "$from" "$to" <<'EOF'
 import sys
@@ -128,7 +165,7 @@ EOF
         echo "NO BUILD  $what  (the mutation does not compile)"
         problems=$((problems + 1))
     else
-        grade
+        grade "${mj[@]}"
         if [[ -n $errors ]]; then
             echo "ERROR     $what  the runner did not finish: $errors"
             problems=$((problems + 1))
@@ -146,7 +183,9 @@ EOF
         else
             local id missing=""
             for id in $expected; do
-                if [[ " $failed_ids " != *" $id "* ]]; then
+                if [[ $id == *:* ]]; then          # <scenario>:<id>: that criterion, in that scenario
+                    [[ $failed_pairs != *" $id "* ]] && missing="$missing $id"
+                elif [[ " $failed_ids " != *" $id "* ]]; then
                     missing="$missing $id"
                 fi
             done
@@ -276,6 +315,12 @@ mutate "crane: no speed with flow" $MC \
     "        c->target_rpm = crane_rpm; /* speed with flow (v0.9) */" "        /* mutated */" \
     "M1 M2 M3"
 
+# v1.3: the held cut (SR-43, F-144), which only a crane with dynamics tests: on the kinematic crane the
+# utilisation never falls back under 100 % with the lever held, so the hold has nothing to do there.
+mutate "crane: the LMB's cut not held (SR-43)" $MC \
+    "            c->lmb_held[i] = true;" "            /* mutated */" \
+    "crane_mj/luff_down_held:H1" luff_down_held
+
 echo
-echo "$killed mutants killed, $accepted accepted survivors, $problems problems"
+echo "$killed mutants killed, $accepted accepted survivors, $skipped skipped (no MuJoCo crane), $problems problems"
 [[ $problems -eq 0 ]]

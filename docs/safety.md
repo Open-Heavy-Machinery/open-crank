@@ -395,7 +395,7 @@ Once the LMB's stop (SR-38) has cut a movement that increases the load moment (h
 
 **Why.** With MuJoCo's crane, stopping the boom makes the luffing cylinder's pressure overshoot (to about 117 %) and fall back under 100 %; with the lever still held, the boom luffed down again to the next cut, and the cut came and went every few seconds (F-144). Asking the operator to return the lever to neutral makes the cut final and gives no figure to tune. Makers' manuals use the neutral position as an interlock to reset or bypass the limiter (for example Fassi's "levers in neutral position" for the XP device, and Penny's LME04 lever check at power-up); no standard consulted fixes how a cut is released, so this is open-crank's design, not a quoted rule (the maintainer's decision of 2026-12-08).
 
-Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held` (on `crane_mj` the controller without the hold fails it); unit tests `test_lmb_cut_held` and `test_lost_inputs`; mutation "the LMB's cut not held" in `tools/mutation_check.sh`.
+Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held` (on `crane_mj` the controller without the hold fails it); unit tests `test_lmb_cut_held` and `test_lost_inputs`; mutation "the LMB's cut not held" in `tools/mutation_check.sh`, and the same controller in `tools/accept_mutants.sh`, which fails H1 of `crane_mj/luff_down_held` with MuJoCo's crane.
 
 ## What is not specified yet
 
