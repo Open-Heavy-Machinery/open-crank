@@ -3,7 +3,8 @@
 #
 # Reset the NUCLEO-G431KB through its ST-LINK and let it run: the same as
 # pressing the reset button, from a script. Run it before each scenario (the
-# controller latches FAULT when open-crank-sil stops; see README.md).
+# controller latches FAULT when open-crank-sil stops; see platforms/stm32g4/README.md,
+# "Running the demo").
 #
 # Usage: tools/board/reset.sh [--serial SERIAL]   (or OC_STLINK_SERIAL; needed with two ST-LINKs, F-105)
 # Exit 0 reset, 1 OpenOCD failed, 2 OpenOCD missing (run tools/board/setup.sh).
