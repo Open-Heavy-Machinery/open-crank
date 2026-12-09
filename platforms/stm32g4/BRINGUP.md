@@ -42,7 +42,7 @@ sudo ip link set can0 up txqueuelen 64   # 64 frames: power's bench sends up to 
 
 ## 4. Generate the project in STM32CubeMX
 
-1. **New project for the board.** In STM32CubeMX, start a new project from the board selector with the NUCLEO-G431KB, and accept the board's default peripheral setup. The defaults also enable USART2 and the user LED; the demo uses neither, so you can leave them or remove them.
+1. **New project for the board.** In STM32CubeMX, start a new project from the board selector with the NUCLEO-G431KB, and accept the board's default peripheral setup. The defaults also enable USART2 and the user LED; the demo sets up USART2's PA2 itself for its serial lines and does not use the user LED, so you can leave them or remove them.
 2. **FDCAN1.** Activate FDCAN1 and check that its pins are PA11 (RX) and PA12 (TX); if CubeMX placed them elsewhere, move them. These are the only pins the demo needs.
 3. **FDCAN1 parameters.** Set the values of the [FDCAN1 table](README.md#stm32cubeide-project). Only the *Nominal* fields count in Classic mode: the sync jump width goes in *Nominal Sync Jump Width*. Leave the *Data* fields as CubeMX sets them. A value typed into *Data Sync Jump Width* by mistake still gives 250 kbit/s, but with the wrong sync jump width.
 4. **Clock.** Set the clock tree as in the [Clock paragraph](README.md#stm32cubeide-project): HSI into the PLL, 170 MHz system clock, FDCAN kernel clock from PCLK1 at 170 MHz.
@@ -51,7 +51,7 @@ sudo ip link set can0 up txqueuelen 64   # 64 frames: power's bench sends up to 
 
 ## 5. Bring in the controller
 
-Follow [Bringing in the code without copying files](README.md#bringing-in-the-code-without-copying-files): link `portable/` as a folder, add it as a source location, add the two include paths as absolute paths to your clone, and paste [`demo/main_user_code.c`](demo/main_user_code.c) into the matching `USER CODE` zones of `Core/Src/main.c`. Without the source location, the headers are found but the controller's `.c` files are not compiled, and the link fails with undefined references to `mc_init`, `mc_step`, `mc_handle_frame` and `MC_DEFAULT_PARAMS`.
+Follow [Bringing in the code without copying files](README.md#bringing-in-the-code-without-copying-files): link `portable/` as a folder, add `portable/j1939` and `portable/machine_ctrl` as source locations, add the two include paths as absolute paths to your clone, and paste [`demo/main_user_code.c`](demo/main_user_code.c) into the matching `USER CODE` zones of `Core/Src/main.c`. Without the source location, the headers are found but the controller's `.c` files are not compiled, and the link fails with undefined references to `mc_init`, `mc_step`, `mc_handle_frame` and `MC_DEFAULT_PARAMS`.
 
 ## 6. Build and flash
 
@@ -83,7 +83,8 @@ To compare the board with the reference SIL, follow [board-vs-sil.md](../../docs
 
 | What you see | Check |
 |---|---|
-| Link errors: undefined reference to `mc_init`, `mc_step`, `mc_handle_frame`, `MC_DEFAULT_PARAMS` | `portable` is not a source location of the project (step 5). |
+| Link errors: undefined reference to `mc_init`, `mc_step`, `mc_handle_frame`, `MC_DEFAULT_PARAMS` | `portable/j1939` and `portable/machine_ctrl` are not source locations of the project (step 5). |
+| `opencrank/pms_ctrl.h` (or `ecu.h`, `propulsion_ctrl.h`): No such file or directory | All of `portable` is a source location; keep only `portable/j1939` and `portable/machine_ctrl` (step 5). |
 | No frames at all in `candump` | Wiring and the 60 Ω reading (step 2); that `can0` is `UP` and `slcand` points at the adapter, not at the ST-LINK (step 3); that the board is running. |
 | Frames only from the simulator, none `…27` from the board | FDCAN1 pins and settings in the `.ioc` (step 4); that `HAL_FDCAN_Start` runs (step 5). |
 | `speed set by 0x00` from the start | The board was not reset after the previous run: it is holding its latched fault. Reset it. |

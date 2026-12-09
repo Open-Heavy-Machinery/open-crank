@@ -589,7 +589,7 @@ The `d936la6` gives about 134 kW at 1000 rpm and 240 kW from 1900 rpm. Two movem
 - **Stated limits and deviations from the specification:**
   - the release's ease-down is 100 %/s, from a sweep (docs/parameters.md); Z3 allows a spool above its lever for 1.1 s after a release (SR-41 bounded in time);
   - `propulsion_ctrl.h` gained `PC_STEP_MAX_FRAMES`, so that every unit names its bound; `vessel`'s traces are unchanged;
-  - the STM32CubeIDE variant of the controller (`demo/main_user_code.c`) has neither the transmit queue nor the serial lines, as it has no watchdog;
+  - the STM32CubeIDE variant of the controller (`demo/main_user_code.c`) has neither the transmit queue nor the serial lines, as it has no watchdog (both added after v1.3.0; the watchdog is still CMake only);
   - F-101 stays a limit of the reference ECU (docs/api.md);
   - the Tang's USB failed often during the board runs; the spoiled runs were repeated and are kept with the evidence.
 
