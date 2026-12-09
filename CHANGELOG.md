@@ -2,17 +2,6 @@
 
 All notable changes to this project. From 1.0.0 the embedded control API ([docs/api.md](docs/api.md)) follows Semantic Versioning; everything outside it (the simulator, the runners, the tools) is pre-alpha and may change in any release.
 
-## Unreleased
-
-### Added
-
-- **A bus heartbeat LED on the Level 1 board** (`oc-stm32g4-demo-crane` only): PB3 (D13), on while the board receives frames and off once 200 ms pass without one, so a bus that stops shows on camera (F-149's run2). Every other firmware is byte-identical to v1.3.0's ([platforms/stm32g4/README.md](platforms/stm32g4/README.md)).
-- **The STM32CubeIDE variant catches up with the CMake build** (`demo/main_user_code.c`): the 16-frame transmit queue, the serial lines on the virtual COM port and, with `OC_MC_CRANE` defined, the crane with its three LEDs. It still has no watchdog (SR-11).
-
-### Fixed
-
-- **The CubeIDE recipe builds from a current clone again:** `portable/j1939` and `portable/machine_ctrl` are the source locations, not all of `portable`, whose `engine_ecu`, `pms_ctrl` and `propulsion_ctrl` (since v0.7) failed to compile without their include paths.
-
 ## v1.3.0: The LMB's cut held, and its LEDs on the board (2026-12-08)
 
 Found on the board in the demo's cut 1, a person operating the crane with open-crane's virtual cab against MuJoCo's crane: with a lever held, the load moment limiter's cut came and went (F-144). The embedded control API does not change (`tools/check_api.py`: 507 entries, 0 changed; a context's fields are not contract), and `portable/` changes in `machine_ctrl` and `version.h`.
