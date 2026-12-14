@@ -711,6 +711,12 @@ mutate "external: no peer is no failure" $EXT \
 mutate "external: the sensor's cylinder is the kinematic plant's" sim/runtime/src/crane_bus.c \
     "        .cylinder_bar = (float)(c->external ? s->cylinder_bar" "        .cylinder_bar = (float)(false ? s->cylinder_bar"
 
+# The API check (tools/check_api.py, docs/api.md "How the contract is checked"): the
+# reference's INPUT and the contract's headers agree, caught by api_snapshot.
+mutate "API check: a contract header left out of the reference's INPUT" docs/api-reference/Doxyfile \
+    "                         portable/pms_ctrl/include/opencrank/pms_ctrl.h \\
+" ""
+
 echo
 if ((SHARD_N > 1)); then
     echo "shard $SHARD_I/$SHARD_N, of $index mutations in all:"
