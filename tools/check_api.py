@@ -18,6 +18,11 @@ the newest one with the same major as opencrank/version.h):
 Anything in the snapshot that is gone or different fails: that is a major
 version. Anything new passes and is listed: a minor version.
 
+It also checks that three lists of the contract's headers agree: the ones
+docs/api.md declares ("What the contract is"), the ones this script reads
+(HEADERS), and the INPUT of docs/api-reference/Doxyfile, the reference.
+A header in one and not in another fails, named.
+
 It also checks opencrank/version.h against CHANGELOG.md: the first "## "
 heading names a version (vX.Y.Z) that must equal version.h's, or it is
 "## Unreleased", and then version.h must be above the newest version below it.
@@ -187,6 +192,52 @@ def api(include_dir):
     return entries
 
 
+def declared_headers():
+    """The contract's headers in docs/api.md: the backquoted .h cells of the
+    tables in "What the contract is"."""
+    text = (ROOT / "docs/api.md").read_text()
+    m = re.search(r"^## What the contract is\n(.*?)(?=^## )", text, flags=re.S | re.M)
+    if not m:
+        return None
+    found = set()
+    for line in m.group(1).splitlines():
+        if line.startswith("|"):
+            found.update(re.findall(r"\|\s*`([A-Za-z0-9_]+\.h)`\s*(?=\|)", line))
+    return found
+
+
+def doxyfile_headers():
+    """The .h files of the Doxyfile's INPUT, as paths from the root."""
+    text = (ROOT / "docs/api-reference/Doxyfile").read_text()
+    m = re.search(r"^INPUT\s*=((?:[^\n]*\\\n)*[^\n]*)", text, flags=re.M)
+    if not m:
+        return None
+    return {f for f in m.group(1).replace("\\\n", " ").split() if f.endswith(".h")}
+
+
+def check_header_lists():
+    """docs/api.md, HEADERS and the Doxyfile's INPUT name the same headers."""
+    problems = []
+    script = {f"portable/{unit}/include/opencrank/{h}" for h, unit in HEADERS.items()}
+    doc = declared_headers()
+    doxy = doxyfile_headers()
+    if doc is None:
+        return ['docs/api.md: no section "## What the contract is" to read the headers from']
+    if doxy is None:
+        return ["docs/api-reference/Doxyfile: no INPUT"]
+    for h in sorted(doc - set(HEADERS)):
+        problems.append(f"headers: {h} is in docs/api.md, not in tools/check_api.py's HEADERS")
+    for h in sorted(set(HEADERS) - doc):
+        problems.append(f"headers: {h} is in tools/check_api.py's HEADERS, not in docs/api.md")
+    for path in sorted(script - doxy):
+        problems.append(f"headers: {path} is in the contract, missing from the Doxyfile's INPUT")
+    for path in sorted(doxy - script):
+        problems.append(f"headers: {path} is in the Doxyfile's INPUT, not in the contract (docs/api.md)")
+    if not problems:
+        print(f"headers: docs/api.md, HEADERS and the Doxyfile's INPUT name the same {len(doc)}")
+    return problems
+
+
 def version():
     text = (ROOT / "portable/j1939/include/opencrank/version.h").read_text()
     parts = [int(re.search(rf"#define OC_VERSION_{k} (\d+)U", text).group(1)) for k in ("MAJOR", "MINOR", "PATCH")]
@@ -225,7 +276,7 @@ def main():
                        + "\n".join(lines) + "\n")
         print(f"wrote {out.relative_to(ROOT)}: {len(lines)} entries")
 
-    problems = check_version(v, string)
+    problems = check_version(v, string) + check_header_lists()
     snaps = []
     for p in snap_dir.glob("v*.txt"):
         m = re.match(r"v(\d+)\.(\d+)\.(\d+)\.txt$", p.name)

@@ -92,7 +92,7 @@ Then compile against `<prefix>/include` and link `<prefix>/lib/libopencrank_port
 
 ## How the contract is checked
 
-- **`tools/check_api.py`** extracts the contract from the headers: the prototypes (types only), the constants and enumerations with their values, the public structs' fields, the opaque structs' names, the default parameters. It compares them with the snapshot of the current major version, [`api/v1.0.0.txt`](../api/v1.0.0.txt). Anything removed or changed fails; anything added passes and is listed. It also checks `version.h` against the CHANGELOG. It runs in CI (`portable/ on Cortex-M4F`) and in CTest (`api_snapshot`), on the source tree and on the installed headers.
+- **`tools/check_api.py`** extracts the contract from the headers: the prototypes (types only), the constants and enumerations with their values, the public structs' fields, the opaque structs' names, the default parameters. It compares them with the snapshot of the current major version, [`api/v1.0.0.txt`](../api/v1.0.0.txt). Anything removed or changed fails; anything added passes and is listed. It also checks `version.h` against the CHANGELOG, and that the headers this page declares above, the ones it reads and the `INPUT` of [`docs/api-reference/Doxyfile`](api-reference/Doxyfile) are the same, naming any header that is in one and not in another. It runs in CI (`portable/ on Cortex-M4F`) and in CTest (`api_snapshot`), on the source tree and on the installed headers.
 - **`examples/api_consumer`**, as above.
 - **`tools/check_portable.sh`**, unchanged since v0.4: the promises above, on a Cortex-M4F build.
 - **`tools/api_docs.sh`**: every declaration in the contract's headers is documented ([The reference](#the-reference)).
