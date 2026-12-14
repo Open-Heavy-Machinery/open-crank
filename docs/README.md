@@ -19,6 +19,8 @@ The [README](../README.md) says what open-crank is and how to try it. This page 
 
 What changed, what is next and why, for whoever works on open-crank. None of it is needed to use it.
 
+Before a pull request: [CONTRIBUTING.md](../CONTRIBUTING.md), how to set up, the checks CI runs and how to run them locally, and the rules of this repository.
+
 | Document | What it holds |
 |---|---|
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | how open-crank is structured and, for each decision, why |

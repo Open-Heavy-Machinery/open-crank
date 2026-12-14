@@ -241,6 +241,8 @@ On the reference bench (2026-12-05), every scenario passed every criterion with 
 
 ## Checks
 
+Before a pull request, run them as [CONTRIBUTING.md](../CONTRIBUTING.md) lists them, with the job of CI that runs each one.
+
 - `tools/check_portable.sh` builds `portable/` for Cortex-M4F and checks that it needs nothing from outside but `memcpy`/`memmove`/`memset`/`memcmp`, and includes nothing outside itself. Needs `arm-none-eabi-gcc` (the pinned version: `tools/board/arm_toolchain.sh`).
 - `tools/api_docs.sh` generates the reference of the embedded API ([docs/api.md](api.md#the-reference)) with Doxygen, pinned by SHA-256 from `tools/doxygen.sh`, and fails if a declaration in the contract's headers is undocumented.
 - `tools/board/setup.sh`, `tools/board/flash.sh` and `tools/board/reset.sh` get a Linux PC ready, build and program the reference board's firmware, and reset the board, all through the Nucleo's ST-LINK (see [platforms/stm32g4/README.md](../platforms/stm32g4/README.md#build-and-program-without-cubeide)).
@@ -263,4 +265,4 @@ CI runs every check above except the `tools/board/` scripts, which need a board 
 
 ## Contributing
 
-Pre-alpha, so the fastest way to help is a well-argued issue rather than a pull request. If you have bench access to either reference engine and can correct or source a parameter, say so and cite where the number comes from. If you have the J1939 standard and find a layout that disagrees with [docs/bus-interface.md](bus-interface.md), that is just as valuable.
+How to set up, the checks before a pull request and this repository's rules: [CONTRIBUTING.md](../CONTRIBUTING.md). Pre-alpha, so the fastest way to help is a well-argued issue rather than a pull request. If you have bench access to either reference engine and can correct or source a parameter, say so and cite where the number comes from. If you have the J1939 standard and find a layout that disagrees with [docs/bus-interface.md](bus-interface.md), that is just as valuable.
