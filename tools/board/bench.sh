@@ -44,7 +44,10 @@
 #                 as power/<name>: it reads its pms_step and its transmit and receive
 #                 counters, and measures the bus load of every scenario from a candump
 #                 log (tools/board/busload.py). It needs the interface's transmit queue
-#                 at 32 frames or more: the bench sends up to 17 frames in one step
+#                 at 32 frames or more: the bench sends up to 17 frames in one step.
+#                 crane and crane_mj are refused (exit 2) before anything is built or
+#                 programmed: crane runs in tools/board/hilrun.py --mc-board --machine
+#                 crane, crane_mj in open-crane's tools/board_cosim.sh
 #   SCENARIO      names under scenarios/, or scenarios/<machine>/ with --machine
 #                 (default: every scenario with an .accept.csv there)
 #
@@ -68,11 +71,34 @@ while [[ $# -gt 0 ]]; do
         --include-serials) serials=1; shift ;;
         --machine)   machine=$2; shift 2 ;;
         --serial)    OC_STLINK_SERIAL=$2; shift 2 ;;
-        -h|--help)   sed -n '4,51p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '4,54p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*)          echo "bench.sh: unknown option '$1'" >&2; exit 2 ;;
         *)           scenarios+=("$1"); shift ;;
     esac
 done
+# The crane (v0.9) and the crane on MuJoCo (v1.1) are not run here (F-169): their controller is
+# oc-stm32g4-demo-crane, and their scenarios need a plant this script does not start. Refuse
+# them before anything is built or programmed, and name the tools that do run them.
+case $machine in
+    crane)
+        cat >&2 <<'EOF'
+bench.sh: --machine crane is not run by bench.sh; nothing was built or programmed.
+  The crane on the board runs in the closed loop of tools/board/hilrun.py, with the
+  Level 1 board as its controller (oc-stm32g4-demo-crane, programmed by hilrun.py):
+    tools/board/hilrun.py --mc-board --machine crane --l1-serial <L1> --l2-serial <L2> ...
+  (platforms/stm32g4/README.md, "Two boards on one bench").
+EOF
+        exit 2 ;;
+    crane_mj)
+        cat >&2 <<'EOF'
+bench.sh: --machine crane_mj is not run by bench.sh; nothing was built or programmed.
+  The crane on MuJoCo runs against the Level 1 board with open-crane's tools/board_cosim.sh,
+  after tools/board/flash.sh demo-crane --serial <L1>:
+    <open-crane>/tools/board_cosim.sh <open-crank> <build> <L1> <out> <scenario>...
+  For the crane's own scenarios on the board: tools/board/hilrun.py --mc-board --machine crane.
+EOF
+        exit 2 ;;
+esac
 # single: the reference firmware, scenarios/<name>. Another machine: the
 # firmware that claims its address, scenarios/<machine>/<name>, reported as
 # <machine>/<name>. Alive: the pump command (0x0CFF2127), which the claiming
