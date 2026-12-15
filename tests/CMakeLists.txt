@@ -70,6 +70,8 @@ endif()
 if(Python3_FOUND)
     add_test(NAME board_select COMMAND bash ${CMAKE_SOURCE_DIR}/tools/board/test_select.sh)
 endif()
+# bench.sh refuses the crane and names the tools that run it (F-169): no board needed.
+add_test(NAME bench_machine COMMAND bash ${CMAKE_SOURCE_DIR}/tools/board/test_bench_machine.sh)
 
 # Smoke test of the headless runner, as a user would call it.
 add_test(NAME run_hoist_step COMMAND open-crank-run ${OC_SCENARIO_DIR}/hoist_step.csv --quiet)
