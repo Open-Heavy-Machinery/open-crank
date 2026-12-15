@@ -397,6 +397,14 @@ Once the LMB's stop (SR-38) has cut a movement that increases the load moment (h
 
 Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held` (on `crane_mj` the controller without the hold fails it); unit tests `test_lmb_cut_held` and `test_lost_inputs`; mutation "the LMB's cut not held" in `tools/mutation_check.sh`, and the same controller in `tools/accept_mutants.sh`, which fails H1 of `crane_mj/luff_down_held` with MuJoCo's crane.
 
+### SR-44: The reference board leaves bus-off by itself (F-170)
+
+On the Level 1 board (`oc-stm32g4-demo` and its variants, CMake and CubeIDE builds), a bus-off of the FDCAN is left without a reset: the board sees it in its main loop, drops every frame it had queued (its software queue and the FDCAN's pending buffers) and lets the FDCAN rejoin the bus after 129 times 11 recessive bits (about 5.7 ms at 250 kbit/s, RM0440, "Error management"). No frame queued before a bus-off is sent after it. The controller itself is not told: a long bus-off is caught by the faults that already exist, as the engine stops seeing the controller's commands and the controller stops seeing EEC1 (SR-4, SR-5), and the fault latches until the operator's reset (SR-7); a short one is a gap of frames, like the losses SR-9 accepts. The serial line counts the bus-offs (`bus_off`) and the frames dropped by them (`tx_flushed`).
+
+**Why.** Up to v1.3.0 the FDCAN stayed off the bus after a bus-off, for instance after a cable pulled and plugged in while frames flowed, and only a reset brought the board back (F-170): a controller that a loose connector silences for good is worse than one that faults and waits for its operator. Old frames are dropped, not sent late, because a command older than a step describes a machine that has moved on. Telling the controller (a fault of its own for every bus-off) would change the API and `portable/`; the maintainer chose the board-only recovery on 2026-12-15, and the other firmwares (ecu, propulsion, pms) keep the reset for now.
+
+Checked by: unit tests `test_on_the_bus_nothing_to_do`, `test_bus_off_is_left_once`, `test_every_bus_off_is_counted` and `test_bus_off_again_during_recovery_is_new` (`tests/test_bus_off.c`, on `platforms/stm32g4/board/bus_off.h`); on the board, a cable pulled and plugged in while frames flow (`docs/measurements/2026-12-15-bus-off/`).
+
 ## What is not specified yet
 
 - **Stall beyond a lever step:** SR-36 covers a hoist lever step at up to 300 bar. A stall from other causes (an external torque, a faulty engine) is still caught only by FAULT stall (`stall_rpm`, unit test `test_overspeed_and_stall`).
@@ -404,4 +412,5 @@ Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held`
 - **The PMS's FAILED sets** stay out of service until the PMS restarts: there is no reset on the bus for them yet, so its SET_FAILED alarm (SR-33) lasts as long.
 - **Under-frequency load shedding.** The PMS sheds on a set lost, a blackout or the switchboard's overload flag, not on the bus frequency itself; in `set_lost` the bus falls to about 57.5 Hz for the second it takes to see the lost engine status.
 - **A lost engine status alone does not open the set's breaker** (SR-32): the switchboard's reverse-power protection does, 3 s later, if the engine has really stopped.
+- **Bus-off on the other boards' firmwares** (ecu, propulsion, pms): only the controller's leaves it by itself (SR-44); the others still need a reset.
 - **The watchdog in the CubeIDE path** (`demo/main_user_code.c`): only the CMake build has it (SR-11).
