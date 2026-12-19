@@ -2,7 +2,7 @@
 /*
  * The board's way out of bus-off (platforms/stm32g4/board/bus_off.h, F-170):
  * the decision the firmware takes from FDCAN_PSR.BO and FDCAN_CCCR.INIT, with
- * no register. On the board, docs/measurements/2026-12-15-bus-off/.
+ * no register. On the board, docs/measurements/2026-12-19-bus-off/.
  */
 #include "bus_off.h"
 

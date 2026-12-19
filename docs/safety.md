@@ -403,7 +403,7 @@ On the Level 1 board (`oc-stm32g4-demo` and its variants, CMake and CubeIDE buil
 
 **Why.** Up to v1.3.0 the FDCAN stayed off the bus after a bus-off, for instance after a cable pulled and plugged in while frames flowed, and only a reset brought the board back (F-170): a controller that a loose connector silences for good is worse than one that faults and waits for its operator. Old frames are dropped, not sent late, because a command older than a step describes a machine that has moved on. Telling the controller (a fault of its own for every bus-off) would change the API and `portable/`; the maintainer chose the board-only recovery on 2026-12-15, and the other firmwares (ecu, propulsion, pms) keep the reset for now.
 
-Checked by: unit tests `test_on_the_bus_nothing_to_do`, `test_bus_off_is_left_once`, `test_every_bus_off_is_counted` and `test_bus_off_again_during_recovery_is_new` (`tests/test_bus_off.c`, on `platforms/stm32g4/board/bus_off.h`); on the board, a cable pulled and plugged in while frames flow (`docs/measurements/2026-12-15-bus-off/`).
+Checked by: unit tests `test_on_the_bus_nothing_to_do`, `test_bus_off_is_left_once`, `test_every_bus_off_is_counted` and `test_bus_off_again_during_recovery_is_new` (`tests/test_bus_off.c`, on `platforms/stm32g4/board/bus_off.h`); on the Level 1 board, the bus adapter moved to 500 kbit/s for 2 s three times while the board sent at 250 kbit/s: 221 bus-offs, each left without a reset, and 1820 queued frames dropped (`docs/measurements/2026-12-19-bus-off/`).
 
 ## What is not specified yet
 
