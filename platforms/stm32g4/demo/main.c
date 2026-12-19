@@ -50,6 +50,18 @@
  * adapter gone) shows on camera. It counts every extended frame the board
  * receives, whoever sent it. PB3 leaves its reset function, the debug probe's
  * SWO (SB4), which nothing here uses; SWD is on PA13 and PA14.
+ *
+ * After v1.3.0 (in main_user_code.c too): the board leaves bus-off by itself
+ * (F-170, docs/safety.md SR-44, board/bus_off.h). In bus-off the FDCAN stops and
+ * sets its own INIT bit; before, nothing cleared it and the board stayed off
+ * the bus until a reset. Now the main loop sees it, drops every frame waiting
+ * to be sent (the software queue and the FDCAN's pending requests), counts
+ * the bus-off, and clears INIT. The FDCAN waits for 129 x 11 recessive bits,
+ * about 5.7 ms on an idle bus at 250 kbit/s, and rejoins. Nothing queued
+ * before the bus-off is sent after it. The controller is not told: a bus-off
+ * long enough for the engine to drop TSC1 latches FAULT through SR-4 or SR-5
+ * (EEC1 lost, or no longer showing the controller in control) and SR-7, until
+ * the operator's fault reset; a shorter one is a gap of frames (SR-9).
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -58,6 +70,7 @@
 #include <opencrank/machine_ctrl.h>
 
 #include "board.h"
+#include "bus_off.h"
 #include "watchdog.h"
 
 #define MC_PERIOD_MS 10U /* TSC1 and pump command every 10 ms */
@@ -80,6 +93,8 @@ static uint32_t tx_dropped;  /* frames that found the software queue full */
 static uint32_t tx_sent;     /* frames handed to the FDCAN */
 static uint32_t txq_max;     /* the queue's high-water mark */
 static uint32_t rx_frames;   /* frames received */
+static OcBusOff bus_off_state; /* bus-offs seen (count) and the one being left */
+static uint32_t tx_flushed;     /* frames dropped at a bus-off, never sent */
 static J1939Frame txq[TXQ_FRAMES];
 static uint32_t txq_head, txq_tail, txq_count;
 static volatile uint32_t mc_step_cycles_max; /* worst observed mc_step, in CPU cycles */
@@ -172,6 +187,29 @@ static void can_send(const J1939Frame *f) {
     txq_count++;
     if (txq_count > txq_max) {
         txq_max = txq_count;
+    }
+}
+
+/*
+ * Bus-off (SR-44, board/bus_off.h): drop what waits to be sent, so that
+ * nothing stale goes out after the recovery, and clear INIT so the FDCAN
+ * rejoins. The FDCAN's own pending requests (TXBRP) are reset only while CCE
+ * is set (RM0440, "Operating modes"), so CCE is set and cleared again while
+ * INIT holds. Called every pass of the main loop, before can_drain().
+ */
+static void can_bus_off_recover(void) {
+    const OcBusOffAction a = oc_bus_off_step(&bus_off_state, (FDCAN1->PSR & FDCAN_PSR_BO) != 0U,
+                                             (FDCAN1->CCCR & FDCAN_CCCR_INIT) != 0U);
+    if (a == OC_BUS_OFF_ENTERED) {
+        tx_flushed += txq_count + (uint32_t)__builtin_popcount(FDCAN1->TXBRP & FDCAN_TXBRP_TRP);
+        txq_head = 0U;
+        txq_tail = 0U;
+        txq_count = 0U;
+        FDCAN1->CCCR |= FDCAN_CCCR_CCE;
+        FDCAN1->CCCR &= ~FDCAN_CCCR_CCE;
+    }
+    if (a != OC_BUS_OFF_NONE) {
+        FDCAN1->CCCR &= ~FDCAN_CCCR_INIT;
     }
 }
 
@@ -289,8 +327,8 @@ static void leds_update(uint32_t now_ms) {
 #endif
 
 static void report_row(uint32_t now_ms) {
-    const uint32_t v[] = { now_ms, (uint32_t)mc.state, (uint32_t)mc.fault, rx_frames, tx_sent, txq_max, tx_dropped,
-                           mc_step_cycles_max };
+    const uint32_t v[] = { now_ms,     (uint32_t)mc.state, (uint32_t)mc.fault, rx_frames, tx_sent, txq_max,
+                           tx_dropped, mc_step_cycles_max, bus_off_state.count, tx_flushed };
     for (uint32_t i = 0U; i < (sizeof(v) / sizeof(v[0])); i++) {
         if (i != 0U) {
             uart_putc(',');
@@ -322,7 +360,7 @@ int main(void) {
     uart_init();
     uart_puts("# oc-stm32g4-demo start; build=" OC_DEMO_BUILD "; reset=");
     uart_puts(started_after_watchdog ? "watchdog" : "other");
-    uart_puts("\r\nms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max\r\n");
+    uart_puts("\r\nms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max,bus_off,tx_flushed\r\n");
 
     mc_params = MC_DEFAULT_PARAMS;
 #ifdef OC_MC_ADDRESS_CLAIMING
@@ -345,6 +383,7 @@ int main(void) {
         const uint32_t now = HAL_GetTick();
 
         can_poll_rx(now);
+        can_bus_off_recover();
         can_drain();
         uart_pump();
 
