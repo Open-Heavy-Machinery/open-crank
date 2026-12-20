@@ -36,6 +36,34 @@ Every command is in [docs/guide.md](docs/guide.md).
 
 ## How it fits
 
+```mermaid
+flowchart LR
+    fw["<b>Your firmware</b><br/>you write this"]
+    bus(["<b>CAN bus</b>, J1939<br/>virtual or real wires"])
+    subgraph sim ["The simulated machine, on the PC"]
+        engine["Diesel engine + hydraulics<br/><i>open-crank</i>"]
+        crane["Crane physics in MuJoCo<br/><i>open-crane</i>"]
+        clock["Clock, scenarios, faults<br/><i>open-tick</i>"]
+    end
+    cab["Cab in the browser<br/><i>open-crane</i>"]
+    oracle["Oracle: PASS or FAIL<br/><i>open-tick</i>"]
+    rig["Replay in the browser<br/><i>open-rig</i>"]
+    fw <-- "run at 1500 rpm / running at 1500 rpm" --> bus
+    bus <--> engine
+    engine <-. "lockstep, every 10 ms" .-> crane
+    clock -.- engine
+    cab <--> bus
+    bus -. listens .-> oracle
+    oracle -- files --> rig
+    classDef yours fill:#f0883e33,stroke:#f0883e,stroke-width:3px
+    classDef here stroke:#8b949e,stroke-width:4px
+    class fw yours
+    class engine here
+    style sim fill:#4493f811,stroke:#4493f8,stroke-dasharray:6 6
+```
+
+*Your firmware (orange) against the simulated machine (blue). The box with the thick grey border is this repository.*
+
 open-crank writes the engines, the machines around them and their reference firmware. Everything that is not specific to a machine comes from its siblings:
 
 - **[open-tick](https://github.com/Open-Heavy-Machinery/open-tick)**, pinned as the git submodule `external/open-tick`, brings simulated time, scenarios, transport faults, the oracle, traces, frame logs and profiles. That is why one scenario and one set of criteria grade a controller the same way in memory, on `vcan` and on a board.
