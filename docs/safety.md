@@ -54,6 +54,21 @@ Checked by: criterion G2 in every scenario (with a 20 ms tolerance for the order
 
 When no valid EEC1 has arrived for more than `eec1_timeout_ms` (200 ms), the controller enters FAULT and the safe state, within 300 ms of the moment EEC1 stops arriving.
 
+```mermaid
+sequenceDiagram
+    participant E as Engine
+    participant C as Machine controller
+    participant P as Hydraulic pump
+    E->>C: EEC1 every 10 ms
+    Note over E,C: t0: EEC1 stops arriving
+    C->>E: TSC1 as before, while it waits
+    Note over C: t0 + 200 ms: no valid EEC1, FAULT
+    C->>E: TSC1 with the override released
+    C->>P: pump displacement 0
+    Note over E: back to its own idle governor
+    Note over C: criterion E2: released by t0 + 300 ms.<br/>Latched until the operator's fault reset (SR-7)
+```
+
 **Why.** Without a fresh engine speed the controller cannot detect overspeed or stall, so it must not keep asking for speed or load. A status that arrives late is as bad as none: the first 300 ms of a 300 ms delay bring nothing.
 
 Checked by: criteria E2 (`engine_status_loss`) and D1 (`engine_status_delay`); unit test `test_engine_status_timeout`; closed-loop test `test_engine_status_loss`.
@@ -400,6 +415,25 @@ Checked by: criterion H1 in `crane/luff_down_held` and `crane_mj/luff_down_held`
 ### SR-44: The reference board leaves bus-off by itself (F-170)
 
 On the Level 1 board (`oc-stm32g4-demo` and its variants, CMake and CubeIDE builds), a bus-off of the FDCAN is left without a reset: the board sees it in its main loop, drops every frame it had queued (its software queue and the FDCAN's pending buffers) and lets the FDCAN rejoin the bus after 129 times 11 recessive bits (about 5.7 ms at 250 kbit/s, RM0440, "Error management"). No frame queued before a bus-off is sent after it. The controller itself is not told: a long bus-off is caught by the faults that already exist, as the engine stops seeing the controller's commands and the controller stops seeing EEC1 (SR-4, SR-5), and the fault latches until the operator's reset (SR-7); a short one is a gap of frames, like the losses SR-9 accepts. The serial line counts the bus-offs (`bus_off`) and the frames dropped by them (`tx_flushed`).
+
+```mermaid
+sequenceDiagram
+    participant C as Controller (portable/)
+    participant B as Board code (bus_off.h)
+    participant F as FDCAN
+    participant N as CAN bus
+    C->>B: frames to send, every 10 ms
+    B->>F: queue them
+    F->>N: transmit
+    Note over F,N: errors on the bus: the error counter passes 255, bus-off
+    B->>F: main loop sees bus-off
+    B->>B: drop every queued frame (tx_flushed), count it (bus_off)
+    B->>F: let it rejoin
+    Note over F,N: 129 × 11 recessive bits, about 5.7 ms at 250 kbit/s
+    C->>B: next frames
+    F->>N: only frames queued after the bus-off
+    Note over C: not told: a long bus-off is caught by SR-4 and SR-5
+```
 
 **Why.** Up to v1.3.0 the FDCAN stayed off the bus after a bus-off, for instance after a cable pulled and plugged in while frames flowed, and only a reset brought the board back (F-170): a controller that a loose connector silences for good is worse than one that faults and waits for its operator. Old frames are dropped, not sent late, because a command older than a step describes a machine that has moved on. Telling the controller (a fault of its own for every bus-off) would change the API and `portable/`; the maintainer chose the board-only recovery on 2026-12-15, and the other firmwares (ecu, propulsion, pms) keep the reset for now.
 

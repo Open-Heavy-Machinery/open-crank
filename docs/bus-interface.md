@@ -34,6 +34,24 @@ sudo slcand -o -c -s5 /dev/serial/by-id/<your-adapter> can0 && sudo ip link set 
 
 Byte numbers are **0-based** (J1939 documents count from 1). Unused bytes and bits are `0xFF` / `1`. One-byte values `0xFB`–`0xFF` and two-byte values above `0xFAFF` mean "error" or "not available" and must not be read as numbers.
 
+**The 10 ms exchange.** On the single-engine machine, the operator's controls, the controller, the engine and the pump trade these frames. Each message is specified below; the timeouts are in [safety.md](safety.md) (SR-4) and [ARCHITECTURE.md](../ARCHITECTURE.md#45-machine-controller-core-portablemachine_ctrl). In a run of `hoist_step`, the frame log shows EEC1 first at every step, then TSC1 and OC_PUMP_CMD.
+
+```mermaid
+sequenceDiagram
+    participant O as Operator's controls (0xFC)
+    participant C as Machine controller (0x27)
+    participant E as Engine (0x00)
+    participant P as Hydraulic pump
+    O->>C: OC_OPERATOR every 20 ms: target speed, hoist lever
+    loop every 10 ms
+        E->>C: EEC1: engine speed, torque, who controls the engine
+        C->>E: TSC1: requested speed, counter and checksum
+        C->>P: OC_PUMP_CMD: pump displacement
+    end
+    Note over E: no valid TSC1 for 200 ms: back to its own idle governor
+    Note over C: no valid EEC1 for 200 ms: FAULT (SR-4)
+```
+
 ### Bench test frame (bench → board, test only)
 
 `0x18FF2DFC` (PGN `0xFF2D`, from the bench, `0xFC`), 8 bytes of `0xFF`. The bench sends it every step while the scenario signal `test.dut_hang` is 1. Only the hang-test build `oc-stm32g4-demo-hangtest` reacts: it stops its control loop, so that the watchdog can be tested (`tools/board/watchdog_check.sh`). The reference controller and any other device under test ignore it.
