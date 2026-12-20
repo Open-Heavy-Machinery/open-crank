@@ -3,6 +3,10 @@
  * It behaves as demo/main.c, the CMake build, without the watchdog: a software transmit queue of 16 frames, one line a
  * second on the ST-LINK's virtual COM port (USART2 on PA2, 115200 8N1), and, for the crane, the three LEDs. Keep the
  * two in step when either changes.
+ * After v1.3.0, as demo/main.c: the board leaves bus-off by itself (docs/safety.md SR-44), dropping every frame that
+ * waited to be sent, and the VCP line counts the bus-offs and the frames dropped. The decision is
+ * board/bus_off.h's, tested on the host (tests/test_bus_off.c); it is written out here so the project needs no
+ * extra include path.
  * For the crane (the Level 1 board of the two-board bench), define OC_MC_CRANE: uncomment the line at the top of the
  * PV zone, or add the symbol in Project > Properties > C/C++ Build > Settings > MCU GCC Compiler > Preprocessor. */
 
@@ -30,6 +34,9 @@ static uint32_t tx_dropped;  /* frames that found the software queue full */
 static uint32_t tx_sent;     /* frames handed to the FDCAN */
 static uint32_t txq_max;     /* the queue's high-water mark */
 static uint32_t rx_frames;   /* frames received */
+static uint32_t bus_off;     /* bus-offs since start */
+static bool bus_off_recovering; /* this bus-off was seen and INIT cleared */
+static uint32_t tx_flushed;  /* frames dropped at a bus-off, never sent */
 static J1939Frame txq[TXQ_FRAMES];
 static uint32_t txq_head, txq_tail, txq_count;
 static char uart_buf[UART_BUF];
@@ -111,6 +118,31 @@ static void can_poll_rx(uint32_t now_ms)
      }
  }
 
+ /* Bus-off (SR-44): board/bus_off.h's decision. A new bus-off (BO, and INIT set by the FDCAN): drop the software queue
+  * and the FDCAN's pending requests (reset only while CCE is set), count it, clear INIT. INIT still read set during the
+  * same bus-off: clear it again. The FDCAN rejoins after 129 x 11 recessive bits. */
+ static void can_bus_off_recover(void)
+ {
+     if ((FDCAN1->PSR & FDCAN_PSR_BO) == 0U) {
+         bus_off_recovering = false;
+         return;
+     }
+     if ((FDCAN1->CCCR & FDCAN_CCCR_INIT) == 0U) {
+         return;                             /* the recovery sequence is running */
+     }
+     if (!bus_off_recovering) {
+         bus_off_recovering = true;
+         bus_off++;
+         tx_flushed += txq_count + (uint32_t)__builtin_popcount(FDCAN1->TXBRP & FDCAN_TXBRP_TRP);
+         txq_head = 0U;
+         txq_tail = 0U;
+         txq_count = 0U;
+         FDCAN1->CCCR |= FDCAN_CCCR_CCE;
+         FDCAN1->CCCR &= ~FDCAN_CCCR_CCE;
+     }
+     FDCAN1->CCCR &= ~FDCAN_CCCR_INIT;
+ }
+
  /* USART2 on PA2, set up here by register (it need not be in the .ioc): a buffer drained by the main loop. */
  static void uart_init(void)
  {
@@ -168,7 +200,7 @@ static void can_poll_rx(uint32_t now_ms)
  static void report_row(uint32_t now_ms)
  {
      const uint32_t v[] = { now_ms, (uint32_t)mc.state, (uint32_t)mc.fault, rx_frames, tx_sent, txq_max, tx_dropped,
-                            mc_step_cycles_max };
+                            mc_step_cycles_max, bus_off, tx_flushed };
      for (uint32_t i = 0U; i < (sizeof(v) / sizeof(v[0])); i++) {
          if (i != 0U) { uart_putc(','); }
          uart_u32(v[i]);
@@ -256,7 +288,7 @@ static void can_poll_rx(uint32_t now_ms)
 
   uart_init();
   uart_puts("# oc-stm32g4-demo start; build=" OC_DEMO_BUILD "; cubeide\r\n");
-  uart_puts("ms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max\r\n");
+  uart_puts("ms,state,fault,rx_frames,tx_sent,txq_max,tx_dropped,mc_step_cycles_max,bus_off,tx_flushed\r\n");
 
   mc_params = MC_DEFAULT_PARAMS;
 #ifdef OC_MC_CRANE
@@ -274,6 +306,7 @@ static void can_poll_rx(uint32_t now_ms)
     const uint32_t now = HAL_GetTick();
 
     can_poll_rx(now);
+    can_bus_off_recover();
     can_drain();
     uart_pump();
 

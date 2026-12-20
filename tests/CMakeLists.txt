@@ -40,6 +40,11 @@ foreach(test_name ${OC_TESTS})
 endforeach()
 
 target_link_libraries(test_accept PRIVATE opencrank_accept)
+
+# The board's way out of bus-off (SR-44): a header of platforms/stm32g4 with no register, so the host tests it.
+add_executable(test_bus_off test_bus_off.c)
+target_include_directories(test_bus_off PRIVATE ${PROJECT_SOURCE_DIR}/platforms/stm32g4/board)
+add_test(NAME test_bus_off COMMAND test_bus_off)
 target_compile_definitions(test_two_engines PRIVATE OC_SCENARIOS="${PROJECT_SOURCE_DIR}/scenarios")
 
 set(OC_SCENARIO_DIR ${PROJECT_SOURCE_DIR}/scenarios)
