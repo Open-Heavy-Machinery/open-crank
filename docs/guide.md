@@ -265,4 +265,4 @@ CI runs every check above except the `tools/board/` scripts, which need a board 
 
 ## Contributing
 
-How to set up, the checks before a pull request and this repository's rules: [CONTRIBUTING.md](../CONTRIBUTING.md). Pre-alpha, so the fastest way to help is a well-argued issue rather than a pull request. If you have bench access to either reference engine and can correct or source a parameter, say so and cite where the number comes from. If you have the J1939 standard and find a layout that disagrees with [docs/bus-interface.md](bus-interface.md), that is just as valuable.
+How to set up, the checks before a pull request and this repository's rules: [CONTRIBUTING.md](../CONTRIBUTING.md). It is early, so the fastest way to help is a well-argued issue rather than a pull request. If you have bench access to either reference engine and can correct or source a parameter, say so and cite where the number comes from. If you have the J1939 standard and find a layout that disagrees with [docs/bus-interface.md](bus-interface.md), that is just as valuable.

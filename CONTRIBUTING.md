@@ -1,6 +1,6 @@
 # Contributing to open-crank
 
-Pull requests are welcome, from people and from AI agents. Pre-alpha, so a well-argued issue is worth as much as a pull request: a parameter with its source, a byte layout checked against your copy of SAE J1939-71, or your own controller and what broke. The organisation's issue templates ask for what helps.
+Pull requests are welcome, from people and from AI agents. It is early ([OHM 1.0](https://github.com/Open-Heavy-Machinery/.github/blob/main/releases/ohm-1.0.md) *(planned)* says which parts are already stable), so a well-argued issue is worth as much as a pull request: a parameter with its source, a byte layout checked against your copy of SAE J1939-71, or your own controller and what broke. The organisation's issue templates ask for what helps.
 
 This page says how to set up, what to run before a pull request, and the rules that keep open-crank's reference firmware real firmware.
 
