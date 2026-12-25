@@ -350,10 +350,11 @@ The scenarios are in `scenarios/crane_l2/`: `hoist_step_heavy` and `hoist_and_sl
 The machine `crane_mj` is `crane` with its joints owned by a peer: open-crane's MuJoCo crane (`ohm_cosim.py`, open-crane v0.2), a model shaped as `boom60`, in lockstep over open-tick v0.6's link ([ARCHITECTURE §4.6](../ARCHITECTURE.md)). The controller, its calibration and the observables are `crane`'s.
 
 ```bash
-PY=$(<open-crane>/tools/install.sh)          # MuJoCo 3.17.0, pinned by SHA-256, no sudo
+python3 -m venv <open-crane>/.venv && source <open-crane>/.venv/bin/activate
+pip install -r <open-crane>/requirements.txt   # MuJoCo 3.17.0, pinned by SHA-256
 open-crank-accept-loop --machine crane_mj scenarios/crane_mj/movements_light.csv \
-    --peer "$PY <open-crane>/ohm_cosim.py --state-port 0"
-cmake -S . -B build -DOC_CRANE_MJ_PEER="$PY <open-crane>/ohm_cosim.py --state-port 0"   # ctest -L crane_mj
+    --peer "python <open-crane>/ohm_cosim.py --state-port 0"
+cmake -S . -B build -DOC_CRANE_MJ_PEER="python <open-crane>/ohm_cosim.py --state-port 0"   # ctest -L crane_mj
 ```
 
 `--peer` is a command (`sh -c`); every runner takes it (`open-crank-run`, `-sil`, `-accept`, `-accept-loop`), `crane_mj` needs it and every other machine refuses it. CI's job `crane_mj` runs open-crane at a pinned commit.
