@@ -13,7 +13,7 @@ permissions:
 # open-crane's commit for MuJoCo's crane (ohm_cosim.py), the peer of crane_mj: one pin for the job crane_mj
 # and for the mutants graded on it (job mutation).
 env:
-  OPEN_CRANE_COMMIT: 69b5c8c99a29f3c4e92ef167c8b3399b244101cc
+  OPEN_CRANE_COMMIT: 8b854459838c569563aa65b6516d5f062d4d1227
 
 jobs:
   host:
@@ -52,7 +52,7 @@ jobs:
 
   crane_mj:
     # v1.1: the machine crane_mj against MuJoCo's crane, open-crane's ohm_cosim.py, pinned by its full
-    # commit, with MuJoCo 3.17.0 from open-crane's own installer (pinned by SHA-256, no sudo). Its
+    # commit, with MuJoCo 3.17.0 from open-crane's requirements.txt (pinned by SHA-256). Its
     # scenarios' acceptance, two runs byte for byte, and the reference within tolerance.csv (criterion 3).
     name: crane_mj with MuJoCo's crane (open-crane, pinned)
     runs-on: ubuntu-24.04
@@ -68,9 +68,11 @@ jobs:
           path: open-crane
       - name: The profile compiler's Python (open-tick tools/profile/install.sh)
         run: external/open-tick/tools/profile/install.sh
-      - name: open-crane's Python, MuJoCo 3.17.0 (open-crane tools/install.sh)
+      - name: open-crane's Python, MuJoCo 3.17.0 (open-crane requirements.txt)
         run: |
-          PY=$(open-crane/tools/install.sh)
+          python3 -m venv open-crane/.venv
+          PY=$PWD/open-crane/.venv/bin/python
+          "$PY" -m pip install -r open-crane/requirements.txt
           echo "PY=$PY" >> "$GITHUB_ENV"
           "$PY" -c "import mujoco; assert mujoco.__version__ == '3.17.0', mujoco.__version__; print('mujoco', mujoco.__version__)"
       - name: Configure and build (Release, as the reference)
@@ -318,19 +320,21 @@ jobs:
           ref: ${{ env.OPEN_CRANE_COMMIT }}
           path: open-crane
       # ubuntu-latest's python3 can be newer than open-crane's lock (CPython 3.10 to 3.12; 3.14 on Ubuntu
-      # 26.04): a 3.12 for its installer only, leaving this job's python3 as it is.
+      # 26.04): a 3.12 for its virtual environment only, leaving this job's python3 as it is.
       - uses: actions/setup-python@v5
         if: matrix.shard == 1
         id: crane_py
         with:
           python-version: '3.12'
           update-environment: false
-      - name: open-crane's Python, MuJoCo 3.17.0 (open-crane tools/install.sh), for crane_mj's peer
+      - name: open-crane's Python, MuJoCo 3.17.0 (open-crane requirements.txt), for crane_mj's peer
         if: matrix.shard == 1
         env:
-          OPEN_CRANE_PYTHON: ${{ steps.crane_py.outputs.python-path }}
+          PYTHON312: ${{ steps.crane_py.outputs.python-path }}
         run: |
-          PY=$(open-crane/tools/install.sh)
+          "$PYTHON312" -m venv open-crane/.venv
+          PY=$PWD/open-crane/.venv/bin/python
+          "$PY" -m pip install -r open-crane/requirements.txt
           echo "OC_CRANE_MJ_PEER=$PY $PWD/open-crane/ohm_cosim.py --state-port 0" >> "$GITHUB_ENV"
       - name: Break each controller behaviour; the acceptance suite must catch it
         if: matrix.shard == 1

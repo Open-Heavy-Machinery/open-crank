@@ -37,7 +37,7 @@ CI runs every one of these on each push ([`.github/workflows/ci.yml`](.github/wo
 | 11 | The DBC agrees with the encoders | `tools/check_dbc.sh build` (cantools from `tools/requirements-dbc.txt`) | `dbc` |
 | 12 | The Level 2 wiring diagrams agree with `WIRING-L2.md` | `tools/wireviz.sh --check` | `wiring` |
 | 13 | The `vcan` demo, the acceptance suite and free operation on `vcan` | with `vcan0` (or `unshare -rn`): `tools/vcan_demo_check.sh build vcan0`, `tools/accept_vcan.sh build vcan0`, `tools/free_vcan_check.sh build vcan0 crane` | `vcan-demo`, in six shards |
-| 14 | `crane_mj` with MuJoCo's crane | open-crane at CI's `OPEN_CRANE_COMMIT`, its `tools/install.sh`, configure with `-DOC_CRANE_MJ_PEER="$PY <open-crane>/ohm_cosim.py --state-port 0"`, then `ctest --test-dir build -L crane_mj` | `crane_mj` |
+| 14 | `crane_mj` with MuJoCo's crane | open-crane at CI's `OPEN_CRANE_COMMIT`, its `requirements.txt` in a virtual environment, configure with `-DOC_CRANE_MJ_PEER="python <open-crane>/ohm_cosim.py --state-port 0"`, then `ctest --test-dir build -L crane_mj` | `crane_mj` |
 | 15 | The README and the guide, verbatim | their commands, as written | `readme` |
 
 On a board (no CI can): `tools/board/bench.sh` for Level 1, and `wirecheck.py`, `ecucheck.py` and `hilrun.py` for Level 2 ([docs/guide.md](docs/guide.md#run-the-demo-on-a-real-board)). A change to the firmware says in its pull request whether it ran on a board, and how.

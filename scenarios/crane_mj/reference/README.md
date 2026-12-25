@@ -4,7 +4,7 @@ One trace (`<scenario>.trace.csv.gz`, gzip of `open-crank-run --trace`) and one 
 (`<scenario>.verdicts.csv`, `open-crank-accept-loop --verdicts`) per scenario of `scenarios/crane_mj/`,
 recorded on 2026-12-07 on the maintainer's machine (`david-asus`, x86_64, Ubuntu 22.04, CPython 3.10,
 MuJoCo 3.17.0 and NumPy 1.26.4 from open-crane's `tools/install.sh`), with open-crank built Release by gcc
-and open-crane at commit `69b5c8c99a29f3c4e92ef167c8b3399b244101cc`, the one CI's job `crane_mj` pins.
+and open-crane at commit `69b5c8c99a29f3c4e92ef167c8b3399b244101cc`.
 
 `tolerance.csv` was committed before any of them was measured. `tools/cosim/compare_reference.py` compares a
 run with them (ctest `reference_crane_mj_*`): the verdicts must be the same, and each column within its
@@ -21,3 +21,6 @@ same machine and set-up, with open-crane at the same pinned commit: `luff_down_o
 and `tele_out_overload`, whose held levers no longer resume after the utilisation falls back under 100 %
 (the speed request and the pump command change after the cut; their verdicts do not), and the new
 `luff_down_held`.
+
+**CI's pin moved on 2026-12-25** to open-crane `8b85445`, whose Python packages install from a
+`requirements.txt`. Nothing was recorded again: the crane's model, its physics and the link are the same files.
